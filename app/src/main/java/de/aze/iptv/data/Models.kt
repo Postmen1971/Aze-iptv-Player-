@@ -80,6 +80,8 @@ data class ChannelGroup(
     val channels: List<NumberedChannel>,
     val sourceId: String? = null,
     val sourceName: String? = null,
+    /** „Zuletzt gesehen“ – nur in der Senderliste, Sender behalten ihre Nummern */
+    val isRecent: Boolean = false,
 ) {
     val range: String
         get() = if (channels.isEmpty()) "–" else "${channels.first().number}–${channels.last().number}"

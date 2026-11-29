@@ -992,6 +992,89 @@ class AppController(context: Context, outerScope: CoroutineScope) : de.aze.iptv.
         rebuild(restoreKey = current?.channel?.key)
     }
 
+    // ---- „Zuletzt gesehen“ (Aziz 29.11.): Sender, auf denen man ein paar Sekunden blieb; Standard aus ----
+    var recentEnabled by mutableStateOf(store.recentEnabled)
+        private set
+    var recentSeconds by androidx.compose.runtime.mutableIntStateOf(store.recentSeconds)
+        private set
+    var recentAdult by mutableStateOf(store.recentAdult)
+        private set
+    /** neueste zuerst – nur geladen, wenn eingeschaltet */
+    var recentKeys by mutableStateOf(if (store.recentEnabled) store.recentChannels() else emptyList())
+        private set
+    private var recentJob: Job? = null
+
+    fun updateRecentEnabled(on: Boolean) {
+        recentEnabled = on
+        store.recentEnabled = on
+        if (!on) {
+            // Ausschalten = Liste weg (niemand soll später sehen, was geschaut wurde)
+            recentJob?.cancel()
+            setRecent(emptyList())
+        }
+    }
+
+    fun updateRecentSeconds(s: Int) {
+        recentSeconds = s
+        store.recentSeconds = s
+    }
+
+    fun updateRecentAdult(on: Boolean) {
+        recentAdult = on
+        store.recentAdult = on
+        // nicht mehr erlaubt: schon gemerkte Erwachsenen-Sender sofort entfernen
+        if (!on) setRecent(recentKeys.filter { k -> lineup.byKey[k]?.channel?.let { de.aze.iptv.data.RecentChannels.isAdult(it) } != true })
+    }
+
+    private fun setRecent(list: List<String>) {
+        recentKeys = list
+        scope.launch(Dispatchers.IO) { store.saveRecentChannels(list) }
+    }
+
+    /** nach [recentSeconds] auf demselben Sender: in die Liste (aus play()) */
+    private fun scheduleRecent(nc: NumberedChannel) {
+        recentJob?.cancel()
+        if (!recentEnabled) return
+        val ch = nc.channel
+        if (!de.aze.iptv.data.RecentChannels.allowed(ch, recentAdult)) return
+        de.aze.iptv.ui.qaLog("RECENT_WAIT ${ch.name}")
+        recentJob = scope.launch {
+            delay(recentSeconds * 1000L)
+            if (!recentEnabled || current?.channel?.key != ch.key) return@launch
+            setRecent(de.aze.iptv.data.RecentChannels.add(recentKeys, ch.key))
+            de.aze.iptv.ui.qaLog("RECENT_ADD ${ch.name} (${recentKeys.size})")
+        }
+    }
+
+    fun removeRecent(ch: Channel) {
+        setRecent(de.aze.iptv.data.RecentChannels.remove(recentKeys, ch.key))
+        de.aze.iptv.ui.qaLog("RECENT_REMOVE ${ch.name}")
+    }
+
+    fun clearRecent() {
+        setRecent(emptyList())
+        message = "„Zuletzt gesehen“ geleert"
+        de.aze.iptv.ui.qaLog("RECENT_CLEAR")
+    }
+
+    /** alle Sender der Liste hinten an die Favoriten (ohne Doppelte); Rückgabe: wie viele dazukamen */
+    fun recentToFavorites(): Int {
+        val visible = recentKeys.filter { lineup.byKey.containsKey(it) }
+        val (list, added) = de.aze.iptv.data.RecentChannels.toFavorites(favorites, visible)
+        if (added > 0) {
+            favorites = list
+            store.saveFavorites(list)
+            rebuild(restoreKey = current?.channel?.key)
+        }
+        message = when (added) {
+            0 -> "Alle Sender sind schon Favoriten"
+            1 -> "1 Sender zu den Favoriten hinzugefügt"
+            else -> "$added Sender zu den Favoriten hinzugefügt"
+        }
+        de.aze.iptv.ui.qaLog("RECENT_FAV +$added (${favorites.size})")
+        return added
+    }
+
     // ---- Bedienung ----
     var keyMap by mutableStateOf(de.aze.iptv.data.KeyMap.parse(store.keyMap))
         private set
@@ -1309,10 +1392,14 @@ class AppController(context: Context, outerScope: CoroutineScope) : de.aze.iptv.
         // Speichern (2× verschlüsseln + Datei) erst, wenn man auf dem Sender bleibt – nicht bei jedem Durchzappen
         saveLastJob?.cancel()
         saveLastJob = scope.launch { delay(2_500); store.saveLast(channel) }
+        // „Zuletzt gesehen“: erst nach ein paar Sekunden (nur ein Zeitgeber, kostet beim Umschalten nichts)
+        scheduleRecent(channel)
     }
 
     /** Beim Verlassen der App sofort speichern, was gerade läuft */
     fun flushLast() {
+        // App geht weg: angefangene „Zuletzt gesehen“-Zeit zählt nicht weiter
+        recentJob?.cancel()
         if (saveLastJob?.isActive == true) { saveLastJob?.cancel(); current?.let { store.saveLast(it) } }
     }
 

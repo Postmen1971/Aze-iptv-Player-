@@ -56,6 +56,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import de.aze.iptv.AppController
+import de.aze.iptv.data.ChannelGroup
 import de.aze.iptv.data.GroupSections
 
 /**
@@ -102,15 +103,25 @@ fun ChannelOverlay(
     val multi = app.activeSources.size > 1
     // nur neu rechnen, wenn sich Liste oder Filter ändern (nicht bei jedem Neuzeichnen – große Listen)
     val lineup = app.lineup
-    val groups = remember(lineup, filter) {
-        lineup.groups.filter {
+    // „Zuletzt gesehen“ (nur wenn eingeschaltet): gleich unter den Favoriten, Sender mit ihren Nummern
+    val recentOn = app.recentEnabled
+    val recentKeys = app.recentKeys
+    val groups = remember(lineup, filter, recentOn, recentKeys) {
+        val base = lineup.groups.filter {
             (it.channels.isNotEmpty() || it.isFavorites) && (it.isFavorites || filter == null || it.sourceId == filter)
+        }
+        if (!recentOn) base
+        else {
+            val recent = ChannelGroup(RECENT_NAME, isFavorites = false, channels = recentKeys.mapNotNull { lineup.byKey[it] }, isRecent = true)
+            val at = base.indexOfFirst { it.isFavorites } + 1
+            base.subList(0, at) + recent + base.subList(at, base.size)
         }
     }
     if (groups.isEmpty()) return
     val currentKey = app.current?.channel?.key
     var groupIndex by remember {
-        mutableIntStateOf(groups.indexOfFirst { g -> g.channels.any { it.channel.key == currentKey } }.coerceAtLeast(0))
+        // die eigene Gruppe des Senders (nicht „Zuletzt gesehen“ – da steht er ja fast immer drin)
+        mutableIntStateOf(groups.indexOfFirst { g -> !g.isRecent && g.channels.any { it.channel.key == currentKey } }.coerceAtLeast(0))
     }
     var firstOpen by remember { mutableIntStateOf(1) }
     val headFocus = remember { FocusRequester() }
@@ -256,13 +267,13 @@ fun ChannelOverlay(
                             ) {
                                 Column(modifier = Modifier.weight(1f).padding(start = 8.dp)) {
                                     Text(
-                                        (if (g.isFavorites) "★ " else "") + g.name,
+                                        groupLabel(g),
                                         color = if (focused) Palette.OnAccent else Palette.TextSoft,
                                         fontSize = 15.sp, fontWeight = if (focused) FontWeight.SemiBold else FontWeight.Normal,
                                         maxLines = 1, overflow = TextOverflow.Ellipsis,
                                     )
                                 }
-                                Text(g.range, color = if (focused) Palette.OnAccent else Palette.TextMuted, fontSize = 13.sp)
+                                Text(if (g.isRecent) "${g.channels.size}" else g.range, color = if (focused) Palette.OnAccent else Palette.TextMuted, fontSize = 13.sp)
                             }
                         }
                     }
@@ -299,7 +310,7 @@ fun ChannelOverlay(
                     } else Text("◀", color = Palette.TextMuted, fontSize = 12.sp)
                     Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
-                            (if (group.isFavorites) "★ " else "") + group.name,
+                            groupLabel(group),
                             color = Palette.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
                             maxLines = 1, overflow = TextOverflow.Ellipsis,
                         )
@@ -323,7 +334,8 @@ fun ChannelOverlay(
 
             if (group.channels.isEmpty()) {
                 Text(
-                    Device.hint("Noch keine Favoriten. In einer Gruppe OK lang drücken.", "Noch keine Favoriten. In einer Gruppe lange auf einen Sender tippen."),
+                    if (group.isRecent) "Noch leer. Sender, auf denen du mindestens ${app.recentSeconds} Sekunden bleibst, erscheinen hier."
+                    else Device.hint("Noch keine Favoriten. In einer Gruppe OK lang drücken.", "Noch keine Favoriten. In einer Gruppe lange auf einen Sender tippen."),
                     color = Palette.TextMuted, fontSize = 13.sp, modifier = Modifier.padding(8.dp),
                 )
                 LaunchedEffect(Unit) {
@@ -342,6 +354,30 @@ fun ChannelOverlay(
                     var focusedIdx by remember { mutableIntStateOf(start) }
                     var wrapTo by remember { mutableStateOf<Int?>(null) }
                     val lastIdx = group.channels.size - 1
+                    // „Zuletzt gesehen“: zwei Knöpfe über den Sendern (▲ vom ersten Sender), Rückfrage vor dem Ausführen
+                    val recentBtn = remember { FocusRequester() }
+                    var ask by remember { mutableStateOf(0) } // 1 = zu Favoriten, 2 = leeren
+                    if (group.isRecent) {
+                        RecentButtons(
+                            app = app,
+                            focus = recentBtn,
+                            onFavorites = { ask = 1 },
+                            onClear = { ask = 2 },
+                            onLeft = { showGroups = true },
+                        )
+                        when (ask) {
+                            1 -> ConfirmDialog(
+                                "Alle zu Favoriten hinzufügen?",
+                                "Die ${group.channels.size} Sender kommen hinten an die Favoriten. Sender, die schon Favorit sind, werden übersprungen.",
+                                "Hinzufügen",
+                                onYes = { ask = 0; app.recentToFavorites() }, onNo = { ask = 0 },
+                            )
+                            2 -> ConfirmDialog(
+                                "„Zuletzt gesehen“ leeren?", "Alle ${group.channels.size} Sender werden aus dieser Liste entfernt (Favoriten bleiben).", "Leeren",
+                                onYes = { ask = 0; app.clearRecent() }, onNo = { ask = 0 },
+                            )
+                        }
+                    }
                     fun wrap(target: Int) {
                         qaLog("LIST_WRAP $target")
                         wrapTo = target
@@ -380,7 +416,20 @@ fun ChannelOverlay(
                                     .then(if (index == wrapTo) Modifier.focusRequester(wrapReq) else Modifier)
                                     // Rundlauf direkt am Sender: ▲ beim ersten → letzter, ▼ beim letzten → erster
                                     .onPreviewKeyEvent { e ->
-                                        if (e.type != KeyEventType.KeyDown || lastIdx <= 0) return@onPreviewKeyEvent false
+                                        if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                                        if (group.isRecent) {
+                                            // ☰ (Menü-Taste): Sender aus „Zuletzt gesehen“ entfernen, Markierung bleibt in der Nähe
+                                            if (e.key == Key.Menu) {
+                                                app.removeRecent(nc.channel)
+                                                if (lastIdx > 0) wrap(index.coerceAtMost(lastIdx - 1))
+                                                return@onPreviewKeyEvent true
+                                            }
+                                            if (e.key == Key.DirectionUp && index == 0) {
+                                                runCatching { recentBtn.requestFocus() }
+                                                return@onPreviewKeyEvent true
+                                            }
+                                        }
+                                        if (lastIdx <= 0) return@onPreviewKeyEvent false
                                         when {
                                             e.key == Key.DirectionUp && index == 0 -> { wrap(lastIdx); true }
                                             e.key == Key.DirectionDown && index == lastIdx -> { wrap(0); true }
@@ -393,7 +442,13 @@ fun ChannelOverlay(
                                     app.play(nc)
                                     onClose()
                                 },
-                                onLongClick = { app.toggleFavorite(nc.channel) },
+                                // am Handy/Tablet in „Zuletzt gesehen“: lange antippen = aus der Liste entfernen
+                                onLongClick = {
+                                    if (group.isRecent && Device.isTouch) {
+                                        app.removeRecent(nc.channel)
+                                        if (lastIdx > 0) wrap(index.coerceAtMost(lastIdx - 1))
+                                    } else app.toggleFavorite(nc.channel)
+                                },
                             ) { focused ->
                                 val prog = app.epg.now(nc.channel)
                                 // Fokus: leicht größer, Akzent-Rahmen, zarter Verlauf (nur Zeichnen – kostet kaum Leistung)
@@ -652,4 +707,44 @@ private fun TouchHeadButton(label: String, onClick: () -> Unit) {
         Modifier.size(48.dp).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { Text(label, color = Palette.TextSoft, fontSize = 18.sp) }
+}
+
+
+/** Name der Gruppe „Zuletzt gesehen“ (auch im Emulator-Test: „G ↺ Zuletzt gesehen“) */
+const val RECENT_NAME = "Zuletzt gesehen"
+
+/** Anzeigename einer Gruppe mit Zeichen davor (★ Favoriten, ↺ Zuletzt gesehen) */
+private fun groupLabel(g: ChannelGroup): String = when {
+    g.isFavorites -> "★ " + g.name
+    g.isRecent -> "↺ " + g.name
+    else -> g.name
+}
+
+/** Die zwei Knöpfe über „Zuletzt gesehen“ – ruhig wie die Senderliste, untereinander (die Liste ist schmal) */
+@Composable
+private fun RecentButtons(
+    app: AppController,
+    focus: FocusRequester,
+    onFavorites: () -> Unit,
+    onClear: () -> Unit,
+    onLeft: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 4.dp)
+            .onPreviewKeyEvent { e ->
+                if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionLeft) { onLeft(); true } else false
+            },
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        TvButton("★ Alle zu Favoriten hinzufügen", modifier = Modifier.fillMaxWidth(), onClick = onFavorites)
+        TvButton("Liste leeren", modifier = Modifier.fillMaxWidth().focusRequester(focus), onClick = onClear)
+        Text(
+            Device.hint("☰ auf einem Sender: aus der Liste entfernen", "Sender lange antippen: aus der Liste entfernen"),
+            color = Palette.TextMuted, fontSize = 11.sp, modifier = Modifier.padding(start = 4.dp),
+        )
+    }
+    // nur damit der Name im Test-Protokoll steht
+    androidx.compose.runtime.LaunchedEffect(Unit) { qaLog("RECENT_LIST ${app.recentKeys.size}") }
 }

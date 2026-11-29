@@ -292,6 +292,33 @@ class Store(context: Context) {
         get() = prefs.getBoolean("adultFilter", true)
         set(v) = prefs.edit().putBoolean("adultFilter", v).apply()
 
+    // ---- „Zuletzt gesehen“ (nur wenn eingeschaltet; Standard aus) ----
+    var recentEnabled: Boolean
+        get() = prefs.getBoolean("recentEnabled", false)
+        set(v) = prefs.edit().putBoolean("recentEnabled", v).apply()
+
+    /** so viele Sekunden muss man auf einem Sender bleiben */
+    var recentSeconds: Int
+        get() = prefs.getInt("recentSeconds", 10)
+        set(v) = prefs.edit().putInt("recentSeconds", v).apply()
+
+    /** Erwachsenen-Sender dürfen in die Liste (Standard: nein) */
+    var recentAdult: Boolean
+        get() = prefs.getBoolean("recentAdult", false)
+        set(v) = prefs.edit().putBoolean("recentAdult", v).apply()
+
+    /** Sender-Schlüssel (= Links, enthalten oft Zugangsdaten) – deshalb verschlüsselt wie die Favoriten */
+    fun recentChannels(): List<String> {
+        val raw = Secure.decrypt(prefs.getString("recentChannels", null) ?: return emptyList()) ?: return emptyList()
+        val arr = runCatching { JSONArray(raw) }.getOrDefault(JSONArray())
+        return (0 until arr.length()).map { arr.getString(it) }
+    }
+
+    fun saveRecentChannels(keys: List<String>) {
+        if (keys.isEmpty()) prefs.edit().remove("recentChannels").apply()
+        else prefs.edit().putString("recentChannels", Secure.encrypt(JSONArray(keys).toString())).apply()
+    }
+
     /** Eigene EPG-Zuordnung: Sender-Schlüssel → EPG-Kennung (verschlüsselt, Schlüssel enthalten Login-Daten) */
     fun epgMap(): Map<String, String> = jsonMap(Secure.decrypt(prefs.getString("epgMap", "")) ?: "") { o, k -> o.getString(k) }
 

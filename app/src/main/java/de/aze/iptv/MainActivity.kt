@@ -156,6 +156,12 @@ class MainActivity : ComponentActivity() {
             }
             if (intent?.getBooleanExtra("aze_test_multiview", false) == true) app.testMultiView = true
             if (intent?.getBooleanExtra("aze_test_listeditor", false) == true) app.testListEditor = true
+            // „Zuletzt gesehen“ testen: einschalten, 5 s, leere Liste
+            if (intent?.getBooleanExtra("aze_test_recent", false) == true) {
+                app.updateRecentEnabled(false)
+                app.updateRecentEnabled(true)
+                app.updateRecentSeconds(5)
+            }
             app.testOpenSettings = intent?.getBooleanExtra("aze_test_settings", false) == true
             // Tests tippen direkt auf Knöpfe in den Abschnitten → offen lassen, außer der Test prüft das Zuklappen selbst
             de.aze.iptv.ui.testSectionsOpen = intent?.getBooleanExtra("aze_test_sections_closed", false) != true

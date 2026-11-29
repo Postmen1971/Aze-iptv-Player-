@@ -246,6 +246,7 @@ fun SettingsScreen(app: AppController, onClose: () -> Unit) {
                 "Senderliste & Favoriten" -> {
                     ListEditSection(app, onEditList = { editingList = true })
                     FavoritesSection(app)
+                    RecentSection(app)
                     PlaybackSection(app, onEditList = { editingList = true }, part = 1)
                 }
                 "Filme & Serien" -> {
@@ -1392,6 +1393,42 @@ private fun NetworkSection(app: AppController) {
 }
 
 @Composable
+private fun RecentSection(app: AppController) {
+    // Aziz 29.11.: nur auf Wunsch (Standard aus); Erwachsenen-Sender nur, wenn ausdrücklich erlaubt
+    Section("Zuletzt gesehen", startOpen = app.recentEnabled) {
+        Text(
+            "Zeigt in der Senderliste unter den Favoriten die Gruppe „↺ Zuletzt gesehen“: Sender, auf denen du eine Weile " +
+                "geblieben bist (neueste oben, höchstens ${de.aze.iptv.data.RecentChannels.MAX}). Dort kannst du alle auf einmal " +
+                "zu den Favoriten hinzufügen oder die Liste leeren. Ausschalten löscht die Liste.",
+            color = Palette.TextMuted, fontSize = 13.sp,
+        )
+        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            TvButton(if (app.recentEnabled) "✓ An" else "An", selected = app.recentEnabled, onClick = { app.updateRecentEnabled(true) })
+            TvButton(if (!app.recentEnabled) "✓ Aus" else "Aus", selected = !app.recentEnabled, onClick = { app.updateRecentEnabled(false) })
+        }
+        if (app.recentEnabled) {
+            Text("Ab wann ein Sender zählt", color = Palette.TextSoft, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                de.aze.iptv.data.RecentChannels.SECONDS.forEach { sec ->
+                    TvButton("$sec s", selected = app.recentSeconds == sec, onClick = { app.updateRecentSeconds(sec) })
+                }
+            }
+            Text("Kurzes Durchzappen zählt nicht.", color = Palette.TextMuted, fontSize = 12.sp)
+            Text("Erwachsenen-Sender in die Liste aufnehmen", color = Palette.TextSoft, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                TvButton(if (!app.recentAdult) "✓ Nein" else "Nein", selected = !app.recentAdult, onClick = { app.updateRecentAdult(false) })
+                TvButton(if (app.recentAdult) "✓ Ja" else "Ja", selected = app.recentAdult, onClick = { app.updateRecentAdult(true) })
+            }
+            Text(
+                "Bei „Nein“ wird ein Erwachsenen-Sender gar nicht erst gemerkt – niemand sieht später, dass er geschaut wurde " +
+                    "(erkannt an Namen und Gruppen wie XXX, Adult, 18+, Erotik, Yetişkin).",
+                color = Palette.TextMuted, fontSize = 12.sp,
+            )
+        }
+    }
+}
+
+@Composable
 private fun FavoritesSection(app: AppController) {
     Section("Favoriten (Nummer 1, 2, 3 …)", startOpen = true) {
         val favs = app.lineup.groups.firstOrNull { it.isFavorites }?.channels.orEmpty()
@@ -2137,6 +2174,7 @@ private val SETTINGS_INDEX = listOf(
     Triple("Senderliste neu laden", "aktualisieren neu laden refresh", "Sender & Playlists"),
     Triple("Sender sortieren / ausblenden / umbenennen", "sortieren reihenfolge verschieben ausblenden verstecken umbenennen gruppe kategorie", "Senderliste & Favoriten"),
     Triple("Favoriten", "favorit stern nummer", "Senderliste & Favoriten"),
+    Triple("Zuletzt gesehen", "zuletzt gesehen verlauf letzte sender geschaut favoriten übernehmen", "Senderliste & Favoriten"),
     Triple("Senderliste am Handy/PC bearbeiten", "pc computer browser handy bearbeiten", "Senderliste & Favoriten"),
     Triple("Cover schneller laden", "cover bild poster tmdb schnell langsam", "Filme & Serien"),
     Triple("Film-Kategorien ausblenden", "kategorie land ausblenden filme serien", "Filme & Serien"),

@@ -1122,6 +1122,56 @@ note "Einstellungen zugeklappt" "Markierung: $f1 → nach OK $f2 → nach OK $f3
 alive || fail "Einstellungen zugeklappt: App nicht mehr da"
 adb shell wm size reset; adb shell wm density reset
 
+log "== Test 19: Zuletzt gesehen (Sender ≥ 5 s → Liste, kurz gezappt zählt nicht, in Favoriten ohne Doppelte, leeren)"
+T19=$(date +%H:%M:%S)
+adb shell wm size 540x960; adb shell wm density 160; sleep 2
+n=$(count "FIRST_FRAME"); r0=$(count "RECENT_ADD")
+adb shell am start -S -n $PKG/.MainActivity --es aze_test_device tv --ez aze_test_recent true >/dev/null
+sleep 3; wait_for "FIRST_FRAME" $((n+1)) 40 >/dev/null
+sleep 7                                   # erster Sender ≥ 5 s
+channel 2; sleep 7                        # zweiter ≥ 5 s
+channel 3; sleep 2                        # nur kurz – darf NICHT in die Liste
+kurz=$(qa | grep -o "RECENT_WAIT .*" | tail -1 | sed 's/RECENT_WAIT //'); k0=$(count "RECENT_ADD $kurz (")
+channel 4; sleep 7                        # dritter ≥ 5 s
+added=$(( $(count "RECENT_ADD") - r0 ))
+note "Zuletzt gesehen" "$(qa | grep -E "RECENT_(WAIT|ADD)" | tail -8)"
+[ "$added" -ge 3 ] || fail "Zuletzt gesehen: nur $added Sender gemerkt (erwartet 3)"
+[ -n "$kurz" ] && [ "$(count "RECENT_ADD $kurz (")" -gt "$k0" ] && fail "Zuletzt gesehen: kurz gezappter Sender „$kurz“ wurde gemerkt"
+# Liste öffnen → Gruppen → „↺ Zuletzt gesehen“
+o=$(count "LIST_OPEN")
+adb shell input keyevent KEYCODE_DPAD_LEFT; sleep 2
+adb shell input keyevent KEYCODE_DPAD_LEFT; sleep 2
+if focus_to "G Zuletzt gesehen" KEYCODE_DPAD_UP 14; then
+  shot "test19-gruppen"
+  adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 2; shot "test19-liste"
+  qa | grep -o "LIST_OPEN .*" | tail -1 | grep -q "LIST_OPEN Zuletzt gesehen" || fail "Zuletzt gesehen: Gruppe öffnet nicht ($(qa | grep -o 'LIST_OPEN .*' | tail -1))"
+  # ▲ vom ersten Sender → Knöpfe
+  if focus_to "★ Alle zu Favoriten hinzufügen" KEYCODE_DPAD_UP 3; then
+    for runde in 1 2; do
+      f0=$(count "RECENT_FAV")
+      adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 1.5; shot "test19-rueckfrage-$runde"
+      focus_to "Hinzufügen" KEYCODE_DPAD_RIGHT 3 || fail "Zuletzt gesehen: Rückfrage ohne „Hinzufügen“ ($(qa | grep -o 'FOCUS .*' | tail -1))"
+      adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 2
+      [ "$(count "RECENT_FAV")" -gt "$f0" ] || fail "Zuletzt gesehen: „Alle zu Favoriten“ hat nichts getan (Runde $runde)"
+      focus_to "★ Alle zu Favoriten hinzufügen" KEYCODE_DPAD_UP 4 || true
+    done
+    fav=$(qa | grep -o "RECENT_FAV .*" | tail -2)
+    note "Zuletzt gesehen → Favoriten" "$fav"
+    echo "$fav" | head -1 | grep -q "RECENT_FAV +[1-9]" || qa | grep -q "RECENT_FAV +[1-9]" || fail "Zuletzt gesehen: kein Sender in die Favoriten übernommen ($fav)"
+    echo "$fav" | tail -1 | grep -q "RECENT_FAV +0" || fail "Zuletzt gesehen: zweites Übernehmen hat Doppelte eingetragen ($fav)"
+    # Liste leeren
+    if focus_to "Liste leeren" KEYCODE_DPAD_DOWN 3; then
+      c0=$(count "RECENT_CLEAR")
+      adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 1.5
+      focus_to "Leeren" KEYCODE_DPAD_RIGHT 3; adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 2; shot "test19-geleert"
+      [ "$(count "RECENT_CLEAR")" -gt "$c0" ] || fail "Zuletzt gesehen: „Liste leeren“ hat nichts getan"
+    else fail "Zuletzt gesehen: „Liste leeren“ nicht erreichbar ($(qa | grep -o 'FOCUS .*' | tail -1))"; fi
+  else fail "Zuletzt gesehen: Knöpfe mit ▲ nicht erreichbar ($(qa | grep -o 'FOCUS .*' | tail -2 | tr '\n' ' '))"; fi
+else fail "Zuletzt gesehen: Gruppe in der Übersicht nicht gefunden ($(qa | grep -o 'FOCUS .*' | tail -2 | tr '\n' ' '))"; fi
+alive || fail "Zuletzt gesehen: App nicht mehr da"
+hang_check "Zuletzt gesehen" "$T19"
+adb shell wm size reset; adb shell wm density reset
+
 log "== Absturz-Prüfung"
 alive || fail "App ist am Ende nicht mehr da"
 if adb logcat -d -b crash | grep -q "$PKG"; then
