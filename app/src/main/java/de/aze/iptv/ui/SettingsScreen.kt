@@ -1392,6 +1392,7 @@ private fun NetworkSection(app: AppController) {
     }
 }
 
+@kotlin.OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun RecentSection(app: AppController) {
     // Aziz 29.11.: nur auf Wunsch (Standard aus); Erwachsenen-Sender nur, wenn ausdrücklich erlaubt
