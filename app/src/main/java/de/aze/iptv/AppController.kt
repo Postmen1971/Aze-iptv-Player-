@@ -865,7 +865,7 @@ class AppController(context: Context, outerScope: CoroutineScope) : de.aze.iptv.
                 val c = last.channel
                 val known = activeSources.any { it.id == c.source }
                 val blocked = adultFilter && (de.aze.iptv.data.AdultFilter.isAdult(c.group) || de.aze.iptv.data.AdultFilter.isAdult(c.name))
-                if (known && !blocked) { current = last; instantStart = true }
+                if (known && !blocked) { current = last; instantStart = true; scheduleRecent(last) }
             }
             try {
                 channels = repo.loadCached(activeSources)
@@ -1007,6 +1007,8 @@ class AppController(context: Context, outerScope: CoroutineScope) : de.aze.iptv.
     fun updateRecentEnabled(on: Boolean) {
         recentEnabled = on
         store.recentEnabled = on
+        // eingeschaltet: der laufende Sender zählt ab jetzt
+        if (on) current?.let { scheduleRecent(it) }
         if (!on) {
             // Ausschalten = Liste weg (niemand soll später sehen, was geschaut wurde)
             recentJob?.cancel()
@@ -1238,7 +1240,10 @@ class AppController(context: Context, outerScope: CoroutineScope) : de.aze.iptv.
             editGroups = eg
             // Zuerst der Sender, der JETZT läuft: wer während des Neuaufbaus (große Listen brauchen spürbar) umschaltet,
             // wurde sonst auf den alten Sender zurückgeworfen.
+            val before = current
             current = current?.let { lu.byKey[it.channel.key] } ?: restoreKey?.let { lu.byKey[it] } ?: lu.all.firstOrNull()
+            // erster Sender nach dem Start (ohne Sofortstart): zählt für „Zuletzt gesehen“ wie ein Umschalten
+            if (before == null) current?.let { scheduleRecent(it) }
         }.also { rebuildJob = it }
     }
 
