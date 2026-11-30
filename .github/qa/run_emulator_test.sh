@@ -665,6 +665,8 @@ for i in 1 2 3; do adb shell input keyevent KEYCODE_BACK; sleep 2; [ "$(count "G
 [ "$(count "GONE Schließen")" -gt "$ns" ] || fail "Suche: Zurück schließt sie nicht"
 adb shell input keyevent KEYCODE_DPAD_LEFT; sleep 2; shot "test11-senderliste"
 [ "$(count "LIST_OPEN")" -ge 1 ] || fail "Senderliste: ◀ hat sie nicht geöffnet"
+# steht die Markierung auf einem Sender, führt ◀ in die Gruppen (vorher öffnete ein überzähliges Zurück die Liste schon)
+qa | grep -o "FOCUS .*" | tail -1 | grep -q "^FOCUS C " && { adb shell input keyevent KEYCODE_DPAD_LEFT; sleep 2; }
 # Gruppenübersicht wie bei TiviMate: Playlist-Name als Kopfzeile, OK klappt die Gruppen zu und wieder auf
 # (◀ öffnet die Liste schon in den Gruppen – ein weiteres ◀ wäre das Menü)
 np=$(count "FOCUS P "); ng=$(count "GONE G QA"); nz=$(count "PLAYLIST_ZU"); na=$(count "PLAYLIST_AUF")
