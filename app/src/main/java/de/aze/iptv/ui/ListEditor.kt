@@ -133,7 +133,7 @@ fun ListEditor(app: ListEditTarget, onClose: () -> Unit, title: String = "Sender
         val title: @Composable () -> Unit = {
             Text(title, color = Palette.Text, fontSize = if (narrow) 20.sp else 24.sp, fontWeight = FontWeight.Bold)
             note?.let { Text(it, color = Palette.Accent, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis) }
-            Text(
+            GlyphText(
                 if (sorting) "SORTIEREN: OK = Kategorie bzw. Sender aufnehmen · ▲▼ verschieben · OK = ablegen · ▶ zu den Sendern · fertig: „Sortieren beenden“"
                 else Device.hint(
                     "OK = ein-/ausblenden · OK lang = verschieben (▲▼, OK legt ab) · Menü = umbenennen · ◀ ▶ wechselt zwischen Kategorien und Sendern",

@@ -151,7 +151,7 @@ fun HideListDialog(
                                     .border(1.5.dp, if (on) Palette.Highlight else Palette.TextMuted, RoundedCornerShape(5.dp)),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                if (on) Text("✓", color = Palette.Ground, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                if (on) GlyphText("✓", color = Palette.Ground, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                             }
                         }
                     }

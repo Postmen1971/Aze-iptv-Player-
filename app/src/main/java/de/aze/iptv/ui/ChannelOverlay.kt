@@ -266,7 +266,7 @@ fun ChannelOverlay(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Column(modifier = Modifier.weight(1f).padding(start = 8.dp)) {
-                                    Text(
+                                    GlyphText(
                                         groupLabel(g),
                                         color = if (focused) Palette.OnAccent else Palette.TextSoft,
                                         fontSize = 15.sp, fontWeight = if (focused) FontWeight.SemiBold else FontWeight.Normal,
@@ -307,9 +307,9 @@ fun ChannelOverlay(
                         // Touch: eigene Flächen – ☰ Gruppen, ◀ zurück, ▶ weiter (vorher wechselte jedes Antippen nur vorwärts)
                         TouchHeadButton("☰") { showGroups = true }
                         TouchHeadButton("◀") { switchGroup(-1) }
-                    } else Text("◀", color = Palette.TextMuted, fontSize = 12.sp)
+                    } else GlyphText("◀", color = Palette.TextMuted, fontSize = 12.sp)
                     Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
+                        GlyphText(
                             groupLabel(group),
                             color = Palette.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
                             maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -319,7 +319,7 @@ fun ChannelOverlay(
                         }
                     }
                     if (Device.isTouch) TouchHeadButton("▶") { switchGroup(+1) }
-                    else Text("▶", color = Palette.TextMuted, fontSize = 12.sp)
+                    else GlyphText("▶", color = Palette.TextMuted, fontSize = 12.sp)
                 }
             }
             // Punkte: wie viele Gruppen, welche ist offen
@@ -475,6 +475,8 @@ fun ChannelOverlay(
                                             nc.channel.name,
                                             color = if (focused) Palette.Text else Palette.TextSoft,
                                             fontSize = 15.sp,
+                                            // etwas schmaler (Aziz 30.11.): mehr vom Namen passt in die Zeile
+                                            fontFamily = ChannelFont,
                                             fontWeight = if (focused) FontWeight.SemiBold else FontWeight.Normal,
                                             maxLines = 1, overflow = TextOverflow.Ellipsis,
                                         )
@@ -493,7 +495,7 @@ fun ChannelOverlay(
                                             }
                                         }
                                     }
-                                    if (nc.favorite) Text("★", color = Palette.Highlight, fontSize = 12.sp)
+                                    if (nc.favorite) GlyphText("★", color = Palette.Highlight, fontSize = 12.sp)
                                 }
                             }
                         }
@@ -581,7 +583,7 @@ private fun PlaylistHeader(
                     color = if (focused) Palette.OnAccent else Palette.TextMuted, fontSize = 12.sp,
                 )
             }
-            Text(
+            GlyphText(
                 if (collapsed) "▼" else "▲",
                 color = if (focused) Palette.OnAccent else Palette.Highlight, fontSize = 14.sp, fontWeight = FontWeight.Bold,
             )
@@ -706,7 +708,7 @@ private fun TouchHeadButton(label: String, onClick: () -> Unit) {
     Box(
         Modifier.size(48.dp).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
-    ) { Text(label, color = Palette.TextSoft, fontSize = 18.sp) }
+    ) { GlyphText(label, color = Palette.TextSoft, fontSize = 18.sp) }
 }
 
 
@@ -740,7 +742,7 @@ private fun RecentButtons(
     ) {
         TvButton("★ Alle zu Favoriten hinzufügen", modifier = Modifier.fillMaxWidth(), onClick = onFavorites)
         TvButton("Liste leeren", modifier = Modifier.fillMaxWidth().focusRequester(focus), onClick = onClear)
-        Text(
+        GlyphText(
             Device.hint("☰ auf einem Sender: aus der Liste entfernen", "Sender lange antippen: aus der Liste entfernen"),
             color = Palette.TextMuted, fontSize = 11.sp, modifier = Modifier.padding(start = 4.dp),
         )

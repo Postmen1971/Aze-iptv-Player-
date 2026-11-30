@@ -18,6 +18,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -373,6 +375,8 @@ fun TvButton(
     modifier: Modifier = Modifier,
     selected: Boolean = false,
     danger: Boolean = false,
+    /** Linien-Symbol vor der Aufschrift (Film-Details: Abspielen, Trailer, Vormerken …) */
+    icon: LineIcon? = null,
     onClick: () -> Unit,
 ) {
     Focusable(modifier = modifier, onClick = onClick, qaName = label.trim()) { focused ->
@@ -399,7 +403,11 @@ fun TvButton(
                 .padding(PaddingValues(horizontal = 14.dp, vertical = 7.dp)),
             contentAlignment = Alignment.Center,
         ) {
-            Text(label, color = fg, fontSize = 14.sp, fontWeight = if (focused || selected) FontWeight.Bold else FontWeight.Medium)
+            if (icon == null) GlyphText(label, color = fg, fontSize = 14.sp, fontWeight = if (focused || selected) FontWeight.Bold else FontWeight.Medium)
+            else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                LineIconView(icon, if (focused) fg else if (danger) Palette.Live else Palette.Accent, size = 18.dp, weight = 1.9f)
+                GlyphText(label, color = fg, fontSize = 14.sp, fontWeight = if (focused || selected) FontWeight.Bold else FontWeight.Medium)
+            }
         }
     }
 }
@@ -454,7 +462,7 @@ fun MessageToast(app: de.aze.iptv.AppController) {
         var last by remember { mutableStateOf("") }
         if (msg != null) last = msg
         Box(Modifier.fillMaxSize().padding(bottom = 28.dp, start = 24.dp, end = 24.dp), contentAlignment = Alignment.BottomCenter) {
-            Text(
+            GlyphText(
                 last,
                 color = Palette.Text, fontSize = 15.sp, maxLines = 3, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier

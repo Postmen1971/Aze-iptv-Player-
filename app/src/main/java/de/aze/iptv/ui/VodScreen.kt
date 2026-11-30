@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -310,7 +311,7 @@ private fun VodPlaylistHeader(name: String, active: Boolean, multi: Boolean, cou
                     modifier = Modifier.padding(start = 6.dp),
                 )
             }
-            Text(
+            GlyphText(
                 if (collapsed) "▼" else "▲",
                 color = if (focused) Palette.OnAccent else Palette.Highlight, fontSize = 13.sp,
                 modifier = Modifier.padding(start = 8.dp),
@@ -740,7 +741,7 @@ private fun Browse(
                                     .padding(horizontal = 10.dp, vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Text(
+                                GlyphText(
                                     c.name,
                                     // eigene Listen (Weiterschauen, Merkliste, Neu) in der Hervorhebungsfarbe
                                     color = if (focused) Palette.OnAccent else if (own) Palette.Highlight else Palette.TextSoft,
@@ -790,7 +791,7 @@ private fun Browse(
                         if (list != null) Text("${list.size} $kind", color = Palette.Highlight, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                     }
                     if (removable && !list.isNullOrEmpty()) {
-                        Text(
+                        GlyphText(
                             Device.hint("Menütaste ☰ auf einem Cover: aus der Liste entfernen", "Entfernen: Cover antippen → in den Details"),
                             color = Palette.TextMuted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 6.dp),
                         )
@@ -1086,13 +1087,13 @@ private fun VodHero(item: VodItem, series: Boolean, resumeMs: Long, category: St
             ).joinToString(" · ")
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (resumeMs > 0) {
-                    Text(
+                    GlyphText(
                         "▶ Weiter ab ${fmtTime(resumeMs)}",
                         color = Palette.OnAccent, fontSize = 12.sp, fontWeight = FontWeight.Bold,
                         modifier = Modifier.background(Palette.Accent, RoundedCornerShape(Palette.radius)).padding(horizontal = 10.dp, vertical = 3.dp),
                     )
                 }
-                Text(meta, color = Palette.TextMuted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                GlyphText(meta, color = Palette.TextMuted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             // kurze Inhaltsangabe – worum es geht (kommt vom Anbieter, sobald die Auswahl kurz ruht)
             val plot = details?.plot?.trim()?.takeIf { it.isNotEmpty() }
@@ -1155,7 +1156,7 @@ private fun PosterCard(
                         .padding(horizontal = 5.dp, vertical = 1.dp),
                 )
                 item.rating?.toDoubleOrNull()?.takeIf { it > 0 }?.let { r ->
-                    Text(
+                    GlyphText(
                         "★ ${"%.1f".format(r)}",
                         color = Palette.Text, fontSize = 11.sp, fontWeight = FontWeight.Bold,
                         modifier = Modifier.align(Alignment.TopEnd).padding(5.dp)
@@ -1197,6 +1198,8 @@ private fun DetailView(
     // IMDb-Bewertung (nur mit eigenem OMDb-Schlüssel in den Einstellungen)
     var imdb by remember(item.id) { mutableStateOf<de.aze.iptv.data.Omdb.Rating?>(null) }
     val playButton = remember { FocusRequester() }
+    /** „Zurück“ oben links – Markierung dorthin, wenn es nichts zum Abspielen gibt */
+    val backButton = remember { FocusRequester() }
     var attempt by remember(item.id) { mutableIntStateOf(0) }
     val ref = remember(item.id, sourceId, series) { de.aze.iptv.data.VodRef.of(sourceId, series, item) }
     // Trailer: deutsche von TMDB zuerst, dann der des Anbieters, dann weitere (Aziz 26.11.: Anbieter-Trailer
@@ -1220,6 +1223,7 @@ private fun DetailView(
         dScope.launch {
             repeat(3) { withFrameNanos { } }
             repeat(6) { if (runCatching { playButton.requestFocus() }.isSuccess) return@launch; withFrameNanos { } }
+            runCatching { backButton.requestFocus() }
         }
     }
 
@@ -1243,10 +1247,11 @@ private fun DetailView(
     /** Trailer, Vormerken, aus Weiterschauen entfernen – bei Filmen und Serien gleich */
     val extraButtons: @Composable (inContinue: Boolean) -> Unit = { inContinue ->
         if (trailers.isNotEmpty()) {
-            TvButton("▶ Trailer", onClick = { qaLog("TRAILER ${trailers.first()} (${trailers.size})"); onTrailer(trailers) })
+            TvButton("Trailer", icon = LineIcon.TRAILER, onClick = { qaLog("TRAILER ${trailers.first()} (${trailers.size})"); onTrailer(trailers) })
         }
-        TvButton(if (watched) "✓ Vorgemerkt" else "Vormerken", selected = watched, onClick = { app.toggleWatch(ref) })
-        if (inContinue) TvButton("Aus Weiterschauen entfernen", onClick = {
+        if (watched) TvButton("✓ Vorgemerkt", selected = true, onClick = { app.toggleWatch(ref) })
+        else TvButton("Vormerken", icon = LineIcon.BOOKMARK, onClick = { app.toggleWatch(ref) })
+        if (inContinue) TvButton("Aus Weiterschauen entfernen", icon = LineIcon.CLOSE, onClick = {
             app.removeContinue(sourceId, series, item.id)
             // der Knopf verschwindet – Fokus auf „Abspielen“ bzw. die erste Staffel (erst nach dem Neuaufbau)
             refocus()
@@ -1273,155 +1278,232 @@ private fun DetailView(
             } else failed = true
         }
         withFrameNanos { }
-        runCatching { playButton.requestFocus() }
+        runCatching { playButton.requestFocus() }.onFailure { runCatching { backButton.requestFocus() } }
     }
     val i = info
-    // Handy: wenig Höhe (quer) oder schmal (hoch) → kleineres Poster, Knöpfe gleich unter dem Titel, alles scrollbar
+    // Handy: wenig Höhe (quer) oder schmal (hoch) → kleineres Poster, alles scrollbar
     val cfg = androidx.compose.ui.platform.LocalConfiguration.current
     val compact = cfg.screenHeightDp < 520 || cfg.screenWidthDp < 600
     val narrow = cfg.screenWidthDp < 600
+    val omdb = app.omdbKey
+    LaunchedEffect(item.id, omdb, i) {
+        if (omdb.isBlank() || i == null) return@LaunchedEffect
+        imdb = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching { de.aze.iptv.data.Omdb.rating(omdb, item.name, i.originalName, i.year ?: item.year) }.getOrNull()
+        }
+    }
 
+    // Neu gestaltet nach dem Entwurf vom 30.11. (Aziz: „Passt es wie du es gemacht hast“): großes Cover links,
+    // Szenenbild oben rechts abgedunkelt (ohne Unschärfe – bleibt schnell), „Zurück“ oben links, Knöpfe mit Symbolen
+    // gleich unter dem Titel, Regie/Besetzung, bei Serien Staffeln und Folgen mit Stand (gesehen, auf dem Gerät, ab …).
     Box(Modifier.fillMaxSize().background(Palette.Ground)) {
         i?.backdrop?.let {
-            AsyncImage(model = CoverUrls.small(it, 1280, 720), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            AsyncImage(
+                model = CoverUrls.small(it, 1280, 720), contentDescription = null, contentScale = ContentScale.Crop,
+                modifier = Modifier.align(Alignment.TopEnd).fillMaxWidth(if (narrow) 1f else 0.68f).fillMaxHeight(if (series) 0.68f else 0.75f),
+            )
         }
         Box(
             Modifier.fillMaxSize().background(
-                Brush.horizontalGradient(listOf(Palette.Ground, Palette.Ground.copy(alpha = 0.92f), Palette.Ground.copy(alpha = 0.55f))),
+                Brush.horizontalGradient(0f to Palette.Ground, 0.3f to Palette.Ground, 0.5f to Palette.Ground.copy(alpha = 0.86f), 1f to Palette.Ground.copy(alpha = 0.5f)),
             ),
         )
-        Row(
-            Modifier.fillMaxSize().padding(if (compact) 14.dp else 28.dp),
-            horizontalArrangement = Arrangement.spacedBy(if (compact) 14.dp else 24.dp),
-        ) {
-            if (!narrow) {
-                Box(Modifier.width(if (compact) 110.dp else 180.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(10.dp)).background(Palette.Raised)) {
-                    if (item.poster != null) AsyncImage(model = CoverUrls.small(item.poster, 400, 600), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        Box(
+            Modifier.fillMaxSize().background(
+                Brush.verticalGradient(0f to Color.Transparent, (if (series) 0.3f else 0.42f) to Color.Transparent, (if (series) 0.62f else 0.74f) to Palette.Ground),
+            ),
+        )
+        Column(Modifier.fillMaxSize()) {
+            // oben: Zurück und wo man ist („Filme · Drama“)
+            Row(
+                Modifier.padding(start = if (compact) 10.dp else 18.dp, top = if (compact) 6.dp else 12.dp, end = 18.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                // Tablet/Handy: zum Antippen. Fernseher: nur Anzeige (Zurück-Taste) – nicht anwählbar, sonst landeten ▲ und ◀
+                // dort statt beim vorigen Film bzw. in der Übersicht (Aziz 26.11.)
+                if (Device.isTouch) TvButton("Zurück", icon = LineIcon.LEFT, modifier = Modifier.focusRequester(backButton), onClick = onBack)
+                else Row(
+                    Modifier.height(32.dp).background(Palette.Raised.copy(alpha = 0.7f), RoundedCornerShape(50)).border(1.dp, Palette.Line, RoundedCornerShape(50))
+                        .padding(start = 6.dp, end = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    LineIconView(LineIcon.LEFT, Palette.TextSoft, size = 18.dp, weight = 1.9f)
+                    Text("Zurück", color = Palette.TextSoft, fontSize = 13.sp)
                 }
+                val genre = i?.genre?.split(',', '/', '|')?.firstOrNull()?.trim()?.takeIf { it.isNotEmpty() }
+                Text(
+                    listOfNotNull(if (series) "Serien" else "Filme", genre).joinToString(" · "),
+                    color = Palette.TextMuted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
             }
-            // Film: ganze Spalte scrollbar (Knöpfe nie abgeschnitten). Serie: Folgenliste scrollt selbst.
-            val colMod = if (!series) Modifier.weight(1f).verticalScroll(rememberScrollState()) else Modifier.weight(1f)
-            Column(colMod, verticalArrangement = Arrangement.spacedBy(if (compact) 7.dp else 10.dp)) {
-                Text(item.name, color = Palette.Text, fontSize = if (compact) 20.sp else 26.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                val key = app.omdbKey
-                LaunchedEffect(item.id, key, i) {
-                    if (key.isBlank() || i == null) return@LaunchedEffect
-                    imdb = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                        runCatching { de.aze.iptv.data.Omdb.rating(key, item.name, i.originalName, i.year ?: item.year) }.getOrNull()
+            Row(
+                Modifier.fillMaxSize().padding(
+                    start = if (compact) 14.dp else 28.dp, end = if (compact) 14.dp else 28.dp,
+                    top = if (compact) 8.dp else 12.dp, bottom = if (compact) 10.dp else 14.dp,
+                ),
+                horizontalArrangement = Arrangement.spacedBy(if (compact) 14.dp else 28.dp),
+            ) {
+                if (!narrow) {
+                    val posterW = when {
+                        compact -> 110.dp
+                        series -> 180.dp
+                        else -> 220.dp
+                    }
+                    Column(Modifier.width(posterW), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                        Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(12.dp)).background(Palette.Raised)) {
+                            if (item.poster != null) AsyncImage(model = CoverUrls.small(item.poster, 400, 600), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                        }
+                        // Serie: Besetzung unter dem Cover – rechts braucht die Folgenliste den Platz
+                        if (series && !compact) i?.cast?.takeIf { it.isNotBlank() }?.let { c ->
+                            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text("Besetzung", color = Palette.TextMuted, fontSize = 12.sp)
+                                Text(c, color = Palette.TextSoft, fontSize = 13.sp, maxLines = 4, overflow = TextOverflow.Ellipsis, lineHeight = 17.sp)
+                            }
+                        }
                     }
                 }
-                // Bewertungen gut sichtbar: IMDb (falls Schlüssel) und die des Anbieters (meist TMDB), jeweils von 10
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    imdb?.let { r ->
-                        Text(
-                            "IMDb ${r.imdb}/10" + (r.votes?.let { "  ($it Stimmen)" } ?: ""),
-                            color = Color(0xFF111111), fontSize = 15.sp, fontWeight = FontWeight.Bold,
-                            modifier = Modifier.background(Color(0xFFF5C518), RoundedCornerShape(5.dp)).padding(horizontal = 8.dp, vertical = 3.dp),
-                        )
-                    }
-                    (i?.rating ?: item.rating)?.toDoubleOrNull()?.takeIf { it > 0 }?.let { r ->
-                        Text(
-                            "★ ${"%.1f".format(r)}/10",
-                            color = Palette.Text, fontSize = 15.sp, fontWeight = FontWeight.Bold,
-                            modifier = Modifier.background(Palette.Raised, RoundedCornerShape(5.dp)).padding(horizontal = 8.dp, vertical = 3.dp),
-                        )
-                    }
-                }
-                val meta = listOfNotNull(
-                    i?.year ?: item.year,
-                    i?.duration,
-                    i?.genre,
-                ).joinToString("  ·  ")
-                if (meta.isNotEmpty()) Text(meta, color = Palette.TextSoft, fontSize = 14.sp)
-                val movieButtons: @Composable () -> Unit = {
-                    val key = "m:$sourceId:${item.id}"
-                    val resume = app.resumeOf(key)
+                // Film: ganze Spalte scrollbar (Knöpfe nie abgeschnitten). Serie: Folgenliste scrollt selbst.
+                val colMod = if (!series) Modifier.weight(1f).verticalScroll(rememberScrollState()) else Modifier.weight(1f)
+                Column(colMod, verticalArrangement = Arrangement.spacedBy(if (compact) 7.dp else 10.dp)) {
+                    Text(
+                        item.name, color = Palette.Text, fontSize = if (compact) 20.sp else if (series) 28.sp else 30.sp,
+                        fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                        lineHeight = if (compact) 24.sp else if (series) 32.sp else 34.sp,
+                    )
+                    // Bewertungen (IMDb falls Schlüssel, die des Anbieters – meist TMDB) und Eckdaten in einer Zeile
+                    val meta = listOfNotNull(i?.year ?: item.year, i?.duration, i?.genre).filter { it.isNotBlank() }.joinToString("  ·  ")
                     androidx.compose.foundation.layout.FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.padding(top = 6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        if (resume > 0) {
-                            TvButton("Weiterschauen ab ${fmtTime(resume)}", modifier = Modifier.focusRequester(playButton), onClick = {
-                                onPlay(moviePlaying(resume))
-                            })
-                            TvButton("Von vorn", onClick = { onPlay(moviePlaying(0)) })
-                        } else {
-                            TvButton("Abspielen", modifier = Modifier.focusRequester(playButton), onClick = {
-                                onPlay(moviePlaying(0))
-                            })
+                        imdb?.let { r ->
+                            Box(Modifier.height(26.dp).background(Color(0xFFF5C518), RoundedCornerShape(6.dp)).padding(horizontal = 9.dp), contentAlignment = Alignment.Center) {
+                                Text(
+                                    "IMDb ${r.imdb}/10" + (r.votes?.let { "  ($it Stimmen)" } ?: ""),
+                                    color = Color(0xFF111111), fontSize = 14.sp, fontWeight = FontWeight.Bold,
+                                )
+                            }
                         }
-                        extraButtons(resume > 0)
-                        DownloadButtons(key, ref, null, onGone = { refocus() })
-                        TvButton("Zurück", onClick = onBack)
+                        (i?.rating ?: item.rating)?.toDoubleOrNull()?.takeIf { it > 0 }?.let { r ->
+                            Box(Modifier.height(26.dp).background(Palette.Raised, RoundedCornerShape(6.dp)).padding(horizontal = 9.dp), contentAlignment = Alignment.Center) {
+                                GlyphText("★ ${"%.1f".format(r)}/10", color = Palette.Text, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                        if (meta.isNotEmpty()) Box(Modifier.height(26.dp), contentAlignment = Alignment.CenterStart) {
+                            Text(meta, color = Palette.TextSoft, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
                     }
-                }
-                if (!series && compact) movieButtons()
-                // Serie lädt nicht: sonst wäre nichts anwählbar (Sackgasse mit der Fernbedienung)
-                if (failed && series) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    TvButton("Nochmal versuchen", modifier = Modifier.focusRequester(playButton), onClick = { attempt++ })
-                    TvButton("Zurück", onClick = onBack)
-                }
-                when {
-                    failed && !series && de.aze.iptv.data.Downloader.localUri("m:$sourceId:${item.id}") != null ->
-                        Text("Ohne Internet – der Film läuft vom Gerät.", color = Palette.TextSoft, fontSize = 14.sp)
-                    failed -> Text("Details konnten nicht geladen werden.", color = Palette.Live, fontSize = 14.sp)
-                    i == null -> Text("Lade …", color = Palette.TextMuted, fontSize = 14.sp)
-                }
-                i?.plot?.let { Text(it, color = Palette.Text, fontSize = if (compact) 14.sp else 15.sp, maxLines = if (compact && series) 3 else 6, overflow = TextOverflow.Ellipsis) }
-                if (!(compact && series)) i?.director?.let { Text("Regie: $it", color = Palette.TextMuted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                if (!(compact && series)) i?.cast?.let { Text("Mit: $it", color = Palette.TextMuted, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis) }
-
-                if (!series) {
-                    if (!compact) movieButtons()
-                } else {
-                    val s = sd
-                    // zuletzt angefangene Folge dieser Serie (Weiterschauen-Reihe)
-                    val ce = app.continueFor(sourceId, true).firstOrNull { it.ref.id == item.id }
-                    val ceEp = ce?.episode
-                    if (i != null) {
+                    if (!series) {
+                        val key = "m:$sourceId:${item.id}"
+                        val resume = app.resumeOf(key)
                         androidx.compose.foundation.layout.FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.padding(top = 8.dp),
                         ) {
-                            if (ceEp != null && ce != null) {
-                                TvButton(
-                                    "Weiterschauen S${ceEp.season} E${ceEp.number} ab ${fmtTime(app.resumeOf(ce.resumeKey))}",
-                                    modifier = Modifier.focusRequester(playButton),
-                                    onClick = { onPlay(episodePlaying(ceEp.toEpisode(), app.resumeOf(ce.resumeKey), s)) },
-                                )
+                            if (resume > 0) {
+                                TvButton("Weiterschauen ab ${fmtTime(resume)}", icon = LineIcon.PLAY, modifier = Modifier.focusRequester(playButton), onClick = {
+                                    onPlay(moviePlaying(resume))
+                                })
+                                TvButton("Von vorn", onClick = { onPlay(moviePlaying(0)) })
+                            } else {
+                                TvButton("Abspielen", icon = LineIcon.PLAY, modifier = Modifier.focusRequester(playButton), onClick = {
+                                    onPlay(moviePlaying(0))
+                                })
                             }
-                            if (s != null && season in s.seasons) SeasonDownloadButton(sourceId, ref, season, s.seasons[season].orEmpty())
-                            extraButtons(ce != null)
+                            extraButtons(resume > 0)
+                            DownloadButtons(key, ref, null, onGone = { refocus() })
                         }
                     }
-                    if (s != null && s.seasons.isNotEmpty()) {
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            items(s.seasons.keys.toList()) { n ->
-                                TvButton(
-                                    "Staffel $n",
-                                    selected = n == season,
-                                    modifier = if (n == s.seasons.keys.first() && ceEp == null) Modifier.focusRequester(playButton) else Modifier,
-                                    onClick = { season = n },
-                                )
+                    // Serie lädt nicht: „Nochmal versuchen“ (Zurück steht oben links)
+                    if (failed && series) TvButton("Nochmal versuchen", modifier = Modifier.focusRequester(playButton), onClick = { attempt++ })
+                    when {
+                        failed && !series && de.aze.iptv.data.Downloader.localUri("m:$sourceId:${item.id}") != null ->
+                            Text("Ohne Internet – der Film läuft vom Gerät.", color = Palette.TextSoft, fontSize = 14.sp)
+                        failed -> Text("Details konnten nicht geladen werden.", color = Palette.Live, fontSize = 14.sp)
+                        i == null -> Text("Lade …", color = Palette.TextMuted, fontSize = 14.sp)
+                    }
+                    if (series) {
+                        val s = sd
+                        // zuletzt angefangene Folge dieser Serie (Weiterschauen-Reihe)
+                        val ce = app.continueFor(sourceId, true).firstOrNull { it.ref.id == item.id }
+                        val ceEp = ce?.episode
+                        if (i != null) {
+                            androidx.compose.foundation.layout.FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.padding(top = 4.dp),
+                            ) {
+                                if (ceEp != null && ce != null) {
+                                    TvButton(
+                                        "Weiterschauen S${ceEp.season} E${ceEp.number} ab ${fmtTime(app.resumeOf(ce.resumeKey))}",
+                                        icon = LineIcon.PLAY,
+                                        modifier = Modifier.focusRequester(playButton),
+                                        onClick = { onPlay(episodePlaying(ceEp.toEpisode(), app.resumeOf(ce.resumeKey), s)) },
+                                    )
+                                }
+                                extraButtons(ce != null)
+                                if (s != null && season in s.seasons) SeasonDownloadButton(sourceId, ref, season, s.seasons[season].orEmpty())
                             }
                         }
-                        val eps = s.seasons[season].orEmpty()
-                        Text(
-                            Device.hint("OK lang auf einer Folge: nur diese herunterladen", "Folge lange antippen: nur diese herunterladen"),
-                            color = Palette.TextMuted, fontSize = 12.sp,
+                        i?.plot?.takeIf { it.isNotBlank() }?.let {
+                            Text(it, color = Palette.Text.copy(alpha = 0.9f), fontSize = 14.sp, lineHeight = 20.sp, maxLines = if (compact) 3 else 2, overflow = TextOverflow.Ellipsis)
+                        }
+                        if (s != null && s.seasons.isNotEmpty()) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f, fill = false)) {
+                                    items(s.seasons.keys.toList()) { n ->
+                                        TvButton(
+                                            "Staffel $n",
+                                            selected = n == season,
+                                            modifier = if (n == s.seasons.keys.first() && ceEp == null) Modifier.focusRequester(playButton) else Modifier,
+                                            onClick = { season = n },
+                                        )
+                                    }
+                                }
+                                if (!compact) Text(
+                                    Device.hint("OK lang auf einer Folge: nur diese herunterladen", "Folge lange antippen: nur diese herunterladen"),
+                                    color = Palette.TextMuted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            if (compact) Text(
+                                Device.hint("OK lang auf einer Folge: nur diese herunterladen", "Folge lange antippen: nur diese herunterladen"),
+                                color = Palette.TextMuted, fontSize = 12.sp,
+                            )
+                            val eps = s.seasons[season].orEmpty()
+                            LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                                items(eps.size, key = { i -> "$i|${eps[i].id}" }) { i ->
+                                    val e = eps[i]
+                                    EpisodeRow(app, e, sourceId, ref) { start ->
+                                        onPlay(episodePlaying(e, start, s))
+                                    }
+                                }
+                            }
+                        } else if (s != null) {
+                            Text("Keine Folgen gefunden.", color = Palette.TextMuted, fontSize = 14.sp)
+                        }
+                    } else {
+                        i?.plot?.takeIf { it.isNotBlank() }?.let {
+                            Text(
+                                it, color = Palette.Text.copy(alpha = 0.9f), fontSize = if (compact) 14.sp else 15.sp, lineHeight = if (compact) 20.sp else 23.sp,
+                                maxLines = if (compact) 4 else 5, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp),
+                            )
+                        }
+                        // Regie und Besetzung als kleine Tabelle
+                        val rows = listOfNotNull(
+                            i?.director?.takeIf { it.isNotBlank() }?.let { "Regie" to it },
+                            i?.cast?.takeIf { it.isNotBlank() }?.let { "Besetzung" to it },
                         )
-                        LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
-                            items(eps.size, key = { i -> "$i|${eps[i].id}" }) { i ->
-                                val e = eps[i]
-                                EpisodeRow(app, e, sourceId, ref) { start ->
-                                    onPlay(episodePlaying(e, start, s))
+                        if (rows.isNotEmpty()) Column(Modifier.padding(top = 2.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            rows.forEach { (label, value) ->
+                                Row {
+                                    Text(label, color = Palette.TextMuted, fontSize = 13.sp, modifier = Modifier.width(92.dp))
+                                    Text(value, color = Palette.TextSoft, fontSize = 14.sp, maxLines = if (label == "Besetzung") 2 else 1, overflow = TextOverflow.Ellipsis)
                                 }
                             }
                         }
-                    } else if (s != null) {
-                        Text("Keine Folgen gefunden.", color = Palette.TextMuted, fontSize = 14.sp)
-                        TvButton("Zurück", modifier = Modifier.focusRequester(playButton), onClick = onBack)
                     }
                 }
             }
@@ -1658,7 +1740,7 @@ private fun SwipeDetail(
             if (enabled) "↑ wischen: $next $kind · ↓ zurück · ← → Übersicht" else "▼ $next $kind · ▲ zurück · ◀ Übersicht"
         } else null
         if (note != null) {
-            Text(
+            GlyphText(
                 note,
                 color = Palette.Text, fontSize = 13.sp,
                 modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 14.dp)
@@ -1688,23 +1770,47 @@ private fun EpisodeRow(app: AppController, e: Episode, sourceId: String, ref: de
         }
         Unit
     }
+    val seen = resume == 0L && app.isSeen(key)
+    // Entwurf 30.11.: Nummer im Kästchen, Titel, Dauer, rechts der Stand (ab …, Download, gesehen) – ohne Balken
     Focusable(modifier = Modifier.fillMaxWidth(), onClick = { onPlay(resume) }, onLongClick = onLong, qaName = "E ${e.season}.${e.number}") { focused ->
+        val shape = RoundedCornerShape(10.dp)
+        val soft = if (focused) Palette.OnAccent else Palette.TextMuted
         Row(
             Modifier
                 .fillMaxWidth()
-                .background(if (focused) Palette.Accent else Palette.Panel.copy(alpha = 0.85f), RoundedCornerShape(8.dp))
-                .padding(horizontal = 12.dp, vertical = 8.dp),
+                .heightIn(min = 46.dp + Device.touchPad)
+                .then(
+                    if (focused) Modifier.background(Palette.FocusBrush, shape)
+                    else Modifier.background(Palette.Panel.copy(alpha = 0.85f), shape).border(1.dp, Palette.Line.copy(alpha = 0.6f), shape),
+                )
+                .padding(start = 6.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text("${e.number}", color = if (focused) Palette.OnAccent else Palette.Accent, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(30.dp))
-            Column(Modifier.weight(1f)) {
-                Text(e.title, color = if (focused) Palette.OnAccent else Palette.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                e.plot?.let { Text(it, color = if (focused) Palette.OnAccent else Palette.TextMuted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            Box(
+                Modifier.width(38.dp).height(32.dp).background(if (focused) Palette.OnAccent.copy(alpha = 0.12f) else Palette.Raised, RoundedCornerShape(7.dp)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    "E${e.number}", color = if (focused) Palette.OnAccent else if (seen) Palette.TextMuted else Palette.TextSoft,
+                    fontSize = 13.sp, fontWeight = if (resume > 0) FontWeight.Bold else FontWeight.Normal,
+                )
             }
-            if (resume > 0) Text("ab ${fmtTime(resume)}", color = if (focused) Palette.OnAccent else Palette.Accent, fontSize = 12.sp)
-            if (dl != null) Text(dlShort(dl), color = if (focused) Palette.OnAccent else if (dl.state == de.aze.iptv.data.DlState.FAIL) Palette.Live else Palette.Highlight, fontSize = 12.sp)
-            e.duration?.let { Text(it, color = if (focused) Palette.OnAccent else Palette.TextMuted, fontSize = 12.sp) }
+            Text(
+                e.title.ifBlank { "Folge ${e.number}" }, color = if (focused) Palette.OnAccent else if (seen) Palette.TextSoft else Palette.Text,
+                fontSize = 15.sp, fontWeight = if (focused) FontWeight.SemiBold else FontWeight.Normal,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+            )
+            e.duration?.takeIf { it.isNotBlank() }?.let { Text(it, color = soft, fontSize = 13.sp, maxLines = 1) }
+            if (resume > 0) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                LineIconView(LineIcon.PLAY, if (focused) Palette.OnAccent else Palette.Text, size = 14.dp, weight = 2f)
+                Text("ab ${fmtTime(resume)}", color = if (focused) Palette.OnAccent else Palette.Text, fontSize = 12.sp)
+            }
+            if (dl != null) GlyphText(dlShort(dl), color = if (focused) Palette.OnAccent else if (dl.state == de.aze.iptv.data.DlState.FAIL) Palette.Live else Palette.Highlight, fontSize = 12.sp)
+            else if (seen) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                LineIconView(LineIcon.CHECK, soft, size = 14.dp, weight = 2f)
+                Text("gesehen", color = soft, fontSize = 12.sp)
+            }
         }
     }
 }
@@ -2282,7 +2388,7 @@ private fun VodPlayer(
                     ) {
                         TvButton("✕", onClick = { exit() })
                         TvButton("⟲ 10 s", onClick = { uiTick++; nudge(-1, 0) })
-                        TvButton(if (isPlaying) "❚❚ Pause" else "▶ Weiter", modifier = Modifier.focusRequester(playFocus), onClick = { uiTick++; togglePause() })
+                        TvButton(if (isPlaying) "⏸ Pause" else "▶ Weiter", modifier = Modifier.focusRequester(playFocus), onClick = { uiTick++; togglePause() })
                         TvButton("30 s ⟳", onClick = { uiTick++; nudge(+1, 4) })
                         Spacer(Modifier.width(12.dp))
                         TvButton("Ton", onClick = { picker = C.TRACK_TYPE_AUDIO })
@@ -2292,7 +2398,7 @@ private fun VodPlayer(
                             aspect = AspectMode.entries[(aspect.ordinal + 1) % AspectMode.entries.size]
                         })
                     }
-                    Text(
+                    GlyphText(
                         Device.hint("◀ ▶ spulen (halten = schneller) · OK Pause · 0–9 springt auf 0–90 %", "Leiste antippen oder ziehen · doppelt tippen = ±10 s"),
                         color = Palette.TextMuted, fontSize = 12.sp,
                     )

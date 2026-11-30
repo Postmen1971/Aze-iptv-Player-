@@ -156,6 +156,8 @@ class MainActivity : ComponentActivity() {
             }
             if (intent?.getBooleanExtra("aze_test_multiview", false) == true) app.testMultiView = true
             if (intent?.getBooleanExtra("aze_test_listeditor", false) == true) app.testListEditor = true
+            // Schnellmenü-Form testen: 0 = Leiste unten, 1 = Seitenleiste rechts
+            if (intent?.hasExtra("aze_test_quickstyle") == true) app.updateQuickStyle(intent.getIntExtra("aze_test_quickstyle", 0))
             // „Zuletzt gesehen“ testen: einschalten, 5 s, leere Liste
             if (intent?.getBooleanExtra("aze_test_recent", false) == true) {
                 app.updateRecentEnabled(false)

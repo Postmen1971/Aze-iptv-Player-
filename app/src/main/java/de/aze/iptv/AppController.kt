@@ -567,11 +567,27 @@ class AppController(context: Context, outerScope: CoroutineScope) : de.aze.iptv.
         return resume[key] ?: 0L
     }
 
-    /** Stelle merken – nicht ganz am Anfang und nicht kurz vor Schluss (dann gilt es als gesehen). */
+    /** Zu Ende geschaute Folgen („gesehen“ in der Folgenliste, Entwurf vom 30.11.) */
+    private val seenEp = store.seenEpisodes()
+
+    fun isSeen(key: String): Boolean {
+        @Suppress("UNUSED_VARIABLE") val v = resumeVersion
+        return key in seenEp
+    }
+
+    /**
+     * Stelle merken – nicht ganz am Anfang und nicht kurz vor Schluss (dann gilt es als gesehen).
+     * [posMs] 0 und [durMs] 0 = Folge zu Ende geschaut (nächste Folge startet).
+     */
     fun saveResume(key: String, posMs: Long, durMs: Long) {
         resume.remove(key) // neu einsortieren: zuletzt Gesehenes steht hinten und bleibt beim Kürzen erhalten
         if (!(posMs < 60_000 || (durMs > 0 && posMs > durMs - 180_000))) resume[key] = posMs
         store.saveResumePositions(resume)
+        val done = (posMs == 0L && durMs == 0L) || (durMs > 0 && posMs > durMs - 180_000)
+        if (done && key.startsWith("e:")) {
+            seenEp.remove(key); seenEp.add(key)
+            scope.launch(Dispatchers.IO) { store.saveSeenEpisodes(seenEp.toList()) }
+        }
         resumeVersion++
     }
 
@@ -1019,6 +1035,15 @@ class AppController(context: Context, outerScope: CoroutineScope) : de.aze.iptv.
     fun updateRecentSeconds(s: Int) {
         recentSeconds = s
         store.recentSeconds = s
+    }
+
+    /** Schnellmenü: 0 = Leiste unten (Kacheln), 1 = Seitenleiste rechts (Aziz 30.11.: „machen wir alles“) */
+    var quickStyle by androidx.compose.runtime.mutableIntStateOf(store.quickStyle)
+        private set
+
+    fun updateQuickStyle(v: Int) {
+        quickStyle = v
+        store.quickStyle = v
     }
 
     fun updateRecentAdult(on: Boolean) {

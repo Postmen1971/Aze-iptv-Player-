@@ -1473,7 +1473,7 @@ fun PlayerScreen(
                     TvButton("⚙ Einstellungen", onClick = { touchBar = false; onOpenSettings() })
                     TvButton("✕ Beenden", danger = true, onClick = { activity?.finish() })
                 }
-                Text("Wischen ▲▼ = Sender wechseln · nach rechts = Senderliste · doppelt tippen = letzter Sender", color = Color.White.copy(alpha = 0.8f), fontSize = 12.sp)
+                GlyphText("Wischen ▲▼ = Sender wechseln · nach rechts = Senderliste · doppelt tippen = letzter Sender", color = Color.White.copy(alpha = 0.8f), fontSize = 12.sp)
             }
             Column(
                 Modifier.align(Alignment.CenterEnd).padding(end = 16.dp),
@@ -1545,56 +1545,55 @@ fun PlayerScreen(
         if (quickMenu) {
             // tracksVersion lesen, damit die Werte nach einem Spurwechsel neu angezeigt werden.
             @Suppress("UNUSED_VARIABLE") val v = tracksVersion
-            // Reihenfolge von links: Fußball (SkorText), Bild, Ton, Player, Puffer, dann Wechsel zu Filme/Serien/Einstellungen.
+            // Neu gestaltet (Aziz 30.11.): oben/links die Kacheln für den Sender (Ton, Bild, Programm) und zum Ansehen
+            // (Fußball, Spiele, Multi-View), Seltenes unter „Mehr …“, darunter „Wechseln zu“ Filme/Serien/Einstellungen.
             val items = listOfNotNull(
-                QuickItem("Fußball", "SkorText") {
-                    quickMenu = false
-                    teletext = true
-                    skorLoading = teletextWeb == null
-                },
-                QuickItem("Spiele", "heute") {
-                    quickMenu = false
-                    football = true
+                QuickItem("Ton", if (useVlc) vlcHandle.audioLabel() else TrackHelper.currentLabel(player, C.TRACK_TYPE_AUDIO, "Standard"), LineIcon.SOUND, QuickGroup.CHANNEL) {
+                    if (useVlc) vlcHandle.nextAudio()
+                    else TrackHelper.nextAudio(player)?.language?.let { app.updateAudioLanguage(it) }
+                    tracksVersion++
                 },
                 // gilt nur für diesen Sender – beim Umschalten auf einen anderen Sender gilt dort dessen Format
-                QuickItem("Bild", aspect.label + if (app.current?.channel?.key?.let { app.channelAspects.containsKey(it) } == true) " · nur hier" else "") {
+                QuickItem("Bild", aspect.label + if (app.current?.channel?.key?.let { app.channelAspects.containsKey(it) } == true) " · nur hier" else "", LineIcon.ASPECT, QuickGroup.CHANNEL) {
                     val all = AspectMode.entries
                     val key = app.current?.channel?.key
                     val next = all[(all.indexOf(aspect) + 1) % all.size]
                     if (key != null) app.updateChannelAspect(key, next) else app.updateAspect(next)
                 },
-                QuickItem("Ton", if (useVlc) vlcHandle.audioLabel() else TrackHelper.currentLabel(player, C.TRACK_TYPE_AUDIO, "Standard")) {
-                    if (useVlc) vlcHandle.nextAudio()
-                    else TrackHelper.nextAudio(player)?.language?.let { app.updateAudioLanguage(it) }
-                    tracksVersion++
-                },
-                // gilt nur für diesen Sender: kein Ton (z. B. Dolby auf Chromecast) → Ton in der App umwandeln
-                if (!useVlc && curCh != null) QuickItem("Dolby-Ton umwandeln", if (curCh.key in app.dolbyChannels) "an · nur hier" else "aus") {
-                    app.toggleDolby(curCh.key)
-                } else null,
-                if (app.multiViewOn) QuickItem("Multi-View", "Beta · 2 Sender") {
-                    quickMenu = false
-                    mvSecond = null
-                    multiView = true
-                } else null,
-                QuickItem("Infoleiste", if (app.nameDisplay == 3) "an" else "aus") {
-                    app.updateNameDisplay(if (app.nameDisplay == 3) 0 else 3)
-                },
-                QuickItem("Lippensynchron", msLabel(app.channelDelay(curCh?.key))) {
-                    quickMenu = false
-                    if (curCh != null) tool = 1
-                },
                 QuickItem(
-                    "Programm (EPG)",
+                    "Programm",
                     when {
                         curCh == null -> "–"
                         app.epg.isManual(curCh) -> "eigene Zuordnung"
                         app.epg.now(curCh) != null -> "vorhanden"
                         else -> "zuordnen"
                     },
+                    LineIcon.EPG, QuickGroup.CHANNEL,
                 ) {
                     quickMenu = false
                     if (curCh != null) tool = 2
+                },
+                QuickItem("Fußball", "SkorText", LineIcon.FOOTBALL, QuickGroup.WATCH) {
+                    quickMenu = false
+                    teletext = true
+                    skorLoading = teletextWeb == null
+                },
+                QuickItem("Spiele", "heute", LineIcon.CALENDAR, QuickGroup.WATCH) {
+                    quickMenu = false
+                    football = true
+                },
+                if (app.multiViewOn) QuickItem("Multi-View", "Beta · 2 Sender", LineIcon.MULTIVIEW, QuickGroup.WATCH) {
+                    quickMenu = false
+                    mvSecond = null
+                    multiView = true
+                } else null,
+                // gilt nur für diesen Sender: kein Ton (z. B. Dolby auf Chromecast) → Ton in der App umwandeln
+                if (!useVlc && curCh != null) QuickItem("Dolby-Ton umwandeln", if (curCh.key in app.dolbyChannels) "an · nur hier" else "aus", LineIcon.CONVERT, QuickGroup.MORE) {
+                    app.toggleDolby(curCh.key)
+                } else null,
+                QuickItem("Lippensynchron", msLabel(app.channelDelay(curCh?.key)), LineIcon.LIPSYNC, QuickGroup.MORE) {
+                    quickMenu = false
+                    if (curCh != null) tool = 1
                 },
                 QuickItem(
                     "Player",
@@ -1603,29 +1602,34 @@ fun PlayerScreen(
                         useVlc -> "VLC"
                         else -> "Media3"
                     },
+                    LineIcon.ENGINE, QuickGroup.MORE,
                 ) {
                     // Automatisch-Modus: diesen Sender zwischen Media3 und VLC umschalten.
                     val k = app.current?.channel?.key
                     if (app.playerEngine == PlayerEngine.AUTO && k != null) app.toggleVlc(k)
                 },
-                QuickItem("Puffer", level.label) {
+                QuickItem("Puffer", level.label, LineIcon.BUFFER, QuickGroup.MORE) {
                     val all = BufferLevel.entries
                     app.updateBuffer(all[(all.indexOf(level) + 1) % all.size])
                 },
-                QuickItem("Filme", "öffnen ›") {
+                QuickItem("Infoleiste", if (app.nameDisplay == 3) "an" else "aus", LineIcon.INFOBAR, QuickGroup.MORE) {
+                    app.updateNameDisplay(if (app.nameDisplay == 3) 0 else 3)
+                },
+                QuickItem("Filme", "öffnen ›", LineIcon.MOVIE, QuickGroup.NAV) {
                     quickMenu = false
                     onOpenVod(false)
                 },
-                QuickItem("Serien", "öffnen ›") {
+                QuickItem("Serien", "öffnen ›", LineIcon.SERIES, QuickGroup.NAV) {
                     quickMenu = false
                     onOpenVod(true)
                 },
-                QuickItem("Einstellungen", "öffnen ›") {
+                QuickItem("Einstellungen", "öffnen ›", LineIcon.SETTINGS, QuickGroup.NAV) {
                     quickMenu = false
                     onOpenSettings()
                 },
             )
-            QuickMenu(items = items, onClose = { quickMenu = false })
+            val sub = app.current?.let { "${it.number} · ${it.channel.name}" }
+            QuickMenu(items = items, style = app.quickStyle, subtitle = sub, onClose = { quickMenu = false })
         }
 
         if (multiView) {

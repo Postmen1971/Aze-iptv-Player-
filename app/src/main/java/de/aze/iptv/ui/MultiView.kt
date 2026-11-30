@@ -256,7 +256,7 @@ fun MultiViewScreen(
         // Hinweise oben in der Mitte (Anordnung, Bedienung) und getippte Ziffern
         val msg = if (digits.isNotEmpty()) digits else toast
         if (msg != null) {
-            Text(
+            GlyphText(
                 msg, color = Palette.Text, fontSize = if (digits.isNotEmpty()) 26.sp else 14.sp,
                 fontWeight = if (digits.isNotEmpty()) FontWeight.Bold else FontWeight.Normal,
                 modifier = Modifier.align(Alignment.TopCenter).padding(top = 18.dp)
@@ -697,7 +697,7 @@ private fun PickRow(text: String, modifier: Modifier, onClick: () -> Unit, left:
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (left != null) Text(left, color = if (focused) Palette.OnAccent else Palette.TextMuted, fontSize = 13.sp, modifier = Modifier.width(44.dp))
-            Text(
+            GlyphText(
                 text, color = if (focused) Palette.OnAccent else Palette.TextSoft, fontSize = 15.sp,
                 fontWeight = if (focused) FontWeight.SemiBold else FontWeight.Normal,
                 maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),

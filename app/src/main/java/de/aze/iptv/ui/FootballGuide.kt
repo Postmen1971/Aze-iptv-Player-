@@ -463,7 +463,7 @@ fun MatchZapPanel(
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Text(title, color = Palette.Text, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        Text(Device.hint("▲▼ Sender wechseln · Zurück schließt", "Sender antippen · Zurück schließt"), color = Palette.TextMuted, fontSize = 12.sp)
+        GlyphText(Device.hint("▲▼ Sender wechseln · Zurück schließt", "Sender antippen · Zurück schließt"), color = Palette.TextMuted, fontSize = 12.sp)
         LazyColumn(
             state = androidx.compose.foundation.lazy.rememberLazyListState(initialFirstVisibleItemIndex = (startIndex - 3).coerceAtLeast(0)),
             verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -492,7 +492,7 @@ fun MatchZapPanel(
                     ) {
                         Text("${nc.number}", color = if (focused) Palette.OnAccent else Palette.Highlight, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(48.dp))
                         Text(nc.channel.name, color = if (focused) Palette.OnAccent else Palette.Text, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                        if (playing) Text("▶", color = if (focused) Palette.OnAccent else Palette.Highlight, fontSize = 13.sp)
+                        if (playing) LineIconView(LineIcon.PLAY, if (focused) Palette.OnAccent else Palette.Highlight, size = 14.dp, weight = 2f)
                     }
                 }
             }
@@ -562,7 +562,7 @@ private fun ListingZap(
                 verticalArrangement = Arrangement.spacedBy(5.dp),
             ) {
                 Text("${match.home} – ${match.away}", color = Palette.Text, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text("Sender laut liveonsat · ▶ oder OK = rechts", color = Palette.TextMuted, fontSize = 12.sp)
+                GlyphText("Sender laut liveonsat · ▶ oder OK = rechts", color = Palette.TextMuted, fontSize = 12.sp)
                 LazyColumn(
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                     modifier = Modifier.onPreviewKeyEvent { e ->
@@ -590,7 +590,7 @@ private fun ListingZap(
                             onFocus = { sel = i; leftFocus = i },
                         ) { focused ->
                             val known = app.losLearned.containsKey(l.lowercase())
-                            Text(
+                            GlyphText(
                                 (if (known) "★ " else "") + l,
                                 color = if (focused) Palette.OnAccent else if (i == sel) Palette.Highlight else Palette.TextSoft,
                                 fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -608,7 +608,7 @@ private fun ListingZap(
                 verticalArrangement = Arrangement.spacedBy(5.dp),
             ) {
                 Text("In deiner Liste", color = Palette.Text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                Text("★ gemerkt · ✓ von anderen bestätigt · ◀ zurück", color = Palette.TextMuted, fontSize = 12.sp)
+                GlyphText("★ gemerkt · ✓ von anderen bestätigt · ◀ zurück", color = Palette.TextMuted, fontSize = 12.sp)
                 val hint = remember(name, candidates) { name?.let { Football.otherCountryHint(it, candidates.firstOrNull()?.channel) } }
                 if (hint != null) Text(hint, color = Palette.Accent, fontSize = 12.sp)
                 if (candidates.isEmpty()) {
@@ -654,9 +654,9 @@ private fun ListingZap(
                                 val fg = if (focused) Palette.OnAccent else Palette.Text
                                 Text("${nc.number}", color = if (focused) fg else Palette.Highlight, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(46.dp))
                                 Text(nc.channel.name, color = fg, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                                if (nc.channel.key == learnedKey) Text("★", color = if (focused) fg else Palette.Highlight, fontSize = 13.sp)
-                                else if (nc.channel.key in sharedKeys) Text("✓", color = if (focused) fg else Palette.Highlight, fontSize = 13.sp)
-                                if (playing) Text(" ▶", color = if (focused) fg else Palette.Highlight, fontSize = 13.sp)
+                                if (nc.channel.key == learnedKey) GlyphText("★", color = if (focused) fg else Palette.Highlight, fontSize = 13.sp)
+                                else if (nc.channel.key in sharedKeys) GlyphText("✓", color = if (focused) fg else Palette.Highlight, fontSize = 13.sp)
+                                if (playing) LineIconView(LineIcon.PLAY, if (focused) fg else Palette.Highlight, size = 14.dp, modifier = Modifier.padding(start = 4.dp), weight = 2f)
                             }
                         }
                     }
@@ -675,9 +675,9 @@ private fun ListingZap(
                 verticalArrangement = Arrangement.spacedBy(3.dp),
             ) {
                 Text("OK  = Sender in der Vorschau zeigen", color = Palette.TextSoft, fontSize = 13.sp)
-                Text("OK nochmal  = Vollbild + ★ merken", color = Palette.TextSoft, fontSize = 13.sp)
-                Text("OK lang  = nur ★ merken", color = Palette.Highlight, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                Text("◀ zurück zur linken Liste · ZURÜCK = Spiel", color = Palette.TextMuted, fontSize = 12.sp)
+                GlyphText("OK nochmal  = Vollbild + ★ merken", color = Palette.TextSoft, fontSize = 13.sp)
+                GlyphText("OK lang  = nur ★ merken", color = Palette.Highlight, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                GlyphText("◀ zurück zur linken Liste · ZURÜCK = Spiel", color = Palette.TextMuted, fontSize = 12.sp)
             }
         }
     }

@@ -174,7 +174,7 @@ fun SearchOverlay(app: AppController, onClose: () -> Unit) {
                                     fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                                 )
                             }
-                            if (nc.favorite) Text("★", color = if (focused) Palette.OnAccent else Palette.Accent, fontSize = 18.sp)
+                            if (nc.favorite) GlyphText("★", color = if (focused) Palette.OnAccent else Palette.Accent, fontSize = 18.sp)
                         }
                     }
                 }

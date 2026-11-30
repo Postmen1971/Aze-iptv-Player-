@@ -181,6 +181,17 @@ class Store(context: Context) {
         prefs.edit().putString("resume", o.toString()).apply()
     }
 
+    /** Zu Ende geschaute Folgen (Schlüssel „e:<playlist>:<folge>“) – für „gesehen“ in der Folgenliste, alt → neu */
+    fun seenEpisodes(): LinkedHashSet<String> {
+        val arr = runCatching { JSONArray(prefs.getString("seenEp", "[]")) }.getOrDefault(JSONArray())
+        return LinkedHashSet<String>().apply { for (i in 0 until arr.length()) add(arr.optString(i)) }
+    }
+
+    fun saveSeenEpisodes(s: Collection<String>) {
+        // höchstens 2000 behalten (die neuesten)
+        prefs.edit().putString("seenEp", JSONArray(s.toList().takeLast(2000)).toString()).apply()
+    }
+
     var playerEngine: String?
         get() = prefs.getString("engine", null)
         set(v) = prefs.edit().putString("engine", v).apply()
@@ -301,6 +312,11 @@ class Store(context: Context) {
     var recentSeconds: Int
         get() = prefs.getInt("recentSeconds", 10)
         set(v) = prefs.edit().putInt("recentSeconds", v).apply()
+
+    /** Schnellmenü (Aziz 30.11.): 0 = Leiste unten mit Kacheln (Standard), 1 = Seitenleiste rechts */
+    var quickStyle: Int
+        get() = prefs.getInt("quickStyle", 0)
+        set(v) = prefs.edit().putInt("quickStyle", v).apply()
 
     /** Erwachsenen-Sender dürfen in die Liste (Standard: nein) */
     var recentAdult: Boolean

@@ -2,126 +2,406 @@ package de.aze.iptv.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 
-/** Ein Eintrag im Schnellmenü: Titel, aktueller Wert, und was OK macht (nächster Wert). */
-class QuickItem(val title: String, val value: String, val onNext: () -> Unit)
+/** Wohin ein Eintrag im Schnellmenü gehört */
+enum class QuickGroup {
+    /** gilt für den laufenden Sender (Ton, Bild, Programm) */
+    CHANNEL,
+    /** Ansehen (Fußball, Spiele, Multi-View) */
+    WATCH,
+    /** selten gebraucht – steht unter „Mehr …“ */
+    MORE,
+    /** Wechseln zu Filme, Serien, Einstellungen */
+    NAV,
+}
+
+/** Ein Eintrag im Schnellmenü: Titel, aktueller Wert, Symbol, Gruppe und was OK macht (nächster Wert). */
+class QuickItem(
+    val title: String,
+    val value: String,
+    val icon: LineIcon = LineIcon.SLIDERS,
+    val group: QuickGroup = QuickGroup.CHANNEL,
+    val onNext: () -> Unit,
+)
 
 /**
- * Durchsichtige Leiste unten im Bild.
- * Links/Rechts wählt den Punkt, OK schaltet den Wert weiter. Schließt sich nach 6 Sekunden ohne Eingabe.
+ * Schnellmenü (OK lang beim Fernsehen), neu gestaltet nach Aziz' Wahl vom 30.11.:
+ * [style] 0 = Leiste unten mit großen Kacheln (Symbol, Name, Wert), 1 = Seitenleiste rechts als Liste.
+ * Selten Gebrauchtes steht unter „Mehr …“. Schließt sich nach 6 Sekunden ohne Eingabe (Tablet 12 s).
  */
 @Composable
-fun QuickMenu(items: List<QuickItem>, onClose: () -> Unit) {
-    BackHandler(onBack = onClose)
+fun QuickMenu(items: List<QuickItem>, style: Int, subtitle: String?, onClose: () -> Unit) {
+    var moreOpen by remember { mutableStateOf(false) }
+    // Zurück klappt erst „Mehr …“ zu, dann schließt es das Menü
+    BackHandler { if (moreOpen) moreOpen = false else onClose() }
     var touched by remember { mutableIntStateOf(0) }
-    val first = remember { FocusRequester() }
-
-    LaunchedEffect(Unit) {
-        withFrameNanos { }
-        runCatching { first.requestFocus() }
-    }
     val touchDevice = Device.isTouch
     LaunchedEffect(touched) {
         // Tablet: länger offen (Lesen und Tippen dauert länger als mit der Fernbedienung)
         delay(if (touchDevice) 12_000 else 6_000)
         onClose()
     }
-
-    // schmale Bildschirme (Tablet/Handy): in mehrere Zeilen umbrechen, damit alles sichtbar ist (vorher außerhalb rechts)
-    // Touch: Kacheln sind bis 160 dp breit → so viele je Zeile, wie ganz passen (Handy: rechts ragte eine halbe Kachel raus)
-    val perRow = ((androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp - 24) / (if (touchDevice) 166 else 112)).coerceAtLeast(3)
+    val main = items.filter { it.group == QuickGroup.CHANNEL || it.group == QuickGroup.WATCH }
+    val more = items.filter { it.group == QuickGroup.MORE }
+    val nav = items.filter { it.group == QuickGroup.NAV }
+    val first = remember { FocusRequester() }
+    val moreFirst = remember { FocusRequester() }
+    val moreEntry = remember { FocusRequester() }
+    var wasOpen by remember { mutableStateOf(false) }
+    LaunchedEffect(moreOpen) {
+        withFrameNanos { }
+        runCatching {
+            when {
+                moreOpen -> moreFirst.requestFocus()
+                wasOpen -> moreEntry.requestFocus()
+                else -> first.requestFocus()
+            }
+        }
+        wasOpen = moreOpen
+        qaLog(if (moreOpen) "QM_MEHR auf" else "QM_MEHR zu")
+    }
+    val ctx = QuickCtx(
+        main = main, more = more, nav = nav, subtitle = subtitle, moreOpen = moreOpen,
+        toggleMore = { moreOpen = !moreOpen; touched++ }, touched = { touched++ },
+        first = first, moreFirst = moreFirst, moreEntry = moreEntry,
+    )
     Box(
         modifier = Modifier.fillMaxSize()
             // jede Berührung hält das Menü offen
             .pointerInput(Unit) { awaitPointerEventScope { while (true) { awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial); touched++ } } }
             // Tippen daneben (aufs Bild) schließt das Menü
             .pointerInput(Unit) { detectTapGestures(onTap = { onClose() }) },
-        contentAlignment = Alignment.BottomCenter,
     ) {
-      Column(
+        if (style == 1) QuickSide(ctx) else QuickBar(ctx)
+    }
+}
+
+private class QuickCtx(
+    val main: List<QuickItem>,
+    val more: List<QuickItem>,
+    val nav: List<QuickItem>,
+    val subtitle: String?,
+    val moreOpen: Boolean,
+    val toggleMore: () -> Unit,
+    val touched: () -> Unit,
+    val first: FocusRequester,
+    val moreFirst: FocusRequester,
+    val moreEntry: FocusRequester,
+)
+
+/** Tippen auf die Fläche selbst (nicht auf einen Knopf) soll das Menü nicht schließen */
+private fun Modifier.keepTaps(): Modifier = this.pointerInput(Unit) { detectTapGestures { } }
+
+// ------------------------------------------------------------------ A: Leiste unten
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun BoxScope.QuickBar(c: QuickCtx) {
+    val touch = Device.isTouch
+    val tileW = if (touch) 104.dp else 112.dp
+    Column(
         modifier = Modifier
-            .padding(bottom = 10.dp, start = 12.dp, end = 12.dp)
-            .background(Palette.Ground.copy(alpha = 0.72f), RoundedCornerShape(12.dp))
-            .padding(5.dp),
-        verticalArrangement = Arrangement.spacedBy(5.dp),
-      ) {
-       items.chunked(perRow).forEachIndexed { r, rowItems ->
-        Row(
-            modifier = Modifier.horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
-        ) {
-            rowItems.forEachIndexed { j, item -> val i = r * perRow + j
-                Focusable(
-                    modifier = if (i == 0) Modifier.focusRequester(first) else Modifier,
-                    onClick = {
-                        item.onNext()
-                        touched++
+            .align(Alignment.BottomCenter)
+            .fillMaxWidth()
+            // nach oben auslaufendes Dunkel, damit Schrift auf jedem Bild lesbar ist
+            .background(Brush.verticalGradient(listOf(Color.Transparent, Palette.PanelDark.copy(alpha = 0.86f), Palette.PanelDark.copy(alpha = 0.95f))))
+            .padding(start = 20.dp, end = 20.dp, top = 48.dp, bottom = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        if (c.moreOpen && c.more.isNotEmpty()) MorePanel(c)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("Schnellmenü", color = Palette.Text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            if (c.subtitle != null) Text(c.subtitle, color = Palette.TextSoft, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            Box(Modifier.weight(1f))
+            GlyphText(
+                Device.hint("◀ ▶ wählen · OK ändert · Zurück schließt", "Antippen = ändern · daneben tippen schließt"),
+                color = Palette.TextMuted, fontSize = 11.sp, maxLines = 1,
+            )
+        }
+        val off = Modifier.focusProperties { canFocus = !c.moreOpen }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            c.main.forEachIndexed { i, item ->
+                QuickTile(
+                    title = item.title, value = item.value, icon = item.icon, width = tileW,
+                    modifier = off.then(if (i == 0) Modifier.focusRequester(c.first) else Modifier),
+                    qaName = "QM " + item.title, onFocus = c.touched,
+                    onClick = { item.onNext(); c.touched() },
+                )
+            }
+            if (c.more.isNotEmpty()) {
+                QuickTile(
+                    title = "Mehr …", value = if (c.moreOpen) "geöffnet" else "${c.more.size} weitere", icon = LineIcon.MORE, width = tileW,
+                    modifier = off.focusRequester(c.moreEntry).then(if (c.main.isEmpty()) Modifier.focusRequester(c.first) else Modifier),
+                    qaName = "QM Mehr", onFocus = c.touched, open = c.moreOpen,
+                    onClick = c.toggleMore,
+                )
+            }
+        }
+        if (c.nav.isNotEmpty()) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Wechseln zu", color = Palette.TextMuted, fontSize = 12.sp, modifier = Modifier.padding(end = 2.dp))
+                c.nav.forEach { item -> QuickPill(item, off, c.touched) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun QuickTile(
+    title: String,
+    value: String,
+    icon: LineIcon,
+    width: Dp,
+    modifier: Modifier,
+    qaName: String,
+    onFocus: () -> Unit,
+    onClick: () -> Unit,
+    open: Boolean = false,
+) {
+    Focusable(modifier = modifier, onClick = onClick, onFocus = onFocus, qaName = qaName) { focused ->
+        val shape = RoundedCornerShape(12.dp)
+        Column(
+            modifier = Modifier
+                .width(width)
+                .height(if (Device.isTouch) 100.dp else 92.dp)
+                .graphicsLayer { val sc = if (focused) 1.06f else 1f; scaleX = sc; scaleY = sc }
+                .then(
+                    when {
+                        focused -> Modifier.background(Palette.FocusBrush, shape)
+                        open -> Modifier.background(Palette.Raised, shape).border(2.dp, Palette.Accent, shape)
+                        else -> Modifier.background(Palette.Raised.copy(alpha = 0.94f), shape).border(1.dp, Palette.Line, shape)
                     },
-                    onFocus = { touched++ },
-                    qaName = "QM " + item.title,
-                ) { focused ->
-                    Column(
-                        modifier = Modifier
-                            .widthIn(min = 78.dp, max = 160.dp)
-                            .background(
-                                if (focused) Palette.Accent else Palette.Raised.copy(alpha = 0.55f),
-                                RoundedCornerShape(Palette.radius),
-                            )
-                            .heightIn(min = if (Device.isTouch) 48.dp else 0.dp)
-                            .padding(horizontal = 10.dp, vertical = 5.dp),
-                    ) {
-                        Text(
-                            item.title,
-                            color = if (focused) Palette.OnAccent else Palette.TextMuted,
-                            fontSize = 12.sp,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        Text(
-                            item.value,
-                            color = if (focused) Palette.OnAccent else Palette.Text,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
+                )
+                .padding(horizontal = 11.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.SpaceBetween,
+        ) {
+            LineIconView(icon, if (focused) Palette.OnAccent else Palette.Accent, size = 24.dp)
+            Column {
+                Text(
+                    title, color = if (focused) Palette.OnAccent else Palette.Text, fontSize = 14.sp,
+                    fontWeight = if (focused) FontWeight.Bold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    value, color = if (focused) Palette.OnAccent.copy(alpha = 0.8f) else Palette.TextSoft, fontSize = 12.sp,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 14.sp,
+                )
+            }
+        }
+    }
+}
+
+/** „Wechseln zu“: Filme, Serien, Einstellungen als schmale Knöpfe */
+@Composable
+private fun QuickPill(item: QuickItem, modifier: Modifier, onFocus: () -> Unit) {
+    Focusable(modifier = modifier, onClick = item.onNext, onFocus = onFocus, qaName = "QM " + item.title) { focused ->
+        val shape = RoundedCornerShape(50)
+        Row(
+            modifier = Modifier
+                .heightIn(min = 34.dp + Device.touchPad)
+                .then(
+                    if (focused) Modifier.background(Palette.FocusBrush, shape)
+                    else Modifier.background(Palette.Raised.copy(alpha = 0.94f), shape).border(1.dp, Palette.Line, shape),
+                )
+                .padding(start = 10.dp, end = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            LineIconView(item.icon, if (focused) Palette.OnAccent else Palette.TextSoft, size = 18.dp)
+            Text(item.title, color = if (focused) Palette.OnAccent else Palette.Text, fontSize = 14.sp, fontWeight = if (focused) FontWeight.Bold else FontWeight.Normal)
+        }
+    }
+}
+
+/** Aufgeklapptes „Mehr …“ über der Leiste (rechts) */
+@Composable
+private fun ColumnScope.MorePanel(c: QuickCtx) {
+    val shape = RoundedCornerShape(14.dp)
+    Column(
+        modifier = Modifier
+            .align(Alignment.End)
+            .width(300.dp)
+            .keepTaps()
+            .background(Palette.PanelDark, shape)
+            .border(1.dp, Palette.Line, shape)
+            .padding(10.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Text("SELTEN GEBRAUCHT", color = Palette.TextMuted, fontSize = 11.sp, letterSpacing = 1.sp, modifier = Modifier.padding(start = 8.dp, top = 2.dp, bottom = 4.dp))
+        c.more.forEachIndexed { i, item ->
+            QuickRow(item, if (i == 0) Modifier.focusRequester(c.moreFirst) else Modifier, c.touched)
+        }
+    }
+}
+
+/** Zeile: Symbol, Name, Wert rechts (Seitenleiste und „Mehr …“) */
+@Composable
+private fun QuickRow(item: QuickItem, modifier: Modifier, onFocus: () -> Unit, valueOverride: String? = null, onClick: (() -> Unit)? = null, qaName: String? = null) {
+    Focusable(modifier = modifier, onClick = onClick ?: { item.onNext(); onFocus() }, onFocus = onFocus, qaName = qaName ?: ("QM " + item.title)) { focused ->
+        val shape = RoundedCornerShape(8.dp)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 36.dp + Device.touchPad)
+                .then(if (focused) Modifier.background(Palette.FocusBrush, shape) else Modifier)
+                .padding(horizontal = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            LineIconView(item.icon, if (focused) Palette.OnAccent else Palette.Accent, size = 20.dp)
+            Text(
+                item.title, color = if (focused) Palette.OnAccent else Palette.Text, fontSize = 15.sp,
+                fontWeight = if (focused) FontWeight.Bold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                valueOverride ?: item.value, color = if (focused) Palette.OnAccent.copy(alpha = 0.8f) else Palette.TextSoft, fontSize = 13.sp,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 150.dp),
+            )
+        }
+    }
+}
+
+// ------------------------------------------------------------------ B: Seitenleiste rechts
+
+@Composable
+private fun BoxScope.QuickSide(c: QuickCtx) {
+    val screenW = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
+    val w = minOf(340, (screenW * 0.9f).toInt()).dp
+    // Hinweis unten links auf dem Bild
+    Box(
+        Modifier.align(Alignment.BottomStart).padding(start = 20.dp, bottom = 18.dp)
+            .background(Palette.PanelDark.copy(alpha = 0.85f), RoundedCornerShape(50)).padding(horizontal = 14.dp, vertical = 6.dp),
+    ) {
+        GlyphText(Device.hint("▲▼ wählen · OK ändert · Zurück schließt", "Antippen = ändern · daneben tippen schließt"), color = Palette.TextSoft, fontSize = 12.sp)
+    }
+    val line = Palette.Line
+    Column(
+        modifier = Modifier
+            .align(Alignment.CenterEnd)
+            .width(w)
+            .fillMaxHeight()
+            .keepTaps()
+            .background(Palette.PanelDark.copy(alpha = 0.97f))
+            .drawBehind { drawLine(line, Offset(0f, 0f), Offset(0f, size.height), 1.dp.toPx()) }
+            .padding(start = 14.dp, end = 14.dp, top = 16.dp, bottom = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        Column(Modifier.padding(start = 8.dp, bottom = 6.dp)) {
+            Text("Schnellmenü", color = Palette.Text, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            if (c.subtitle != null) Text(c.subtitle, color = Palette.TextSoft, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            var firstDone = false
+            for (group in listOf(QuickGroup.CHANNEL, QuickGroup.WATCH)) {
+                val list = c.main.filter { it.group == group }
+                if (list.isEmpty()) continue
+                SideLabel(if (group == QuickGroup.CHANNEL) "DIESER SENDER" else "ANSEHEN")
+                list.forEach { item ->
+                    val m = if (!firstDone) Modifier.focusRequester(c.first) else Modifier
+                    firstDone = true
+                    QuickRow(item, m, c.touched)
+                }
+            }
+            if (c.more.isNotEmpty()) {
+                QuickRow(
+                    QuickItem("Mehr …", "", LineIcon.MORE) { },
+                    Modifier.focusRequester(c.moreEntry).then(if (!firstDone) Modifier.focusRequester(c.first) else Modifier),
+                    c.touched,
+                    valueOverride = if (c.moreOpen) "zuklappen" else c.more.take(3).joinToString(", ") { it.title.substringBefore(' ').substringBefore('-') } + " …",
+                    onClick = c.toggleMore,
+                    qaName = "QM Mehr",
+                )
+                if (c.moreOpen) {
+                    Column(Modifier.padding(start = 14.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        c.more.forEachIndexed { i, item ->
+                            QuickRow(item, if (i == 0) Modifier.focusRequester(c.moreFirst) else Modifier, c.touched)
+                        }
                     }
                 }
             }
         }
-       }
-      }
+        if (c.nav.isNotEmpty()) {
+            Box(Modifier.fillMaxWidth().height(1.dp).background(Palette.Line))
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                c.nav.forEach { item -> SideNavButton(item, Modifier.weight(1f), c.touched) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SideLabel(text: String) {
+    Text(text, color = Palette.TextMuted, fontSize = 11.sp, letterSpacing = 1.sp, modifier = Modifier.padding(start = 8.dp, top = 8.dp, bottom = 2.dp))
+}
+
+@Composable
+private fun SideNavButton(item: QuickItem, modifier: Modifier, onFocus: () -> Unit) {
+    Focusable(modifier = modifier, onClick = item.onNext, onFocus = onFocus, qaName = "QM " + item.title) { focused ->
+        val shape = RoundedCornerShape(10.dp)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 54.dp + Device.touchPad)
+                .then(
+                    if (focused) Modifier.background(Palette.FocusBrush, shape)
+                    else Modifier.background(Palette.Raised, shape).border(1.dp, Palette.Line, shape),
+                )
+                .padding(vertical = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
+        ) {
+            LineIconView(item.icon, if (focused) Palette.OnAccent else Palette.TextSoft, size = 20.dp)
+            Text(
+                item.title, color = if (focused) Palette.OnAccent else Palette.Text, fontSize = 12.sp,
+                fontWeight = if (focused) FontWeight.Bold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }

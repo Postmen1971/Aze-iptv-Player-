@@ -526,7 +526,7 @@ adb shell input keyevent KEYCODE_DPAD_RIGHT; sleep 1
 adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 3
 if wait_for "FOCUS Abspielen" 1 15 >/dev/null; then
   sleep 1; shot "test10c-film-details"
-  pos_visible "▶ Trailer" || fail "Trailer: Knopf fehlt in den Film-Details (Anbieter liefert einen Trailer)"
+  pos_visible "Trailer" || fail "Trailer: Knopf fehlt in den Film-Details (Anbieter liefert einen Trailer)"
   pos_visible "Vormerken" || fail "Merkliste: Knopf „Vormerken“ fehlt in den Film-Details"
   np=$(count "VOD_READY")
   adb shell input keyevent KEYCODE_DPAD_CENTER
@@ -539,10 +539,10 @@ if wait_for "FOCUS Abspielen" 1 15 >/dev/null; then
   sleep 2
   qa | grep -q "POS Weiterschauen ab" || fail "Weiterschauen: Knopf „Weiterschauen ab …“ fehlt nach dem Zurückkommen"
   # Trailer (YouTube) öffnen und mit Zurück schließen
-  if focus_btn "▶ Trailer"; then
+  if focus_btn "Trailer"; then
     nt=$(count "TRAILER "); nl=$(count "TRAILER_LAEUFT")
     adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 3
-    [ "$(count "TRAILER ")" -gt "$nt" ] || fail "Trailer: OK auf „▶ Trailer“ öffnet nichts"
+    [ "$(count "TRAILER ")" -gt "$nt" ] || fail "Trailer: OK auf „Trailer“ öffnet nichts"
     pos_visible "TRAILER HINWEIS" || fail "Trailer: Trailer-Bildschirm kam nicht"
     # läuft das Video? (braucht YouTube im Emulator – fehlt das, nur ein Hinweis)
     # (wait_for zählt ein Ausbleiben als Fehler – hier soll es nur ein Hinweis sein)
@@ -829,7 +829,8 @@ if tap "⚽ Heute"; then sleep 8
 fi
 alive || fail "Touch: App nach Fußball weg"
 # Schnellmenü: Infoleiste umschalten
-bar; tap "⋯ Menü" && { tap "QM Infoleiste" || fail "Touch: Schnellmenü – „Infoleiste“ nicht antippbar"; adb shell input keyevent KEYCODE_BACK; sleep 1; }
+# (seit dem neuen Schnellmenü steht die Infoleiste unter „Mehr …“)
+bar; tap "⋯ Menü" && { tap "QM Mehr" && tap "QM Infoleiste" || fail "Touch: Schnellmenü – „Mehr …“ / „Infoleiste“ nicht antippbar"; adb shell input keyevent KEYCODE_BACK; sleep 1; adb shell input keyevent KEYCODE_BACK; sleep 1; }
 note "Touch-Test" "$(qa | grep -E "SET_|SORT_OPEN|SORT_CLOSE|LIST_OPEN|MV_|FIRST_FRAME" | tail -40)"
 alive || fail "Touch: App nicht mehr da"
 hang_check "Touch" "$T13"
@@ -1170,6 +1171,54 @@ if focus_to "G Zuletzt gesehen" KEYCODE_DPAD_UP 14; then
 else fail "Zuletzt gesehen: Gruppe in der Übersicht nicht gefunden ($(qa | grep -o 'FOCUS .*' | tail -2 | tr '\n' ' '))"; fi
 alive || fail "Zuletzt gesehen: App nicht mehr da"
 hang_check "Zuletzt gesehen" "$T19"
+adb shell wm size reset; adb shell wm density reset
+
+log "== Test 20: Neues Schnellmenü (Leiste unten / Seitenleiste) und neue Film-/Serien-Details in Fernseher-Größe"
+T20=$(date +%H:%M:%S)
+adb shell wm size 1920x1080; adb shell wm density 320; sleep 2      # 960×540 dp wie ein Fernseher
+for st in 0 1; do
+  n=$(count "FIRST_FRAME")
+  adb shell am start -S -n $PKG/.MainActivity --es aze_test_device tv --ei aze_test_quickstyle $st >/dev/null
+  sleep 3; wait_for "FIRST_FRAME" $((n+1)) 40 >/dev/null; sleep 4
+  nf=$(count "FOCUS QM Ton")
+  adb shell input keyevent KEYCODE_PROG_GREEN; sleep 2
+  if [ "$(count "FOCUS QM Ton")" -gt "$nf" ]; then
+    shot "test20-schnellmenue-$st"
+    if [ "$st" = 0 ]; then focus_to "QM Mehr" KEYCODE_DPAD_RIGHT 8; else focus_to "QM Mehr" KEYCODE_DPAD_DOWN 8; fi
+    if [ "$(qa | grep -o "FOCUS .*" | tail -1)" = "FOCUS QM Mehr" ]; then
+      m=$(count "QM_MEHR auf")
+      adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 2; shot "test20-schnellmenue-$st-mehr"
+      [ "$(count "QM_MEHR auf")" -gt "$m" ] || fail "Schnellmenü $st: „Mehr …“ klappt nicht auf"
+      qa | grep -o "FOCUS .*" | tail -1 | grep -qE "^FOCUS QM (Dolby-Ton umwandeln|Lippensynchron)" || fail "Schnellmenü $st: Markierung nicht im aufgeklappten „Mehr …“ ($(qa | grep -o 'FOCUS .*' | tail -1))"
+      z=$(count "QM_MEHR zu")
+      adb shell input keyevent KEYCODE_BACK; sleep 2
+      [ "$(count "QM_MEHR zu")" -gt "$z" ] || fail "Schnellmenü $st: Zurück klappt „Mehr …“ nicht zu"
+      [ "$(qa | grep -o "FOCUS .*" | tail -1)" = "FOCUS QM Mehr" ] || fail "Schnellmenü $st: nach dem Zuklappen steht die Markierung nicht auf „Mehr …“ ($(qa | grep -o 'FOCUS .*' | tail -1))"
+    else fail "Schnellmenü $st: „Mehr …“ mit der Fernbedienung nicht erreichbar ($(qa | grep -o 'FOCUS .*' | tail -2 | tr '\n' ' '))"; fi
+    g=$(count "GONE QM Ton")
+    adb shell input keyevent KEYCODE_BACK; sleep 2
+    [ "$(count "GONE QM Ton")" -gt "$g" ] || fail "Schnellmenü $st: Zurück schließt das Menü nicht"
+  else fail "Schnellmenü $st: öffnet nicht oder Markierung nicht auf „Ton“ ($(qa | grep -o 'FOCUS .*' | tail -2 | tr '\n' ' '))"; fi
+done
+adb shell am start -S -n $PKG/.MainActivity --ei aze_test_quickstyle 0 >/dev/null; sleep 3
+# Film- und Serien-Details in Fernseher-Größe (Bild für die Kontrolle der neuen Gestaltung)
+c=$(count "VOD_CAT")
+adb shell am start -S -n $PKG/.MainActivity --es aze_test_device tv --es aze_test_xtream "http://10.0.2.2:8090" --ez aze_test_vod true >/dev/null
+wait_for "VOD_CAT" $((c+1)) 60 >/dev/null; sleep 3
+adb shell input keyevent KEYCODE_DPAD_RIGHT; sleep 1
+adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 3
+sleep 3; shot "test20-film-details"
+qa | grep -o "FOCUS .*" | tail -1 | grep -qE "^FOCUS (Abspielen|Weiterschauen ab)" || fail "Film-Details (TV): Abspielen bekam keine Markierung ($(qa | grep -o 'FOCUS .*' | tail -2 | tr '\n' ' '))"
+pos_visible "Vormerken" || pos_visible "✓ Vorgemerkt" || fail "Film-Details (TV): Knopf „Vormerken“ fehlt"
+c=$(count "VOD_CAT")
+adb shell am start -S -n $PKG/.MainActivity --es aze_test_device tv --es aze_test_xtream "http://10.0.2.2:8090" --ez aze_test_vod true --ez aze_test_series true >/dev/null
+wait_for "VOD_CAT" $((c+1)) 60 >/dev/null; sleep 3
+adb shell input keyevent KEYCODE_DPAD_RIGHT; sleep 1
+adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 3
+sleep 3; shot "test20-serien-details"
+qa | grep -q "POS E 1.1|" || fail "Serien-Details (TV): Folgenliste fehlt"
+alive || fail "Test 20: App nicht mehr da"
+hang_check "Schnellmenü/Details" "$T20"
 adb shell wm size reset; adb shell wm density reset
 
 log "== Absturz-Prüfung"

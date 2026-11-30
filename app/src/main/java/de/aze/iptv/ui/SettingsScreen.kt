@@ -225,7 +225,7 @@ fun SettingsScreen(app: AppController, onClose: () -> Unit) {
                     AzeLogo(120.dp)
                     Text("Aze-IPTV", color = Palette.Text, fontSize = 34.sp, fontWeight = FontWeight.Bold)
                     Text(Device.hint("OK = zurück zum Fernsehen", "„Fernsehen“ antippen = zurück zum Bild"), color = Palette.TextSoft, fontSize = 18.sp)
-                    Text(Device.hint("▼ wählt einen Bereich der Einstellungen", "Links einen Bereich antippen"), color = Palette.TextMuted, fontSize = 15.sp)
+                    GlyphText(Device.hint("▼ wählt einen Bereich der Einstellungen", "Links einen Bereich antippen"), color = Palette.TextMuted, fontSize = 15.sp)
                 }
                 return@Column
             }
@@ -1114,6 +1114,16 @@ private fun AppearanceSection(app: AppController) {
                 "größere Tippflächen · Handy läuft immer im Querformat.",
             color = Palette.TextMuted, fontSize = 13.sp,
         )
+        // Schnellmenü (OK lang beim Fernsehen): zwei Formen zur Wahl (Aziz 30.11.)
+        Text("Schnellmenü", color = Palette.TextSoft, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            TvButton("Leiste unten", selected = app.quickStyle == 0, onClick = { app.updateQuickStyle(0) })
+            TvButton("Seitenleiste rechts", selected = app.quickStyle == 1, onClick = { app.updateQuickStyle(1) })
+        }
+        Text(
+            "Das Menü bei OK lang: große Kacheln unten im Bild oder eine Liste am rechten Rand. Selten Gebrauchtes steht unter „Mehr …“.",
+            color = Palette.TextMuted, fontSize = 13.sp,
+        )
         // Aurora-Familie (neues Design) in eigener Reihe, darunter die bisherigen Farbschemata
         val aurora = Schemes.withIndex().filter { it.value.name.startsWith("Aurora") }
         val classic = Schemes.withIndex().filter { !it.value.name.startsWith("Aurora") }
@@ -1247,7 +1257,7 @@ private fun ListEditSection(app: AppController, onEditList: () -> Unit) {
 private fun PlaybackSection(app: AppController, onEditList: () -> Unit, part: Int = 0) {
     if (part == 0 || part == 1) WebEditSection(app)
     if (part == 0 || part == 3) Section("IMDb-Bewertung") {
-        Text(
+        GlyphText(
             "Die Bewertung des Anbieters (★ von 10) wird immer angezeigt. Für die echte IMDb-Bewertung einen kostenlosen " +
                 "Schlüssel auf omdbapi.com holen (\"API Key\" → FREE, kommt per E-Mail) und hier eintragen.",
             color = Palette.TextMuted, fontSize = 13.sp,
@@ -1397,7 +1407,7 @@ private fun NetworkSection(app: AppController) {
 private fun RecentSection(app: AppController) {
     // Aziz 29.11.: nur auf Wunsch (Standard aus); Erwachsenen-Sender nur, wenn ausdrücklich erlaubt
     Section("Zuletzt gesehen", startOpen = app.recentEnabled) {
-        Text(
+        GlyphText(
             "Zeigt in der Senderliste unter den Favoriten die Gruppe „↺ Zuletzt gesehen“: Sender, auf denen du eine Weile " +
                 "geblieben bist (neueste oben, höchstens ${de.aze.iptv.data.RecentChannels.MAX}). Dort kannst du alle auf einmal " +
                 "zu den Favoriten hinzufügen oder die Liste leeren. Ausschalten löscht die Liste.",
@@ -1547,7 +1557,7 @@ private fun UpdateSection() {
                 )
             }
         }
-        status?.let { Text(it, color = Palette.TextMuted, fontSize = 13.sp) }
+        status?.let { GlyphText(it, color = Palette.TextMuted, fontSize = 13.sp) }
         release?.notes?.takeIf { it.isNotBlank() }?.let { Text("Neu: $it", color = Palette.TextMuted, fontSize = 13.sp) }
     }
 }
@@ -1897,7 +1907,7 @@ internal fun TvSwitch(title: String, hint: String?, on: Boolean, onToggle: () ->
 private fun VodListsSection(app: AppController) {
     var ask by remember { mutableStateOf<Int?>(null) } // 1 = Weiterschauen, 2 = Merkliste
     Section("Weiterschauen & Merkliste", startOpen = true) {
-        Text(
+        GlyphText(
             "„Weiterschauen“ und „Merkliste“ stehen ganz oben bei Filmen und Serien. Einzelne Einträge entfernt die Menütaste ☰ " +
                 "auf dem Cover (am Handy in den Details). Fertig geschaute verschwinden von selbst.",
             color = Palette.TextMuted, fontSize = 13.sp,
@@ -1953,7 +1963,7 @@ private fun DownloadsSection() {
     val list = dl.entries
     var ask by remember { mutableStateOf<String?>(null) } // Schlüssel oder „*“ = alle
     Section("Downloads", startOpen = list.isNotEmpty()) {
-        Text(
+        GlyphText(
             "Filme und Folgen aufs Gerät laden und ohne Internet schauen: in den Details „⬇ Herunterladen“, bei Serien " +
                 "„⬇ Staffel … herunterladen“ oder OK lang auf einer Folge. Läuft Fernsehen, lädt es langsamer – erlaubt der " +
                 "Anbieter nur eine Verbindung, wartet es, bis nichts mehr läuft. Nur für den eigenen Gebrauch; beim Löschen der App " +
@@ -2069,7 +2079,7 @@ private fun BackupSection(app: AppController) {
             })
             TvButton(if (busy == "load") "Wird eingespielt …" else "Wiederherstellen", onClick = { if (busy == null) entering = true })
         }
-        status?.let { Text(it, color = if (it.startsWith("✗")) Palette.Live else Palette.Highlight, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
+        status?.let { GlyphText(it, color = if (it.startsWith("✗")) Palette.Live else Palette.Highlight, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
         code?.let {
             Row(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
                 QrCode(it, 130.dp)
@@ -2190,6 +2200,7 @@ private val SETTINGS_INDEX = listOf(
     Triple("Tastenbelegung", "taste fernbedienung belegen rot grün gelb blau lang", "Fernbedienung"),
     Triple("Infoleiste beim Umschalten", "infoleiste info leiste sendername anzeigen dauer sekunden", "Fernbedienung"),
     Triple("Farben / Design", "farbe design aussehen aurora thema stil kino glas", "Aussehen"),
+    Triple("Schnellmenü", "schnellmenü menü kacheln leiste seitenleiste ok lang", "Aussehen"),
     Triple("PIN ändern", "pin passwort sperre", "PIN & Kinderschutz"),
     Triple("Erwachsenen-Filter", "erwachsene kinder filter schutz", "PIN & Kinderschutz"),
     Triple("Einstellungen sichern / wiederherstellen", "sichern backup code wiederherstellen neues gerät", "Sichern"),
