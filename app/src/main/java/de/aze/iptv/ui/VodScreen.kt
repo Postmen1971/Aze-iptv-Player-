@@ -55,8 +55,11 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -372,6 +375,13 @@ private fun Browse(
     var error by remember(api, series) { mutableStateOf<String?>(null) }
     var counts by remember(api, series) { mutableStateOf(mem.countCache[cacheKey] ?: emptyMap()) }
     var menu by remember { mutableStateOf(false) }
+    // Fernseher (Entwurf „Filme-Übersicht neu“, Aziz 30.11.): Cover über die ganze Breite mit großem Bild oben,
+    // die Kategorien kommen erst mit ◀ (oder Zurück) als Leiste von links. Handy/Tablet bleibt wie bisher.
+    val browseCfg = androidx.compose.ui.platform.LocalConfiguration.current
+    val tvLook = !Device.isTouch && browseCfg.screenHeightDp >= 400
+    var catsOpen by remember { mutableStateOf(false) }
+    // Cover, auf das die Markierung zurückgeht, wenn die Kategorien-Leiste zugeht
+    val posterFirst = remember { FocusRequester() }
     var askSearch by remember { mutableStateOf(false) }
     val openSearch: () -> Unit = {
         qaLog("VOD_SUCHE_LANG")
@@ -395,10 +405,13 @@ private fun Browse(
         when {
             menu -> onExit()
             query != null -> {
-                // Suche beenden: zurück zur Suchzeile (der Treffer mit dem Fokus verschwindet gleich)
+                // Suche beenden: zurück zur Suchzeile (der Treffer mit dem Fokus verschwindet gleich);
+                // Fernseher: wieder auf die Cover der Kategorie
                 query = null
-                scope.launch { withFrameNanos { }; runCatching { searchFocus.requestFocus() } }
+                if (!tvLook || catsOpen) scope.launch { withFrameNanos { }; runCatching { searchFocus.requestFocus() } }
             }
+            // Fernseher: erst die Kategorien zeigen, dann das Menü, dann raus
+            tvLook && !catsOpen -> { catsOpen = true; qaLog("VOD_KATEGORIEN auf (Zurück)") }
             else -> menu = true
         }
     }
@@ -409,8 +422,9 @@ private fun Browse(
             .getOrDefault(emptyList())
         cats?.takeIf { it.isNotEmpty() }?.let { mem.catCache[cacheKey] = it }
         // (beim Playlist-Wechsel über die Liste ist das dieselbe Zeile, die schon markiert ist)
+        // Fernseher: die Markierung startet auf den Covern (siehe unten), außer die Leiste ist offen
         withFrameNanos { }
-        runCatching { catFocus.requestFocus() }
+        if (!tvLook || catsOpen) runCatching { catFocus.requestFocus() }
     }
     // Die anderen Playlists: ihre Kategorien für die Liste (Kopfzeile mit Anzahl, aufgeklappt mit Kategorien)
     LaunchedEffect(series, sources) {
@@ -619,10 +633,28 @@ private fun Browse(
         qaLog("VOD_SEARCH „$q“ ${results?.size} Treffer (${if (series) "Serien" else "Filme"}, ${all.size} durchsucht) in ${System.currentTimeMillis() - t0} ms")
     }
     LaunchedEffect(menu) {
-        if (!menu) {
+        if (!menu && (!tvLook || catsOpen)) {
             withFrameNanos { }
             runCatching { catFocus.requestFocus() }
         }
+    }
+    // Fernseher: Leiste auf → Markierung auf die gewählte Kategorie; zu → zurück aufs Cover
+    var panelSeen by remember { mutableStateOf(false) }
+    LaunchedEffect(catsOpen) {
+        if (!tvLook) return@LaunchedEffect
+        if (!catsOpen && !panelSeen) return@LaunchedEffect
+        panelSeen = true
+        if (catsOpen) {
+            // gewählte Kategorie in Sicht holen (sonst fände die Markierung keine Zeile)
+            withFrameNanos { }
+            if (selectedRow >= 0) runCatching { catListState.scrollToItem((selectedRow + 1 - 3).coerceAtLeast(0)) }
+        }
+        repeat(12) {
+            withFrameNanos { }
+            if (runCatching { (if (catsOpen) catFocus else posterFirst).requestFocus() }.isSuccess) return@LaunchedEffect
+        }
+        // Kategorie ohne gewählte Zeile (Playlist zugeklappt): irgendeine Zeile der Leiste
+        if (catsOpen) runCatching { searchFocus.requestFocus() }
     }
 
     val ctxTouch = LocalContext.current
@@ -641,144 +673,55 @@ private fun Browse(
             TvButton("⚙ Einstellungen", onClick = onOpenSettings)
         }
     }
-    Box(Modifier.fillMaxWidth().weight(1f)) {
-        Row(Modifier.fillMaxSize()) {
-            // Menü wie beim Fernsehen: schiebt sich links neben die Kategorien
-            if (menu) {
-                SideMenu(
-                    // Playlists stehen jetzt alle in der Kategorienliste (Kopfzeilen) – kein Umschalten mehr nötig
-                    multi = false,
-                    playlistLabel = sourceLabel,
-                    onTv = onExit,
-                    onVod = { s -> menu = false; query = null; onSwitch(s) },
-                    onSearch = { menu = false; askSearch = true },
-                    // hier sucht „Suchen“ nur in Filmen bzw. Serien – so steht es auch da
-                    searchLabel = "$kind suchen",
-                    onSettings = onOpenSettings,
-                    onPlaylist = { menu = false },
-                    onRight = { menu = false },
-                    // dasselbe Menü wie beim Fernsehen – auch „Fußball heute“ und „App beenden“
-                    onFootball = onFootball,
-                    onSkorText = onSkorText,
-                    onQuit = onQuit,
-                )
-            }
-            Column(
-                Modifier
-                    .width(minOf(260, (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp * 0.32f).toInt()).dp)
-                    .fillMaxHeight()
-                    // wie die Gruppenübersicht beim Fernsehen
-                    .background(if (menu) Palette.GroupBrush else Palette.PanelBrush)
-                    .padding(10.dp)
-                    .onPreviewKeyEvent { e ->
-                        if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionLeft) {
-                            menu = true
-                            true
-                        } else false
-                    },
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.padding(start = 4.dp, bottom = 6.dp)) {
-                    Text(kind, color = Palette.Text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                }
-                if (cats == null) Text("Lade Kategorien …", color = Palette.TextMuted, fontSize = 13.sp)
-                error?.let { Text(it, color = Palette.Live, fontSize = 13.sp) }
-                if (cats != null && shownCats.isEmpty() && error == null && !multiShown) {
-                    Text("Keine $kind in dieser Playlist.", color = Palette.TextMuted, fontSize = 13.sp)
-                    api.sourceInfo().takeIf { it.isNotBlank() }?.let { Text("Quelle: $it", color = Palette.TextMuted, fontSize = 11.sp) }
-                }
-                LazyColumn(state = catListState, verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                    // Ganz oben: eigene Suche – ▲ aus der ersten Kategorie oder antippen
-                    if (cats != null && (shownCats.isNotEmpty() || multiShown)) item(key = "suche") {
-                        VodSearchRow(kind = kind, query = query, modifier = Modifier.focusRequester(searchFocus)) { askSearch = true }
-                    }
-                    // Je Playlist eine Kopfzeile (Name; ab zwei Playlists mit Anzahl und ▲/▼ zum Auf-/Zuklappen,
-                    // wie die Gruppen beim Fernsehen), darunter ihre Kategorien. Schlüssel = Playlist + Kategorie-id:
-                    // beim Wechsel in die andere Playlist bleibt die markierte Zeile dieselbe.
-                    itemsIndexed(catRows, key = { _, r -> r.key }) { ri, r ->
-                        val c = r.cat
-                        if (c == null) {
-                            VodPlaylistHeader(
-                                name = sources[r.src].name, active = r.active, multi = multiShown, count = r.count,
-                                collapsed = multiShown && app.isVodCollapsed(r.srcId, series),
-                                kind = kind,
-                                onToggle = { app.toggleVodCollapsed(r.srcId, series); qaLog("VOD_PLAYLIST_KLAPPEN ${sources[r.src].name}") },
-                            )
-                            return@itemsIndexed
-                        }
-                        val own = c.id.startsWith("@")
-                        val isSel = r.active && ri == selectedRow
-                        Focusable(
-                            modifier = Modifier.fillMaxWidth().then(if (isSel) Modifier.focusRequester(catFocus) else Modifier),
-                            onClick = {
-                                if (r.active) { selectedId = c.id; query = null } else { query = null; onSelectSource(r.src, c.id) }
-                            },
-                            // OK lang gedrückt: gleich die Suche (Aziz 25.11. – nicht erst nach oben zur Suchzeile)
-                            onLongClick = openSearch,
-                            // Nur beim Wechsel der Kategorie die Suche beenden (nicht wenn der Fokus nach der Suche zurückkommt)
-                            onFocus = {
-                                if (!r.active) { query = null; onSelectSource(r.src, c.id) }
-                                else if (!isSel) { selectedId = c.id; query = null }
-                            },
-                            qaName = "K ${c.name}",
-                        ) { focused ->
-                            val count = if (r.active) when (c.id) {
-                                CAT_CONTINUE -> contEntries.size
-                                CAT_WATCH -> watchRefs.size
-                                CAT_DL -> dlRefs.size
-                                else -> counts[c.id] ?: items?.size?.takeIf { isSel }
-                            } else mem.countCache["${r.srcId}|${if (series) "s" else "m"}"]?.get(c.id)
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .background(
-                                        when {
-                                            focused -> Palette.Accent
-                                            isSel -> Palette.Highlight.copy(alpha = 0.16f)
-                                            else -> Color.Transparent
-                                        },
-                                        RoundedCornerShape(10.dp),
-                                    )
-                                    .padding(horizontal = 10.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                GlyphText(
-                                    c.name,
-                                    // eigene Listen (Weiterschauen, Merkliste, Neu) in der Hervorhebungsfarbe
-                                    color = if (focused) Palette.OnAccent else if (own) Palette.Highlight else Palette.TextSoft,
-                                    fontSize = 15.sp,
-                                    fontWeight = if (focused) FontWeight.SemiBold else FontWeight.Normal,
-                                    maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                if (count != null) {
-                                    Text(
-                                        "$count",
-                                        color = if (focused) Palette.OnAccent else Palette.TextMuted,
-                                        fontSize = 13.sp,
-                                        modifier = Modifier.padding(start = 6.dp),
-                                    )
-                                }
-                            }
-                        }
-                    }
+    val gridArea: @Composable (Modifier) -> Unit = { mod ->
+        Box(mod) {
+            val q = query
+            val raw = if (q != null) results else items
+            // Erwachsenen-Filter läuft schon beim Laden (im Hintergrund), nicht hier beim Zeichnen
+            val list = raw
+            val title = if (q != null) "Suche: „$q“ · alle Kategorien" + (if (multi) " · $sourceLabel" else "") else selCat?.name.orEmpty()
+            // Weiterschauen/Merkliste: einzelne Einträge entfernen (Menütaste; am Handy in den Details)
+            val removable = q == null && (selCat?.id == CAT_CONTINUE || selCat?.id == CAT_WATCH)
+            // Vorschau oben (wie im Entwurf): zeigt den gewählten Film – sonst den ersten der Liste
+            // (je Kategorie/Suche – lädt dieselbe Liste neu, z. B. Download-Stand, bleibt die Auswahl)
+            val heroState = remember(selCat?.id, q) { mutableStateOf<VodItem?>(null) }
+            // Rückkehr aus Details/Film: wieder zum geöffneten Eintrag (nur in derselben Kategorie/Suche)
+            val restore = remember(list) { if (list != null && mem.openIdx in list.indices && mem.openAt == "${selCat?.id}|$q") mem.openIdx else -1 }
+            // Fernseher: welches Cover markiert ist („2 / 1.234“, und dorthin zurück, wenn die Kategorien-Leiste zugeht)
+            val focusedIdx = remember(selCat?.id, q) { mutableIntStateOf(restore.coerceAtLeast(0)) }
+            // Fernseher: steht die Markierung schon in den Covern? (dann beim Neuladen derselben Liste nicht springen)
+            var gridHasFocus by remember { mutableStateOf(false) }
+            // Fernseher ohne Einträge (oder Playlist ohne Filme): gleich die Kategorien zeigen – sonst wäre nichts anwählbar
+            val noCats = cats != null && shownCats.isEmpty()
+            LaunchedEffect(list, tvLook, noCats) {
+                if (tvLook && !catsOpen && !menu && ((list != null && list.isEmpty() && q == null) || noCats)) {
+                    catsOpen = true; qaLog("VOD_KATEGORIEN auf (leer)")
                 }
             }
-
-            Box(Modifier.weight(1f).fillMaxHeight().padding(12.dp)) {
-                val q = query
-                val raw = if (q != null) results else items
-                // Erwachsenen-Filter läuft schon beim Laden (im Hintergrund), nicht hier beim Zeichnen
-                val list = raw
-                val title = if (q != null) "Suche: „$q“ · alle Kategorien" + (if (multi) " · $sourceLabel" else "") else selCat?.name.orEmpty()
-                // Weiterschauen/Merkliste: einzelne Einträge entfernen (Menütaste; am Handy in den Details)
-                val removable = q == null && (selCat?.id == CAT_CONTINUE || selCat?.id == CAT_WATCH)
-                // Vorschau oben (wie im Entwurf): zeigt den gewählten Film – sonst den ersten der Liste
-                val heroState = remember(list) { mutableStateOf<VodItem?>(null) }
-                Column {
+            Column {
+                val cfg = androidx.compose.ui.platform.LocalConfiguration.current
+                if (tvLook) {
+                    // Entwurf „Filme-Übersicht neu“ (Aziz 30.11.): großes Bild oben, darunter Kategorie und Zähler
+                    if (!list.isNullOrEmpty()) VodHeroSlot(app, api, heroState, list.first(), series, sourceId, title, big = true)
+                    else Spacer(Modifier.height(18.dp))
+                    Row(Modifier.fillMaxWidth().padding(start = 28.dp, end = 26.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        GlyphText(
+                            title.ifBlank { kind },
+                            color = Palette.Text, fontSize = 16.sp, fontWeight = FontWeight.Bold,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+                        )
+                        if (!list.isNullOrEmpty()) GlyphText(
+                            if (removable) "Menütaste ☰: aus der Liste entfernen" else "◀ Kategorien · OK lang = Suche",
+                            color = Palette.TextMuted, fontSize = 12.sp, modifier = Modifier.padding(end = 16.dp),
+                        )
+                        if (!list.isNullOrEmpty()) Text(
+                            "${(focusedIdx.intValue + 1).coerceAtMost(list.size)} / ${"%,d".format(java.util.Locale.GERMANY, list.size)}",
+                            color = Palette.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                } else {
                     // Vorschau nur mit Fernbedienung: am Handy/Tablet startet Antippen den Film sofort, die Leiste
                     // zeigte dort nur den ersten Film und nahm Platz weg (Aziz) → nur Kacheln
-                    val cfg = androidx.compose.ui.platform.LocalConfiguration.current
                     if (!Device.isTouch && !list.isNullOrEmpty() && cfg.screenHeightDp >= 480 && cfg.screenWidthDp >= 600) {
                         VodHeroSlot(app, api, heroState, list.first(), series, sourceId, title)
                     }
@@ -797,104 +740,299 @@ private fun Browse(
                             color = Palette.TextMuted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 6.dp),
                         )
                     }
-                    when {
-                        list == null -> Text(if (q != null) "Suche …" else "Lade …", color = Palette.TextMuted, fontSize = 15.sp)
-                        list.isEmpty() -> Text(
-                            if (q != null) "Nichts gefunden. Ausgeblendete Kategorien werden nicht durchsucht." else "Keine Einträge in dieser Kategorie.",
-                            color = Palette.TextMuted, fontSize = 15.sp,
-                        )
-                        else -> {
-                          // Rückkehr aus Details/Film: wieder zum geöffneten Eintrag (nur in derselben Kategorie/Suche)
-                          val restore = remember(list) { if (mem.openIdx in list.indices && mem.openAt == "${selCat?.id}|$q") mem.openIdx else -1 }
-                          val gridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState(initialFirstVisibleItemIndex = restore.coerceAtLeast(0))
-                          // neue Suche: gleich auf den ersten Treffer (mit der Fernbedienung direkt weiter blättern)
-                          LaunchedEffect(list) {
-                              if (q == null || !focusHits || restore >= 0) return@LaunchedEffect
-                              focusHits = false
-                              repeat(12) {
-                                  withFrameNanos { }
-                                  if (runCatching { firstHitFocus.requestFocus() }.isSuccess) return@LaunchedEffect
+                }
+                Box(if (tvLook) Modifier.padding(horizontal = 24.dp) else Modifier) {
+                when {
+                    list == null -> Text(if (q != null) "Suche …" else "Lade …", color = Palette.TextMuted, fontSize = 15.sp)
+                    list.isEmpty() -> Text(
+                        if (q != null) "Nichts gefunden. Ausgeblendete Kategorien werden nicht durchsucht." else "Keine Einträge in dieser Kategorie.",
+                        color = Palette.TextMuted, fontSize = 15.sp,
+                    )
+                    else -> {
+                      val gridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState(initialFirstVisibleItemIndex = restore.coerceAtLeast(0))
+                      // neue Suche: gleich auf den ersten Treffer (mit der Fernbedienung direkt weiter blättern)
+                      LaunchedEffect(list) {
+                          if (q == null || !focusHits || restore >= 0) return@LaunchedEffect
+                          focusHits = false
+                          repeat(12) {
+                              withFrameNanos { }
+                              if (runCatching { firstHitFocus.requestFocus() }.isSuccess) return@LaunchedEffect
+                          }
+                      }
+                      LaunchedEffect(list) {
+                          if (restore < 0) return@LaunchedEffect
+                          mem.openIdx = -1
+                          focusedIdx.intValue = restore
+                          repeat(12) {
+                              withFrameNanos { }
+                              if (runCatching { openFocus.requestFocus() }.isSuccess) return@LaunchedEffect
+                          }
+                      }
+                      // andere Kategorie bzw. neue Suche: oben anfangen (sonst stünde das Raster noch weiter unten);
+                      // dieselbe Liste neu geladen (z. B. Download-Stand): Stelle bleibt
+                      val listKey = "${selCat?.id}|$q"
+                      var shownKey by remember { mutableStateOf<String?>(null) }
+                      LaunchedEffect(list) {
+                          val changed = shownKey != null && shownKey != listKey
+                          shownKey = listKey
+                          if (changed && restore < 0 && gridState.firstVisibleItemIndex > 0) gridState.scrollToItem(0)
+                      }
+                      // Fernseher: die Markierung startet auf dem ersten Cover (Kategorien nur mit ◀)
+                      LaunchedEffect(list) {
+                          if (!tvLook || q != null || restore >= 0) return@LaunchedEffect
+                          repeat(12) {
+                              withFrameNanos { }
+                              // erst nach einem Bild prüfen: dann ist klar, ob die Markierung noch in den Covern steht
+                              // (dieselbe Liste neu geladen) – dann nicht springen
+                              if (catsOpen || menu || gridHasFocus) return@LaunchedEffect
+                              if (runCatching { posterFirst.requestFocus() }.isSuccess) return@LaunchedEffect
+                          }
+                      }
+                      // Poster der nächsten Reihen schon vorladen, damit beim schnellen Blättern Bilder da sind
+                      val ctx = LocalContext.current
+                      val vodFast = app.vodFast
+                      // Vorrat holt die Cover dieser Kategorie jetzt zuerst (ab der sichtbaren Stelle)
+                      androidx.compose.runtime.DisposableEffect(list) {
+                          CoverUrls.focusList = list; CoverUrls.focusSeries = series; CoverUrls.focusFrom = 0
+                          onDispose { if (CoverUrls.focusList === list) CoverUrls.focusList = null }
+                      }
+                      LaunchedEffect(gridState) {
+                          androidx.compose.runtime.snapshotFlow { gridState.firstVisibleItemIndex }.collect { CoverUrls.focusFrom = it }
+                      }
+                      LaunchedEffect(list, gridState) {
+                          val requested = HashSet<String>()
+                          val loader = coil.Coil.imageLoader(ctx)
+                          // Nur wenige Cover direkt hinter dem sichtbaren Bereich vorladen, nie die ganze Kategorie.
+                          // collectLatest: erst wenn das Blättern 300 ms ruht (sonst drängeln sie sich vor die sichtbaren)
+                          androidx.compose.runtime.snapshotFlow { gridState.firstVisibleItemIndex }.collectLatest {
+                              kotlinx.coroutines.delay(300)
+                              val from = ((gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) + 1).coerceAtMost(list.size)
+                              list.subList(from, list.size).take(if (vodFast) 24 else 12).forEach { item ->
+                                  val url = item.poster ?: return@forEach
+                                  if (requested.add(url)) loader.enqueue(posterRequest(ctx, url, item.name, series))
                               }
                           }
-                          LaunchedEffect(list) {
-                              if (restore < 0) return@LaunchedEffect
-                              mem.openIdx = -1
-                              repeat(12) {
-                                  withFrameNanos { }
-                                  if (runCatching { openFocus.requestFocus() }.isSuccess) return@LaunchedEffect
-                              }
-                          }
-                          // Poster der nächsten Reihen schon vorladen, damit beim schnellen Blättern Bilder da sind
-                          val ctx = LocalContext.current
-                          val vodFast = app.vodFast
-                          // Vorrat holt die Cover dieser Kategorie jetzt zuerst (ab der sichtbaren Stelle)
-                          androidx.compose.runtime.DisposableEffect(list) {
-                              CoverUrls.focusList = list; CoverUrls.focusSeries = series; CoverUrls.focusFrom = 0
-                              onDispose { if (CoverUrls.focusList === list) CoverUrls.focusList = null }
-                          }
-                          LaunchedEffect(gridState) {
-                              androidx.compose.runtime.snapshotFlow { gridState.firstVisibleItemIndex }.collect { CoverUrls.focusFrom = it }
-                          }
-                          LaunchedEffect(list, gridState) {
-                              val requested = HashSet<String>()
-                              val loader = coil.Coil.imageLoader(ctx)
-                              // Nur wenige Cover direkt hinter dem sichtbaren Bereich vorladen, nie die ganze Kategorie.
-                              // collectLatest: erst wenn das Blättern 300 ms ruht (sonst drängeln sie sich vor die sichtbaren)
-                              androidx.compose.runtime.snapshotFlow { gridState.firstVisibleItemIndex }.collectLatest {
-                                  kotlinx.coroutines.delay(300)
-                                  val from = ((gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) + 1).coerceAtMost(list.size)
-                                  list.subList(from, list.size).take(if (vodFast) 24 else 12).forEach { item ->
-                                      val url = item.poster ?: return@forEach
-                                      if (requested.add(url)) loader.enqueue(posterRequest(ctx, url, item.name, series))
-                                  }
-                              }
-                          }
-                          LazyVerticalGrid(
-                            state = gridState,
-                            columns = GridCells.Adaptive(100.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            gridItemsIndexed(list, key = { i, it -> "$i|${it.id}" }) { idx, item ->
-                                PosterCard(
-                                    item, number = idx + 1, resumed = !series && app.resumeOf("m:$sourceId:${item.id}") > 0, series = series,
-                                    onFocus = { heroState.value = item },
-                                    // OK lang gedrückt: Suche öffnen, egal wie weit unten man in den Kacheln ist
-                                    onLongClick = openSearch,
-                                    modifier = when {
-                                        idx == restore -> Modifier.focusRequester(openFocus)
-                                        idx == 0 && q != null -> Modifier.focusRequester(firstHitFocus)
-                                        else -> Modifier
-                                    }.then(
-                                        if (!removable) Modifier else Modifier.onPreviewKeyEvent { e ->
-                                            if (e.key.nativeKeyCode != AndroidKeyEvent.KEYCODE_MENU) return@onPreviewKeyEvent false
-                                            if (e.type == KeyEventType.KeyUp) {
-                                                // danach steht der Fokus auf dem Cover, das nachrückt
-                                                mem.openIdx = idx.coerceAtMost(list.size - 2).coerceAtLeast(0)
-                                                mem.openAt = "${selCat?.id}|$q"
-                                                if (selCat?.id == CAT_CONTINUE) app.removeContinue(sourceId, series, item.id)
-                                                else app.toggleWatch(de.aze.iptv.data.VodRef.of(sourceId, series, item))
-                                                // letzter Eintrag weg: die Liste verschwindet → Markierung auf die Kategorien
-                                                // (erst nach dem Neuaufbau, sonst hinge sie noch an der alten Zeile)
-                                                if (list.size <= 1) scope.launch { repeat(3) { withFrameNanos { } }; runCatching { catFocus.requestFocus() } }
+                      }
+                      val gridFocus = androidx.compose.ui.platform.LocalFocusManager.current
+                      LazyVerticalGrid(
+                        state = gridState,
+                        columns = GridCells.Adaptive(if (tvLook) 112.dp else 100.dp),
+                        horizontalArrangement = Arrangement.spacedBy(if (tvLook) 12.dp else 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(if (tvLook) 14.dp else 8.dp),
+                        // Platz für das größer werdende markierte Cover
+                        contentPadding = if (tvLook) androidx.compose.foundation.layout.PaddingValues(top = 6.dp, bottom = 16.dp, start = 4.dp, end = 4.dp)
+                            else androidx.compose.foundation.layout.PaddingValues(0.dp),
+                        // Fernseher: ◀ am linken Rand öffnet die Kategorien-Leiste
+                        modifier = if (!tvLook) Modifier else Modifier.onFocusChanged { gridHasFocus = it.hasFocus }.onPreviewKeyEvent { e ->
+                            if (e.type != KeyEventType.KeyDown || e.key != Key.DirectionLeft) return@onPreviewKeyEvent false
+                            if (gridFocus.moveFocus(androidx.compose.ui.focus.FocusDirection.Left)) return@onPreviewKeyEvent true
+                            if (e.nativeKeyEvent.repeatCount == 0) { catsOpen = true; qaLog("VOD_KATEGORIEN auf") }
+                            true
+                        },
+                    ) {
+                        gridItemsIndexed(list, key = { i, it -> "$i|${it.id}" }) { idx, item ->
+                            // nur das markierte Cover trägt den Rücksprung-Anker (derivedStateOf: beim Blättern werden
+                            // nicht alle sichtbaren Cover neu aufgebaut, nur das alte und das neue)
+                            val anchor by remember(idx, focusedIdx) { androidx.compose.runtime.derivedStateOf { tvLook && focusedIdx.intValue == idx } }
+                            PosterCard(
+                                item, number = idx + 1, resumed = !series && app.resumeOf("m:$sourceId:${item.id}") > 0, series = series,
+                                tvBar = tvLook,
+                                onFocus = { heroState.value = item; focusedIdx.intValue = idx },
+                                // OK lang gedrückt: Suche öffnen, egal wie weit unten man in den Kacheln ist
+                                onLongClick = openSearch,
+                                modifier = Modifier
+                                    .then(if (idx == restore) Modifier.focusRequester(openFocus) else Modifier)
+                                    .then(if (idx == 0 && q != null) Modifier.focusRequester(firstHitFocus) else Modifier)
+                                    .then(if (anchor) Modifier.focusRequester(posterFirst) else Modifier)
+                                    // Fernseher: solange die Kategorien-Leiste offen ist, sind die Cover dahinter nicht anwählbar
+                                    .then(if (tvLook) Modifier.focusProperties { canFocus = !catsOpen && !menu } else Modifier)
+                                    .then(
+                                    if (!removable) Modifier else Modifier.onPreviewKeyEvent { e ->
+                                        if (e.key.nativeKeyCode != AndroidKeyEvent.KEYCODE_MENU) return@onPreviewKeyEvent false
+                                        if (e.type == KeyEventType.KeyUp) {
+                                            // danach steht der Fokus auf dem Cover, das nachrückt
+                                            mem.openIdx = idx.coerceAtMost(list.size - 2).coerceAtLeast(0)
+                                            mem.openAt = "${selCat?.id}|$q"
+                                            if (selCat?.id == CAT_CONTINUE) app.removeContinue(sourceId, series, item.id)
+                                            else app.toggleWatch(de.aze.iptv.data.VodRef.of(sourceId, series, item))
+                                            // letzter Eintrag weg: die Liste verschwindet → Markierung auf die Kategorien
+                                            // (erst nach dem Neuaufbau, sonst hinge sie noch an der alten Zeile)
+                                            if (list.size <= 1) scope.launch {
+                                                repeat(3) { withFrameNanos { } }
+                                                if (tvLook) catsOpen = true else runCatching { catFocus.requestFocus() }
                                             }
-                                            true
-                                        },
-                                    ),
-                                ) { mem.openIdx = idx; mem.openAt = "${selCat?.id}|$q"; onOpen(list, idx) }
+                                        }
+                                        true
+                                    },
+                                ),
+                            ) { mem.openIdx = idx; mem.openAt = "${selCat?.id}|$q"; onOpen(list, idx) }
+                        }
+                      }
+                    }
+                }
+                }
+            }
+        }
+    }
+    val sideMenu: @Composable () -> Unit = {
+        SideMenu(
+            // Playlists stehen jetzt alle in der Kategorienliste (Kopfzeilen) – kein Umschalten mehr nötig
+            multi = false,
+            playlistLabel = sourceLabel,
+            onTv = onExit,
+            onVod = { s -> menu = false; catsOpen = false; query = null; onSwitch(s) },
+            onSearch = { menu = false; askSearch = true },
+            // hier sucht „Suchen“ nur in Filmen bzw. Serien – so steht es auch da
+            searchLabel = "$kind suchen",
+            onSettings = onOpenSettings,
+            onPlaylist = { menu = false },
+            onRight = { menu = false },
+            // dasselbe Menü wie beim Fernsehen – auch „Fußball heute“ und „App beenden“
+            onFootball = onFootball,
+            onSkorText = onSkorText,
+            onQuit = onQuit,
+        )
+    }
+    val catPanel: @Composable () -> Unit = {
+        Column(
+            Modifier
+                .width(if (tvLook) 300.dp else minOf(260, (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp * 0.32f).toInt()).dp)
+                .fillMaxHeight()
+                // wie die Gruppenübersicht beim Fernsehen; Fernseher: Leiste über dem Bild
+                .then(
+                    if (tvLook) Modifier.background(Palette.PanelDark.copy(alpha = 0.97f))
+                    else Modifier.background(if (menu) Palette.GroupBrush else Palette.PanelBrush),
+                )
+                .padding(10.dp)
+                .onPreviewKeyEvent { e ->
+                    if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                    when {
+                        // gehaltenes ◀ (vom Öffnen der Leiste) öffnet nicht gleich das Menü
+                        e.key == Key.DirectionLeft -> { if (e.nativeKeyEvent.repeatCount == 0) menu = true; true }
+                        // Fernseher: ▶ = Leiste zu, zurück zu den Covern
+                        tvLook && e.key == Key.DirectionRight -> { catsOpen = false; qaLog("VOD_KATEGORIEN zu"); true }
+                        else -> false
+                    }
+                },
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.padding(start = 4.dp, bottom = 6.dp)) {
+                Text(kind, color = Palette.Text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            }
+            if (cats == null) Text("Lade Kategorien …", color = Palette.TextMuted, fontSize = 13.sp)
+            error?.let { Text(it, color = Palette.Live, fontSize = 13.sp) }
+            if (cats != null && shownCats.isEmpty() && error == null && !multiShown) {
+                Text("Keine $kind in dieser Playlist.", color = Palette.TextMuted, fontSize = 13.sp)
+                api.sourceInfo().takeIf { it.isNotBlank() }?.let { Text("Quelle: $it", color = Palette.TextMuted, fontSize = 11.sp) }
+            }
+            LazyColumn(state = catListState, verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                // Ganz oben: eigene Suche – ▲ aus der ersten Kategorie oder antippen
+                if (cats != null && (shownCats.isNotEmpty() || multiShown)) item(key = "suche") {
+                    VodSearchRow(kind = kind, query = query, modifier = Modifier.focusRequester(searchFocus)) { askSearch = true }
+                }
+                // Je Playlist eine Kopfzeile (Name; ab zwei Playlists mit Anzahl und ▲/▼ zum Auf-/Zuklappen,
+                // wie die Gruppen beim Fernsehen), darunter ihre Kategorien. Schlüssel = Playlist + Kategorie-id:
+                // beim Wechsel in die andere Playlist bleibt die markierte Zeile dieselbe.
+                itemsIndexed(catRows, key = { _, r -> r.key }) { ri, r ->
+                    val c = r.cat
+                    if (c == null) {
+                        VodPlaylistHeader(
+                            name = sources[r.src].name, active = r.active, multi = multiShown, count = r.count,
+                            collapsed = multiShown && app.isVodCollapsed(r.srcId, series),
+                            kind = kind,
+                            onToggle = { app.toggleVodCollapsed(r.srcId, series); qaLog("VOD_PLAYLIST_KLAPPEN ${sources[r.src].name}") },
+                        )
+                        return@itemsIndexed
+                    }
+                    val own = c.id.startsWith("@")
+                    val isSel = r.active && ri == selectedRow
+                    Focusable(
+                        modifier = Modifier.fillMaxWidth().then(if (isSel) Modifier.focusRequester(catFocus) else Modifier),
+                        onClick = {
+                            if (r.active) { selectedId = c.id; query = null } else { query = null; onSelectSource(r.src, c.id) }
+                            // Fernseher: OK = diese Kategorie, Leiste zu
+                            if (tvLook) { catsOpen = false; qaLog("VOD_KATEGORIEN zu") }
+                        },
+                        // OK lang gedrückt: gleich die Suche (Aziz 25.11. – nicht erst nach oben zur Suchzeile)
+                        onLongClick = openSearch,
+                        // Nur beim Wechsel der Kategorie die Suche beenden (nicht wenn der Fokus nach der Suche zurückkommt)
+                        onFocus = {
+                            if (!r.active) { query = null; onSelectSource(r.src, c.id) }
+                            else if (!isSel) { selectedId = c.id; query = null }
+                        },
+                        qaName = "K ${c.name}",
+                    ) { focused ->
+                        val count = if (r.active) when (c.id) {
+                            CAT_CONTINUE -> contEntries.size
+                            CAT_WATCH -> watchRefs.size
+                            CAT_DL -> dlRefs.size
+                            else -> counts[c.id] ?: items?.size?.takeIf { isSel }
+                        } else mem.countCache["${r.srcId}|${if (series) "s" else "m"}"]?.get(c.id)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(
+                                    when {
+                                        focused -> Palette.Accent
+                                        isSel -> Palette.Highlight.copy(alpha = 0.16f)
+                                        else -> Color.Transparent
+                                    },
+                                    RoundedCornerShape(10.dp),
+                                )
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            GlyphText(
+                                c.name,
+                                // eigene Listen (Weiterschauen, Merkliste, Neu) in der Hervorhebungsfarbe
+                                color = if (focused) Palette.OnAccent else if (own) Palette.Highlight else Palette.TextSoft,
+                                fontSize = 15.sp,
+                                fontWeight = if (focused) FontWeight.SemiBold else FontWeight.Normal,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            if (count != null) {
+                                Text(
+                                    "$count",
+                                    color = if (focused) Palette.OnAccent else Palette.TextMuted,
+                                    fontSize = 13.sp,
+                                    modifier = Modifier.padding(start = 6.dp),
+                                )
                             }
-                          }
                         }
                     }
                 }
             }
         }
+    }
+    Box(Modifier.fillMaxWidth().weight(1f)) {
+        if (!tvLook) {
+            Row(Modifier.fillMaxSize()) {
+                // Menü wie beim Fernsehen: schiebt sich links neben die Kategorien
+                if (menu) sideMenu()
+                catPanel()
+                gridArea(Modifier.weight(1f).fillMaxHeight().padding(12.dp))
+            }
+        } else {
+            // Fernseher: Cover über die ganze Breite; Kategorien (und Menü) schieben sich mit ◀ von links darüber
+            gridArea(Modifier.fillMaxSize())
+            if (catsOpen || menu) {
+                Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.5f)))
+                Row(Modifier.fillMaxHeight()) {
+                    if (menu) sideMenu()
+                    catPanel()
+                }
+            }
+        }
+
 
         if (askSearch) {
             InputDialog("$kind suchen – in allen Kategorien", query.orEmpty(), password = false, keyboard = KeyboardType.Text, onDone = {
                 askSearch = false
                 query = it.trim().ifEmpty { null }
                 focusHits = query != null
+                // Fernseher: Treffer über die ganze Breite (Leiste zu)
+                if (tvLook && query != null) catsOpen = false
             }, onCancel = { askSearch = false })
         }
     }
@@ -1011,21 +1149,44 @@ private fun posterRequest(context: android.content.Context, url: String?, title:
 @Composable
 private fun VodHeroSlot(
     app: AppController, api: VodProvider, hero: androidx.compose.runtime.State<VodItem?>, first: VodItem,
-    series: Boolean, sourceId: String, category: String,
+    series: Boolean, sourceId: String, category: String, big: Boolean = false,
 ) {
     val item = hero.value ?: first
     // Inhaltsangabe: erst laden, wenn die Auswahl 0,6 s auf einem Film ruht (schnelles Blättern löst keine Anfragen aus),
     // danach im Speicher gemerkt – beim Zurückblättern und in den Details sofort da.
     val cacheKey = (if (series) "s:" else "m:") + sourceId + ":" + item.id
     var details by remember(cacheKey) { mutableStateOf(HeroInfo.get(cacheKey)) }
+    // Serien: Anzahl Staffeln (großes Bild oben zeigt „3 Staffeln“)
+    var seasons by remember(cacheKey) { mutableStateOf(HeroInfo.seasons(cacheKey)) }
     LaunchedEffect(cacheKey) {
-        if (details != null) return@LaunchedEffect
+        if (details != null && (!series || !big || seasons != null)) return@LaunchedEffect
         kotlinx.coroutines.delay(600)
-        val d = runCatching { if (series) api.seriesDetails(item.id).info else api.movieDetails(item.id) }.getOrNull()
-        if (d != null) { HeroInfo.put(cacheKey, d); details = d }
+        if (series) {
+            val sd = runCatching { api.seriesDetails(item.id) }.getOrNull() ?: return@LaunchedEffect
+            HeroInfo.put(cacheKey, sd.info); HeroInfo.putSeasons(cacheKey, sd.seasons.size)
+            details = sd.info; seasons = sd.seasons.size
+        } else {
+            val d = runCatching { api.movieDetails(item.id) }.getOrNull()
+            if (d != null) { HeroInfo.put(cacheKey, d); details = d }
+        }
     }
-    VodHero(item = item, series = series, resumeMs = if (series) 0L else app.resumeOf("m:$sourceId:${item.id}"), category = category, details = details)
-    Spacer(Modifier.height(12.dp))
+    if (big) {
+        // „Weiter ab …“ bzw. bei Serien „Weiter mit S1 E4 ab …“
+        val resumeLine = if (!series) app.resumeOf("m:$sourceId:${item.id}").takeIf { it > 0 }?.let { "Weiter ab ${fmtTime(it)}" }
+        else app.continueFor(sourceId, true).firstOrNull { it.ref.id == item.id }?.let { e ->
+            val at = app.resumeOf(e.resumeKey)
+            val ep = e.episode
+            when {
+                ep != null && at > 0 -> "Weiter mit S${ep.season} E${ep.number} ab ${fmtTime(at)}"
+                ep != null -> "Weiter mit S${ep.season} E${ep.number}"
+                else -> null
+            }
+        }
+        VodHeroBig(item = item, series = series, resumeLine = resumeLine, details = details, seasons = seasons)
+    } else {
+        VodHero(item = item, series = series, resumeMs = if (series) 0L else app.resumeOf("m:$sourceId:${item.id}"), category = category, details = details)
+        Spacer(Modifier.height(12.dp))
+    }
 }
 
 /** Kleiner Speicher für Inhaltsangaben der Vorschau (höchstens 300 Einträge, älteste fliegen raus). */
@@ -1035,6 +1196,110 @@ internal object HeroInfo {
     }
     @Synchronized fun get(k: String): VodDetails? = map[k]
     @Synchronized fun put(k: String, v: VodDetails) { map[k] = v }
+    private val seasonCount = object : LinkedHashMap<String, Int>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Int>?) = size > 300
+    }
+    @Synchronized fun seasons(k: String): Int? = seasonCount[k]
+    @Synchronized fun putSeasons(k: String, n: Int) { seasonCount[k] = n }
+}
+
+/** Szenenbild für das große Bild oben: feste Größe (schnell, passt in den Zwischenspeicher), weich eingeblendet. */
+private fun backdropRequest(context: android.content.Context, url: String): coil.request.ImageRequest =
+    coil.request.ImageRequest.Builder(context)
+        .data(CoverUrls.small(url, 960, 540))
+        .size(960, 540)
+        .crossfade(250)
+        .memoryCacheKey("b:$url")
+        .build()
+
+/** Bewertung wie „7,4“ */
+private fun ratingDe(r: String?): String? =
+    r?.replace(',', '.')?.toDoubleOrNull()?.takeIf { it > 0 }?.let { String.format(java.util.Locale.GERMANY, "%.1f", it) }
+
+/**
+ * Großes Bild oben in der Übersicht (Fernseher, Entwurf „Filme-Übersicht neu“ vom 30.11.): Szenenbild rechts,
+ * links Titel, Bewertung, Jahr · Dauer bzw. Staffeln · Genre, Besetzung/Regie, „Weiter …“ und Inhaltsangabe.
+ * Das Szenenbild kommt erst, wenn die Auswahl 0,6 s ruht (vorher das Cover aus dem Zwischenspeicher).
+ */
+@Composable
+private fun VodHeroBig(item: VodItem, series: Boolean, resumeLine: String?, details: VodDetails?, seasons: Int?) {
+    val ctx = LocalContext.current
+    val cfg = androidx.compose.ui.platform.LocalConfiguration.current
+    val h = (cfg.screenHeightDp * 0.52f).coerceIn(240f, 330f)
+    Box(Modifier.fillMaxWidth().height(h.dp).clipToBounds()) {
+        Box(Modifier.align(Alignment.TopEnd).fillMaxWidth(0.64f).fillMaxHeight()) {
+            val bd = details?.backdrop?.trim()?.takeIf { it.startsWith("http") }
+            if (bd != null) {
+                AsyncImage(model = backdropRequest(ctx, bd), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            } else if (item.poster != null || de.aze.iptv.data.Tmdb.enabled) {
+                // noch kein Szenenbild: das Cover (liegt schon im Speicher) ruhig am rechten Rand
+                AsyncImage(
+                    model = posterRequest(ctx, item.poster, item.name, series), contentDescription = null,
+                    contentScale = ContentScale.Crop, alpha = 0.5f,
+                    modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight().aspectRatio(2f / 3f),
+                )
+            }
+        }
+        Box(
+            Modifier.matchParentSize().background(
+                Brush.horizontalGradient(0f to Palette.Ground, 0.34f to Palette.Ground, 0.55f to Palette.Ground.copy(alpha = 0.75f), 1f to Palette.Ground.copy(alpha = 0.15f)),
+            ),
+        )
+        Box(Modifier.matchParentSize().background(Brush.verticalGradient(0.6f to Color.Transparent, 1f to Palette.Ground)))
+        Column(
+            Modifier.fillMaxWidth(0.6f).padding(start = 28.dp, top = 18.dp, end = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp),
+        ) {
+            Text(
+                item.name, color = Palette.Text, fontSize = 28.sp, lineHeight = 31.sp, fontWeight = FontWeight.ExtraBold,
+                maxLines = 2, overflow = TextOverflow.Ellipsis,
+            )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                ratingDe(details?.rating ?: item.rating)?.let { r ->
+                    Row(
+                        Modifier.height(22.dp).background(Palette.Text, RoundedCornerShape(5.dp)).padding(horizontal = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        LineIconView(LineIcon.STAR, Palette.Ground, size = 13.dp, weight = 2.2f)
+                        Text(r, color = Palette.Ground, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+                val meta = listOfNotNull(
+                    (details?.year ?: item.year)?.trim()?.takeIf { it.isNotEmpty() }?.take(4),
+                    if (series) seasons?.takeIf { it > 0 }?.let { if (it == 1) "1 Staffel" else "$it Staffeln" }
+                    else details?.duration?.trim()?.takeIf { it.isNotEmpty() },
+                    details?.genre?.trim()?.takeIf { it.isNotEmpty() },
+                ).joinToString("  •  ")
+                if (meta.isNotEmpty()) Text(meta, color = Palette.TextSoft, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            val cast = details?.cast?.trim()?.takeIf { it.isNotEmpty() }
+            val director = details?.director?.trim()?.takeIf { it.isNotEmpty() && !series }
+            if (cast != null || director != null) Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                cast?.let { HeroFact("Besetzung", it) }
+                director?.let { HeroFact("Regie", it) }
+            }
+            resumeLine?.let {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    LineIconView(LineIcon.PLAY, Palette.Accent, size = 14.dp, weight = 2.2f)
+                    Text(it, color = Palette.Accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                }
+            }
+            val plot = details?.plot?.trim()?.takeIf { it.isNotEmpty() }
+            Text(
+                plot ?: "OK = Details · ◀ = Kategorien",
+                color = if (plot != null) Palette.Text.copy(alpha = 0.9f) else Palette.TextMuted,
+                fontSize = 14.sp, lineHeight = 20.sp, maxLines = if (h >= 310f) 4 else 3, overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun HeroFact(label: String, value: String) {
+    Row {
+        Text(label, color = Palette.TextMuted, fontSize = 13.sp, modifier = Modifier.width(84.dp))
+        Text(value, color = Palette.TextSoft, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
 }
 
 @Composable
@@ -1110,8 +1375,58 @@ private fun VodHero(item: VodItem, series: Boolean, resumeMs: Long, category: St
 @Composable
 private fun PosterCard(
     item: VodItem, number: Int, resumed: Boolean, series: Boolean = false, onFocus: (() -> Unit)? = null,
-    onLongClick: (() -> Unit)? = null, modifier: Modifier = Modifier, onClick: () -> Unit,
+    onLongClick: (() -> Unit)? = null, modifier: Modifier = Modifier, tvBar: Boolean = false, onClick: () -> Unit,
 ) {
+    if (tvBar) {
+        // Fernseher (Entwurf „Filme-Übersicht neu“): Cover mit gelber Bewertung unten links, darunter der Titel in einer
+        // Leiste; markiert = türkiser Rahmen, Leiste türkis, etwas größer
+        Focusable(modifier = modifier, onClick = onClick, onLongClick = onLongClick, onFocus = onFocus, qaName = "V $number") { focused ->
+            val shape = RoundedCornerShape(9.dp)
+            val ps by androidx.compose.animation.core.animateFloatAsState(if (focused) 1.06f else 1f, androidx.compose.animation.core.tween(140), label = "ps")
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .graphicsLayer {
+                        scaleX = ps; scaleY = ps
+                        if (focused) { shadowElevation = 18f; this.shape = shape }
+                    }
+                    .clip(shape)
+                    .background(Palette.Raised)
+                    .then(if (focused) Modifier.border(3.dp, Palette.Accent, shape) else Modifier),
+            ) {
+                Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f), contentAlignment = Alignment.Center) {
+                    Text(item.name, color = Palette.TextMuted, fontSize = 12.sp, maxLines = 4, modifier = Modifier.padding(8.dp))
+                    if (item.poster != null || de.aze.iptv.data.Tmdb.enabled) {
+                        AsyncImage(
+                            model = posterRequest(LocalContext.current, item.poster, item.name, series),
+                            contentDescription = item.name,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                    ratingDe(item.rating)?.let { r ->
+                        Text(
+                            r, color = Color(0xFF1A1400), fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                            modifier = Modifier.align(Alignment.BottomStart).padding(6.dp)
+                                .background(Color(0xFFF2C94C), RoundedCornerShape(4.dp))
+                                .padding(horizontal = 5.dp, vertical = 1.dp),
+                        )
+                    }
+                    if (resumed) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(3.dp).background(Palette.Accent))
+                }
+                Box(
+                    Modifier.fillMaxWidth().height(28.dp).background(if (focused) Palette.Accent else Palette.Raised).padding(horizontal = 8.dp),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    Text(
+                        item.name, color = if (focused) Palette.OnAccent else Palette.Text,
+                        fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+        return
+    }
     Focusable(modifier = modifier, onClick = onClick, onLongClick = onLongClick, onFocus = onFocus, qaName = "V $number") { focused ->
         // Stil: Aze = Rahmen, Kino = wächst + weißer Rahmen, Glas = wächst + Schatten (nur Zeichnen)
         val st = Palette.style
