@@ -76,6 +76,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.C
+import de.aze.iptv.data.VodProbe
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -1928,6 +1929,31 @@ private fun seekStep(repeat: Int): Long = when {
     else -> 300_000L
 }
 
+/** Dateiendung der Adresse („mkv“) – fürs Protokoll, ohne Zugangsdaten */
+internal fun vodExt(url: String): String =
+    url.substringBefore('?').substringAfterLast('/').substringAfterLast('.', "").take(5).lowercase()
+
+/** Fehler beim Abspielen von Filmen/Folgen verständlich (Code, Endung und erkannte Art klein dahinter, für Rückfragen) */
+@OptIn(UnstableApi::class)
+internal fun vodErrorText(code: Int, kind: VodProbe.Kind?, ext: String): String {
+    val known = setOf(VodProbe.Kind.AVI, VodProbe.Kind.MKV, VodProbe.Kind.MP4, VodProbe.Kind.TS, VodProbe.Kind.FLV)
+    val why = when {
+        kind == VodProbe.Kind.HTML || kind == VodProbe.Kind.TEXT ->
+            "Der Anbieter schickt statt des Videos eine Textseite – oft, weil gerade zu viele Verbindungen offen sind. Bitte gleich nochmal versuchen."
+        kind == VodProbe.Kind.ASF -> "Dieses Video ist im Format WMV gespeichert – das kann der Player nicht abspielen."
+        kind == VodProbe.Kind.RM -> "Dieses Video ist im Format RealMedia gespeichert – das kann der Player nicht abspielen."
+        kind == VodProbe.Kind.EMPTY -> "Der Anbieter schickt eine leere Datei."
+        kind == VodProbe.Kind.FAIL -> "Der Anbieter antwortet gerade nicht richtig. Bitte gleich nochmal versuchen."
+        code in 3000..3999 && kind in known -> "Die Datei (${kind?.label}) ist beschädigt oder ungewöhnlich gespeichert."
+        code in 2000..2999 -> if (code == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS) "Der Anbieter lehnt den Film gerade ab." else "Keine Verbindung zum Anbieter."
+        code in 3000..3999 -> "Dieses Format kann das Gerät nicht abspielen."
+        code in 4000..4999 -> "Bild oder Ton kann das Gerät nicht entschlüsseln."
+        else -> "Wiedergabe nicht möglich."
+    }
+    val tail = listOfNotNull(code.toString(), ext.takeIf { it.isNotBlank() }?.let { ".$it" }, kind?.takeIf { it != VodProbe.Kind.OTHER }?.label).joinToString(" · ")
+    return "$why\n($tail)"
+}
+
 /**
  * Film-/Folgen-Player:
  *  ◀ ▶ (oder ◀◀ ▶▶) spulen gezielt – erst 10 s, beim Halten 30 s, 1 min, 5 min; gesprungen wird nach kurzer Pause.
@@ -1979,6 +2005,9 @@ private fun VodPlayer(
     var ended by remember { mutableStateOf(false) }
     var countdown by remember { mutableIntStateOf(10) }
     val nextFocus = remember { FocusRequester() }
+    // Format-Fehler: einmal nachsehen, was der Anbieter schickt (VodProbe)
+    var formatTried by remember { mutableStateOf(false) }
+    var probed by remember { mutableStateOf<VodProbe.Kind?>(null) }
 
     val player = remember {
         val http = DefaultHttpDataSource.Factory().setUserAgent(Http.USER_AGENT).setAllowCrossProtocolRedirects(true)
@@ -2109,15 +2138,32 @@ private fun VodPlayer(
     DisposableEffect(player) {
         val l = object : Player.Listener {
             override fun onPlayerError(e: PlaybackException) {
-                // verständlich statt Fehlercode (der steht klein dahinter, für Rückfragen)
-                val why = when (e.errorCode) {
-                    in 2000..2999 -> if (e.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS) "Der Anbieter lehnt den Film gerade ab."
-                        else "Keine Verbindung zum Anbieter."
-                    in 3000..3999 -> "Dieses Format kann das Gerät nicht abspielen."
-                    in 4000..4999 -> "Bild oder Ton kann das Gerät nicht entschlüsseln."
-                    else -> "Wiedergabe nicht möglich."
+                val ext = vodExt(p.url)
+                // Format nicht lesbar (Aziz 30.11.: Serie mit Fehler 3003): einmal nachsehen, was der Anbieter schickt.
+                // HLS-Liste hinter .mp4/.mkv → gleich als HLS nochmal; sonst verständlicher Grund statt nur „Format“.
+                if (e.errorCode in 3000..3999 && !formatTried && !p.url.startsWith("file:")) {
+                    formatTried = true
+                    buffering = true
+                    val at = player.currentPosition.takeIf { it > 0 } ?: p.startMs
+                    scope.launch {
+                        val r = withContext(kotlinx.coroutines.Dispatchers.IO) { VodProbe.probe(p.url) }
+                        probed = r.kind
+                        de.aze.iptv.data.HangLog.add("VOD_FORMAT ${e.errorCode} ${p.title} · .$ext · ${r.line}")
+                        qaLog("VOD_FORMAT ${e.errorCode} ${r.kind}")
+                        if (r.kind == VodProbe.Kind.HLS) {
+                            qaLog("VOD_ALS_HLS")
+                            player.setMediaItem(MediaItem.Builder().setUri(p.url).setMimeType(androidx.media3.common.MimeTypes.APPLICATION_M3U8).build(), at)
+                            player.prepare()
+                            player.playWhenReady = true
+                        } else {
+                            buffering = false
+                            error = vodErrorText(e.errorCode, r.kind, ext)
+                        }
+                    }
+                    return
                 }
-                error = "$why\n(${e.errorCode})"
+                de.aze.iptv.data.HangLog.add("VOD_FEHLER ${e.errorCode} ${p.title} · .$ext" + (probed?.let { " · ${it.label}" } ?: ""))
+                error = vodErrorText(e.errorCode, probed, ext)
             }
 
             override fun onIsPlayingChanged(playing: Boolean) {
