@@ -697,6 +697,7 @@ fun PlayerScreen(
             }
         }
     }
+    val backDispatcher = androidx.activity.compose.LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
     // Zurück beim Fernsehen: erst die Senderliste zeigen (weiter: Gruppen, dann App beenden)
     androidx.activity.compose.BackHandler(enabled = active && !multiView && !overlay && !quickMenu && !search && !teletext && !football && matchZap == null && tool == 0) {
         // noch keine Sender (keine Playlist): statt leerer Favoriten-Liste gleich in die Einstellungen
@@ -1103,6 +1104,13 @@ fun PlayerScreen(
             .background(if (ytActive) Color.Transparent else Color.Black)
             .focusRequester(focus)
             .onPreviewKeyEvent { e ->
+                // Zurück in Suche, Fußball, Werkzeugen: gleich an die Zurück-Behandlung des Fensters. Sonst nahm Compose
+                // den ersten Druck nur, um die Markierung aus dem Fenster aufs Fernsehbild zu „verlassen“ – man musste
+                // zweimal Zurück drücken (Emulator-Test 30.11.; das Schnellmenü macht es selbst).
+                if (e.key == androidx.compose.ui.input.key.Key.Back && !teletext && (search || football || tool != 0 || matchZap != null)) {
+                    if (e.type == KeyEventType.KeyUp) backDispatcher?.onBackPressed()
+                    return@onPreviewKeyEvent true
+                }
                 // Senderliste offen, aber ohne Fokus (z. B. nach Touch-Bedienung): ▲/▼ holt den Fokus in die Liste
                 if (overlay && !overlayFocused && e.type == KeyEventType.KeyDown &&
                     (e.key == androidx.compose.ui.input.key.Key.DirectionUp || e.key == androidx.compose.ui.input.key.Key.DirectionDown ||

@@ -658,7 +658,11 @@ adb shell input keyevent --longpress KEYCODE_DPAD_RIGHT; sleep 2; shot "test11-i
 [ "$(count "INFO_BAR an")" -ge 1 ] || fail "Infoleiste: ▶ lang hat sie nicht geöffnet ($(qa | grep -E "ARROW|INFO_BAR" | tail -3 | tr '\n' ' '))"
 sleep 6
 adb shell input keyevent KEYCODE_PROG_GREEN; sleep 2; shot "test11-schnellmenue"; adb shell input keyevent KEYCODE_BACK; sleep 2
-adb shell input keyevent KEYCODE_PROG_YELLOW; sleep 2; shot "test11-suche"; adb shell input keyevent KEYCODE_BACK; sleep 2; adb shell input keyevent KEYCODE_BACK; sleep 2
+adb shell input keyevent KEYCODE_PROG_YELLOW; sleep 2; shot "test11-suche"
+# Zurück, bis die Suche zu ist (Tastatur offen: der erste Druck schließt nur sie)
+ns=$(count "GONE Schließen")
+for i in 1 2 3; do adb shell input keyevent KEYCODE_BACK; sleep 2; [ "$(count "GONE Schließen")" -gt "$ns" ] && break; done
+[ "$(count "GONE Schließen")" -gt "$ns" ] || fail "Suche: Zurück schließt sie nicht"
 adb shell input keyevent KEYCODE_DPAD_LEFT; sleep 2; shot "test11-senderliste"
 [ "$(count "LIST_OPEN")" -ge 1 ] || fail "Senderliste: ◀ hat sie nicht geöffnet"
 # Gruppenübersicht wie bei TiviMate: Playlist-Name als Kopfzeile, OK klappt die Gruppen zu und wieder auf
@@ -1214,12 +1218,13 @@ sleep 3; shot "test20-film-details"
 qa | grep -o "FOCUS .*" | tail -1 | grep -qE "^FOCUS (Abspielen|Weiterschauen ab)" || fail "Film-Details (TV): Abspielen bekam keine Markierung ($(qa | grep -o 'FOCUS .*' | tail -2 | tr '\n' ' '))"
 pos_visible "Vormerken" || pos_visible "✓ Vorgemerkt" || fail "Film-Details (TV): Knopf „Vormerken“ fehlt"
 c=$(count "VOD_CAT")
+ne=$(count "POS E 1.1|")
 adb shell am start -S -n $PKG/.MainActivity --es aze_test_device tv --es aze_test_xtream "http://10.0.2.2:8090" --ez aze_test_vod true --ez aze_test_series true >/dev/null
 wait_for "VOD_CAT" $((c+1)) 60 >/dev/null; sleep 3
 adb shell input keyevent KEYCODE_DPAD_RIGHT; sleep 1
 adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 3
 sleep 3; shot "test20-serien-details"
-qa | grep -q "POS E 1.1|" || fail "Serien-Details (TV): Folgenliste fehlt"
+[ "$(count "POS E 1.1|")" -gt "$ne" ] || fail "Serien-Details (TV): Folgenliste fehlt"
 alive || fail "Test 20: App nicht mehr da"
 hang_check "Schnellmenü/Details" "$T20"
 adb shell wm size reset; adb shell wm density reset
