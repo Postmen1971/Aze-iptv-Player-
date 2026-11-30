@@ -1281,9 +1281,10 @@ private fun DetailView(
         runCatching { playButton.requestFocus() }.onFailure { runCatching { backButton.requestFocus() } }
     }
     val i = info
-    // Handy: wenig Höhe (quer) oder schmal (hoch) → kleineres Poster, alles scrollbar
+    // Handy: wenig Höhe (quer) oder schmal (hoch) → kleineres Poster, alles scrollbar.
+    // Grenze 500 dp: Fernseher mit Statusleiste (960×516) bekommen die große Ansicht (Emulator-Bild 30.11.)
     val cfg = androidx.compose.ui.platform.LocalConfiguration.current
-    val compact = cfg.screenHeightDp < 520 || cfg.screenWidthDp < 600
+    val compact = cfg.screenHeightDp < 500 || cfg.screenWidthDp < 600
     val narrow = cfg.screenWidthDp < 600
     val omdb = app.omdbKey
     LaunchedEffect(item.id, omdb, i) {
