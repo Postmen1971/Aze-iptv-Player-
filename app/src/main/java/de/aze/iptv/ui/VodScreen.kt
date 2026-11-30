@@ -1364,8 +1364,8 @@ private fun DetailView(
                         }
                     }
                 }
-                // Film: ganze Spalte scrollbar (Knöpfe nie abgeschnitten). Serie: Folgenliste scrollt selbst.
-                val colMod = if (!series) Modifier.weight(1f).verticalScroll(rememberScrollState()) else Modifier.weight(1f)
+                // Film (und Serie auf niedrigen Bildschirmen): ganze Spalte scrollbar. Serie sonst: Folgenliste scrollt selbst.
+                val colMod = if (!series || compact) Modifier.weight(1f).verticalScroll(rememberScrollState()) else Modifier.weight(1f)
                 Column(colMod, verticalArrangement = Arrangement.spacedBy(if (compact) 7.dp else 10.dp)) {
                     Text(
                         item.name, color = Palette.Text, fontSize = if (compact) 20.sp else if (series) 28.sp else 30.sp,
@@ -1473,7 +1473,14 @@ private fun DetailView(
                                 color = Palette.TextMuted, fontSize = 12.sp,
                             )
                             val eps = s.seasons[season].orEmpty()
-                            LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                            // Handy quer (wenig Höhe, Emulator-Test 30.11.): Folgen in der scrollenden Spalte, sonst blieb für sie kein Platz
+                            if (compact) Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                                eps.forEach { e ->
+                                    androidx.compose.runtime.key(e.id) {
+                                        EpisodeRow(app, e, sourceId, ref) { start -> onPlay(episodePlaying(e, start, s)) }
+                                    }
+                                }
+                            } else LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                                 items(eps.size, key = { i -> "$i|${eps[i].id}" }) { i ->
                                     val e = eps[i]
                                     EpisodeRow(app, e, sourceId, ref) { start ->

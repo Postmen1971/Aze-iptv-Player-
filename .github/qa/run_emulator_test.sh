@@ -1175,7 +1175,7 @@ adb shell wm size reset; adb shell wm density reset
 
 log "== Test 20: Neues Schnellmenü (Leiste unten / Seitenleiste) und neue Film-/Serien-Details in Fernseher-Größe"
 T20=$(date +%H:%M:%S)
-adb shell wm size 1920x1080; adb shell wm density 320; sleep 2      # 960×540 dp wie ein Fernseher
+adb shell wm size 540x960; adb shell wm density 160; sleep 2      # wie Test 19: quer ca. 960×516 dp wie ein Fernseher
 for st in 0 1; do
   n=$(count "FIRST_FRAME")
   adb shell am start -S -n $PKG/.MainActivity --es aze_test_device tv --ei aze_test_quickstyle $st >/dev/null
@@ -1191,13 +1191,16 @@ for st in 0 1; do
       [ "$(count "QM_MEHR auf")" -gt "$m" ] || fail "Schnellmenü $st: „Mehr …“ klappt nicht auf"
       qa | grep -o "FOCUS .*" | tail -1 | grep -qE "^FOCUS QM (Dolby-Ton umwandeln|Lippensynchron)" || fail "Schnellmenü $st: Markierung nicht im aufgeklappten „Mehr …“ ($(qa | grep -o 'FOCUS .*' | tail -1))"
       z=$(count "QM_MEHR zu")
-      adb shell input keyevent KEYCODE_BACK; sleep 2
-      [ "$(count "QM_MEHR zu")" -gt "$z" ] || fail "Schnellmenü $st: Zurück klappt „Mehr …“ nicht zu"
+      adb shell input keyevent KEYCODE_BACK
+      for i in 1 2 3 4 5; do [ "$(count "QM_MEHR zu")" -gt "$z" ] && break; sleep 1; done
+      [ "$(count "QM_MEHR zu")" -gt "$z" ] || fail "Schnellmenü $st: Zurück klappt „Mehr …“ nicht zu ($(qa | grep -E 'QM_' | tail -3 | tr '\n' ' '))"
+      sleep 1
       [ "$(qa | grep -o "FOCUS .*" | tail -1)" = "FOCUS QM Mehr" ] || fail "Schnellmenü $st: nach dem Zuklappen steht die Markierung nicht auf „Mehr …“ ($(qa | grep -o 'FOCUS .*' | tail -1))"
     else fail "Schnellmenü $st: „Mehr …“ mit der Fernbedienung nicht erreichbar ($(qa | grep -o 'FOCUS .*' | tail -2 | tr '\n' ' '))"; fi
     g=$(count "GONE QM Ton")
-    adb shell input keyevent KEYCODE_BACK; sleep 2
-    [ "$(count "GONE QM Ton")" -gt "$g" ] || fail "Schnellmenü $st: Zurück schließt das Menü nicht"
+    adb shell input keyevent KEYCODE_BACK
+    for i in 1 2 3 4; do [ "$(count "GONE QM Ton")" -gt "$g" ] && break; sleep 1; done
+    [ "$(count "GONE QM Ton")" -gt "$g" ] || fail "Schnellmenü $st: Zurück schließt das Menü nicht ($(qa | grep -E 'QM_' | tail -3 | tr '\n' ' '))"
   else fail "Schnellmenü $st: öffnet nicht oder Markierung nicht auf „Ton“ ($(qa | grep -o 'FOCUS .*' | tail -2 | tr '\n' ' '))"; fi
 done
 adb shell am start -S -n $PKG/.MainActivity --ei aze_test_quickstyle 0 >/dev/null; sleep 3

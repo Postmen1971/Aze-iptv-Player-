@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -42,6 +43,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -80,7 +86,11 @@ class QuickItem(
 fun QuickMenu(items: List<QuickItem>, style: Int, subtitle: String?, onClose: () -> Unit) {
     var moreOpen by remember { mutableStateOf(false) }
     // Zurück klappt erst „Mehr …“ zu, dann schließt es das Menü
-    BackHandler { if (moreOpen) moreOpen = false else onClose() }
+    val back: () -> Unit = {
+        qaLog(if (moreOpen) "QM_ZURUECK mehr" else "QM_ZURUECK")
+        if (moreOpen) moreOpen = false else onClose()
+    }
+    BackHandler(onBack = back)
     var touched by remember { mutableIntStateOf(0) }
     val touchDevice = Device.isTouch
     LaunchedEffect(touched) {
@@ -114,6 +124,15 @@ fun QuickMenu(items: List<QuickItem>, style: Int, subtitle: String?, onClose: ()
     )
     Box(
         modifier = Modifier.fillMaxSize()
+            // Zurück hier selbst auswerten: sonst nahm Compose den ersten Druck nur zum „Verlassen“ der Markierung
+            // und das Menü blieb offen (Emulator-Test 30.11.). Jede Taste hält das Menü außerdem offen.
+            .onPreviewKeyEvent { e ->
+                touched++
+                if (e.key == Key.Back) {
+                    if (e.type == KeyEventType.KeyUp) back()
+                    true
+                } else false
+            }
             // jede Berührung hält das Menü offen
             .pointerInput(Unit) { awaitPointerEventScope { while (true) { awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial); touched++ } } }
             // Tippen daneben (aufs Bild) schließt das Menü
@@ -166,7 +185,8 @@ private fun BoxScope.QuickBar(c: QuickCtx) {
             )
         }
         val off = Modifier.focusProperties { canFocus = !c.moreOpen }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        // Fernbedienung: eine Reihe, die seitlich mitläuft (◀ ▶ kommt so immer weiter); Tablet/Handy: umbrechen
+        val tiles: @Composable () -> Unit = {
             c.main.forEachIndexed { i, item ->
                 QuickTile(
                     title = item.title, value = item.value, icon = item.icon, width = tileW,
@@ -184,6 +204,11 @@ private fun BoxScope.QuickBar(c: QuickCtx) {
                 )
             }
         }
+        if (touch) FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { tiles() }
+        else Row(
+            Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) { tiles() }
         if (c.nav.isNotEmpty()) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Wechseln zu", color = Palette.TextMuted, fontSize = 12.sp, modifier = Modifier.padding(end = 2.dp))
