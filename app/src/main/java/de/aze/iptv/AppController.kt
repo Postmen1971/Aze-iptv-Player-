@@ -1301,6 +1301,10 @@ class AppController(context: Context, outerScope: CoroutineScope) : de.aze.iptv.
                 if (ep != null) api.episodeUrl(ep.toEpisode()) else api.movieUrl(e.ref.toItem())
             }
         }
+        // Aziz 30.11.: „weiß ja nicht, wo er es abspeichert“ – beim Start sagen, wo man es wiederfindet
+        de.aze.iptv.data.Downloader.onEnqueued = { name ->
+            message = "⬇ „$name“ wird heruntergeladen – wiederfinden unter Filme/Serien → „⬇ Heruntergeladen“ oder Einstellungen → Downloads"
+        }
         // Fernsehen hat Vorrang: gebremst oder warten (Anbieter mit nur einer Verbindung)
         de.aze.iptv.data.Downloader.policy = { e ->
             val watching = (pipLive && current != null) || vodRemote

@@ -1665,6 +1665,10 @@ private fun SwipeDetail(
     LaunchedEffect(Unit) { delay(6_000); help = false }
     LaunchedEffect(edge) { if (edge != null) { delay(2_500); edge = null } }
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+    // Kurzer Halt am Rand (Aziz 30.11.): kam die Markierung gerade erst mit derselben Taste hierher (z. B. ◀ bis „Staffel 1“),
+    // tut ein weiterer Druck in diese Richtung 2 s lang nichts – erst danach geht es zur Übersicht bzw. zum nächsten Titel.
+    val lastMove = remember { longArrayOf(-1L, 0L) } // Richtung (0 ▼, 1 ▲, 2 ◀), Zeitpunkt
+    val holdMs = 2_000L
     Box(
         Modifier
             .fillMaxSize()
@@ -1680,8 +1684,23 @@ private fun SwipeDetail(
                     Key.DirectionLeft -> androidx.compose.ui.focus.FocusDirection.Left
                     else -> return@onKeyEvent false
                 }
-                if (focusManager.moveFocus(dir)) return@onKeyEvent true
+                val code = when (dir) {
+                    androidx.compose.ui.focus.FocusDirection.Down -> 0L
+                    androidx.compose.ui.focus.FocusDirection.Up -> 1L
+                    else -> 2L
+                }
+                val now = android.os.SystemClock.uptimeMillis()
+                if (focusManager.moveFocus(dir)) { lastMove[0] = code; lastMove[1] = now; return@onKeyEvent true }
                 if (e.nativeKeyEvent.repeatCount > 0) return@onKeyEvent true
+                if (lastMove[0] == code && now - lastMove[1] < holdMs) {
+                    qaLog("RAND_HALT ${listOf("unten", "oben", "links")[code.toInt()]}")
+                    edge = when (code) {
+                        2L -> "Nochmal ◀ = zur Übersicht"
+                        0L -> "Nochmal ▼ = $next $kind"
+                        else -> "Nochmal ▲ = " + (if (film) "voriger" else "vorige") + " $kind"
+                    }
+                    return@onKeyEvent true
+                }
                 val i = current.value
                 when (dir) {
                     androidx.compose.ui.focus.FocusDirection.Left -> toBack.value()

@@ -122,7 +122,11 @@ object Downloader {
         de.aze.iptv.ui.qaLog("DL_NEU $key")
         publish()
         kick()
+        onEnqueued?.invoke(ref.name)
     }
+
+    /** Hinweis beim Start eines Downloads (wo man ihn wiederfindet) – setzt der AppController */
+    @Volatile var onEnqueued: ((String) -> Unit)? = null
 
     fun pause(key: String) {
         update(key) { if (it.state == DlState.WAIT || it.state == DlState.RUN) it.copy(state = DlState.PAUSE) else it }

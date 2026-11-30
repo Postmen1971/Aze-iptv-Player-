@@ -637,7 +637,26 @@ if wait_for "FOCUS Abspielen" 1 15 >/dev/null && dl_btn "⬇ Herunterladen"; the
     adb shell input keyevent KEYCODE_BACK; sleep 3
     qa | grep -q "POS K ⬇ Heruntergeladen|" || fail "Download: Kategorie „⬇ Heruntergeladen“ fehlt oben"
     shot "test10d-kategorie"
-    adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 3
+    # Einstellungen → Downloads (eigener Bereich, Aziz 30.11.): Ordner steht da, „Ansehen“ öffnet die Details
+    indet=0
+    adb shell am start -S -n $PKG/.MainActivity --es aze_test_xtream "http://10.0.2.2:8090" --ez aze_test_settings true >/dev/null; sleep 6
+    for i in 1 2 3; do tap "SET Downloads" && break; sleep 1; done
+    sleep 2; shot "test10d-einstellungen"
+    if [ "$(qa | grep -o "SET_PANE .*" | tail -1)" = "SET_PANE Downloads" ]; then
+      k=$(qa | grep -o "POS DL ANSEHEN [^|]*" | tail -1 | sed 's/^POS //')
+      nk=$(count "POS DL KNOPF|")
+      if [ -n "$k" ] && tap "$k"; then
+        sleep 4; shot "test10d-ansehen"
+        if [ "$(count "POS DL KNOPF|")" -gt "$nk" ]; then indet=1; else fail "Downloads: „Ansehen“ öffnet die Film-Details nicht"; fi
+      else fail "Downloads: „Ansehen“ fehlt in Einstellungen → Downloads"; fi
+    else fail "Downloads: Bereich „Downloads“ in den Einstellungen nicht geöffnet ($(qa | grep -o 'SET_PANE .*' | tail -1))"; fi
+    if [ $indet = 0 ]; then
+      c=$(count "VOD_CAT")
+      adb shell am start -S -n $PKG/.MainActivity --es aze_test_xtream "http://10.0.2.2:8090" --ez aze_test_vod true >/dev/null
+      wait_for "VOD_CAT" $((c+1)) 60 >/dev/null; sleep 3
+      focus_to "K ⬇ Heruntergeladen" KEYCODE_DPAD_UP 8; adb shell input keyevent KEYCODE_DPAD_RIGHT; sleep 1
+      adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 3
+    fi
     # löschen (Rückfrage: Markierung auf „Abbrechen“ → ▶ „Löschen“)
     nd=$(count "DL_GELOESCHT")
     if dl_btn "✓ Auf dem Gerät · löschen"; then
@@ -724,7 +743,7 @@ open_pane() {
   done
   last_is "SET_PANE" "SET_PANE $c"
 }
-for c in "Sender & Playlists" "Senderliste & Favoriten" "Filme & Serien" "Fußball" "Bild & Ton" "Programmzeitschrift" "Fernbedienung" "Aussehen" "PIN & Kinderschutz" "Sichern" "System" "Hilfe" "Über" "Suchen"; do
+for c in "Sender & Playlists" "Senderliste & Favoriten" "Filme & Serien" "Downloads" "Fußball" "Bild & Ton" "Programmzeitschrift" "Fernbedienung" "Aussehen" "PIN & Kinderschutz" "Sichern" "System" "Hilfe" "Über" "Suchen"; do
   open_pane "$c" || { fail "Touch: Bereich „$c“ öffnet sich nicht ($(qa | grep SET_PANE | tail -1 | sed 's/.*: //'))"; shot "test13-bereich"; }
 done
 # Sichern: Code muss erscheinen (Bereich sicher öffnen, Knopf erst nach dem Aufbau antippen)
@@ -1227,6 +1246,10 @@ adb shell input keyevent KEYCODE_DPAD_RIGHT; sleep 1
 adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 3
 sleep 3; shot "test20-serien-details"
 [ "$(count "POS E 1.1|")" -gt "$ne" ] || fail "Serien-Details (TV): Folgenliste fehlt"
+# kurzer Halt am Rand (Aziz 30.11.): ▲ von „Staffel 1“ zu den Knöpfen, sofort nochmal ▲ = 2 s nichts (statt vorige Serie)
+nh=$(count "RAND_HALT")
+adb shell "input keyevent 19; input keyevent 19"; sleep 2
+[ "$(count "RAND_HALT")" -gt "$nh" ] || fail "Serien-Details (TV): kein kurzer Halt am Rand ($(qa | grep -o 'FOCUS .*' | tail -2 | tr '\n' ' '))"
 alive || fail "Test 20: App nicht mehr da"
 hang_check "Schnellmenü/Details" "$T20"
 adb shell wm size reset; adb shell wm density reset

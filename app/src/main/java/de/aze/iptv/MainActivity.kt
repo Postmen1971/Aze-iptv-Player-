@@ -363,7 +363,13 @@ class MainActivity : ComponentActivity() {
                                 onCancel = { screen = Screen.PLAYER },
                             )
                         }
-                        Screen.SETTINGS -> CoverLayer { SettingsScreen(app, onClose = { screen = Screen.PLAYER }) }
+                        Screen.SETTINGS -> CoverLayer {
+                            SettingsScreen(
+                                app, onClose = { screen = Screen.PLAYER },
+                                // Einstellungen → Downloads → „Ansehen“: Details des Films bzw. der Serie öffnen
+                                onOpenVod = { ref -> app.pendingVodReturn = ref; vodSeries = ref.series; screen = Screen.VOD },
+                            )
+                        }
                     }
                     // Meldungen (gespeichert, Fehler, Fernhilfe …) überall kurz unten einblenden – vorher nur oben in den
                     // Einstellungen, und sie verschwanden nie

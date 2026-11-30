@@ -81,7 +81,7 @@ import java.util.UUID
 private val intervals = listOf(0 to "Nur manuell", 24 to "24 Std.", 48 to "48 Std.", 72 to "72 Std.", 336 to "2 Wochen")
 
 @Composable
-fun SettingsScreen(app: AppController, onClose: () -> Unit) {
+fun SettingsScreen(app: AppController, onClose: () -> Unit, onOpenVod: (de.aze.iptv.data.VodRef) -> Unit = {}) {
     var editingList by remember { mutableStateOf(app.testListEditor.also { app.testListEditor = false }) }
     // Gewählter Bereich – steht VOR den Unterseiten (Senderliste bearbeiten, PIN, Hilfe-Video), damit man nach
     // der Rückkehr wieder im selben Bereich landet statt ganz oben
@@ -141,7 +141,7 @@ fun SettingsScreen(app: AppController, onClose: () -> Unit) {
     // Jeder Bereich hat genau ein Thema – so ist eindeutig, wo was steht.
     // Wenige Bereiche mit Alltags-Namen – jeder mit einer kurzen Zeile, was drin ist (für Laien leicht zu finden)
     val cats = listOf(
-        "Suchen", "Sender & Playlists", "Senderliste & Favoriten", "Filme & Serien", "Fußball",
+        "Suchen", "Sender & Playlists", "Senderliste & Favoriten", "Filme & Serien", "Downloads", "Fußball",
         "Bild & Ton", "Programmzeitschrift", "Fernbedienung", "Aussehen", "PIN & Kinderschutz",
         "Sichern", "System", "Hilfe", "Über",
     )
@@ -260,8 +260,9 @@ fun SettingsScreen(app: AppController, onClose: () -> Unit) {
                     }
                     PlaybackSection(app, onEditList = { editingList = true }, part = 3)
                     VodListsSection(app)
-                    DownloadsSection()
                 }
+                // eigener Bereich, damit man Heruntergeladenes wiederfindet (Aziz 30.11.)
+                "Downloads" -> DownloadsSection(onOpen = onOpenVod)
                 "Fußball" -> LearnedChannelsSection(app)
                 "Fernbedienung" -> ControlsSection(app)
                 "Aussehen" -> AppearanceSection(app)
@@ -1958,11 +1959,11 @@ private fun VodListsSection(app: AppController) {
  */
 @kotlin.OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-private fun DownloadsSection() {
+private fun DownloadsSection(onOpen: (de.aze.iptv.data.VodRef) -> Unit) {
     val dl = de.aze.iptv.data.Downloader
     val list = dl.entries
     var ask by remember { mutableStateOf<String?>(null) } // Schlüssel oder „*“ = alle
-    Section("Downloads", startOpen = list.isNotEmpty()) {
+    Section("Downloads", startOpen = true) {
         GlyphText(
             "Filme und Folgen aufs Gerät laden und ohne Internet schauen: in den Details „⬇ Herunterladen“, bei Serien " +
                 "„⬇ Staffel … herunterladen“ oder OK lang auf einer Folge. Läuft Fernsehen, lädt es langsamer – erlaubt der " +
@@ -1986,7 +1987,18 @@ private fun DownloadsSection() {
             }
             Text("Gilt für neue Downloads.", color = Palette.TextMuted, fontSize = 12.sp)
         }
+        // Wo liegt es? (Aziz 30.11.: „weiß ja nicht, wo er es abspeichert“)
+        val folder = remember(dl.storageIdx) { runCatching { dl.dir().absolutePath }.getOrDefault("") }
+        Text(
+            "Gespeichert auf: ${dl.rootName(dl.storageIdx)}" + (folder.takeIf { it.isNotBlank() }?.let { "\nOrdner: ${it.substringAfter("/storage/emulated/0/").substringAfter("/storage/")}" } ?: ""),
+            color = Palette.TextSoft, fontSize = 13.sp,
+        )
+        GlyphText(
+            "Wiederfinden: Filme bzw. Serien → ganz oben die Kategorie „⬇ Heruntergeladen“ – oder hier unten „Ansehen“.",
+            color = Palette.TextMuted, fontSize = 13.sp,
+        )
         if (dl.status.isNotBlank()) Text(dl.status, color = Palette.Highlight, fontSize = 14.sp)
+        if (list.isEmpty()) Text("Noch nichts heruntergeladen.", color = Palette.TextMuted, fontSize = 14.sp)
         list.sortedByDescending { it.added }.forEach { e ->
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Column(Modifier.weight(1f)) {
@@ -2005,7 +2017,8 @@ private fun DownloadsSection() {
                 when (e.state) {
                     de.aze.iptv.data.DlState.RUN, de.aze.iptv.data.DlState.WAIT -> TvButton("Anhalten", onClick = { dl.pause(e.key) })
                     de.aze.iptv.data.DlState.PAUSE, de.aze.iptv.data.DlState.FAIL -> TvButton("Weiter", onClick = { dl.resume(e.key) })
-                    de.aze.iptv.data.DlState.DONE -> {}
+                    // öffnet die Details (Film bzw. Serie mit den Folgen) – abgespielt wird von selbst die Datei
+                    de.aze.iptv.data.DlState.DONE -> TvButton("Ansehen", icon = LineIcon.PLAY, modifier = Modifier.qaPos("DL ANSEHEN ${e.key}"), onClick = { onOpen(e.ref) })
                 }
                 TvButton("Löschen", modifier = Modifier.qaPos("DL LOESCHEN ${e.key}"), onClick = { ask = e.key })
             }
@@ -2163,7 +2176,8 @@ private val CATEGORY_HINT = mapOf(
     "Suchen" to "Tippe ein Stichwort – die App zeigt dir, wo die Einstellung ist.",
     "Sender & Playlists" to "Playlist hinzufügen (auch vom Handy), freie Sender, YouTube, Senderliste neu laden.",
     "Senderliste & Favoriten" to "Gruppen und Sender sortieren, ausblenden, umbenennen – und deine Favoriten.",
-    "Filme & Serien" to "Cover, Kategorien ausblenden, IMDb, Weiterschauen, Merkliste und Downloads.",
+    "Filme & Serien" to "Cover, Kategorien ausblenden, IMDb, Weiterschauen und Merkliste.",
+    "Downloads" to "Heruntergeladene Filme und Folgen: wo sie gespeichert sind, ansehen, löschen.",
     "Fußball" to "Sender, die die App für „Fußball heute“ gelernt hat.",
     "Bild & Ton" to "Ton-Bild-Synchron (Lippensynchron), Bildformat, Wiedergabe, Bild-im-Bild.",
     "Programmzeitschrift" to "EPG: was gerade läuft und was danach kommt.",
@@ -2190,7 +2204,7 @@ private val SETTINGS_INDEX = listOf(
     Triple("Cover schneller laden", "cover bild poster tmdb schnell langsam", "Filme & Serien"),
     Triple("Film-Kategorien ausblenden", "kategorie land ausblenden filme serien", "Filme & Serien"),
     Triple("IMDb-Bewertung", "imdb bewertung sterne", "Filme & Serien"),
-    Triple("Downloads (Filme & Serien aufs Gerät)", "download herunterladen aufnehmen offline speicher usb stick gerät laden", "Filme & Serien"),
+    Triple("Downloads (Filme & Serien aufs Gerät)", "download herunterladen aufnehmen offline speicher usb stick gerät laden ordner wo gespeichert", "Downloads"),
     Triple("Weiterschauen & Merkliste leeren", "weiterschauen merkliste vormerken leeren löschen angefangen", "Filme & Serien"),
     Triple("Bild-im-Bild", "bild im bild pip kleines fenster handy tablet verlassen", "Bild & Ton"),
     Triple("Gelernte Fußball-Sender", "fußball fussball liveonsat gelernt tv-plan", "Fußball"),
@@ -2277,6 +2291,7 @@ private val CATEGORY_ICON = mapOf(
     "Sender & Playlists" to LineIcon.PLAYLIST,
     "Senderliste & Favoriten" to LineIcon.TV,
     "Filme & Serien" to LineIcon.MOVIE,
+    "Downloads" to LineIcon.DOWNLOAD,
     "Fußball" to LineIcon.FOOTBALL,
     "PIN & Kinderschutz" to LineIcon.EYE_OFF,
     "System" to LineIcon.SETTINGS,
