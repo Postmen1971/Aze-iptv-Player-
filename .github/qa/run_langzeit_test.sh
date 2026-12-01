@@ -55,7 +55,7 @@ check() {
   p=$(adb shell pidof $PKG 2>/dev/null | tr -d '\r')
   if [ -z "$p" ]; then
     CRASH=$((CRASH+1)); mark "LZ_ABSTURZ App nicht mehr da (Phase $PHASE)"
-    adb shell am start -n $PKG/.MainActivity >/dev/null 2>&1; sleep 15; PID0=""
+    adb shell am start -n $PKG/.MainActivity --es aze_test_device tv >/dev/null 2>&1; sleep 15; PID0=""
     return
   fi
   if [ -n "$PID0" ] && [ "$p" != "$PID0" ]; then CRASH=$((CRASH+1)); mark "LZ_NEUSTART Prozess $PID0 -> $p (Phase $PHASE)"; fi
@@ -85,7 +85,9 @@ adb logcat -c
 : > "$OUT/azeqa.log"; : > "$OUT/crash.log"; : > "$OUT/speicher.txt"; : > "$OUT/ereignisse.log"
 start_logcat
 mark "LZ_START Faktor $F, $N Sender"
-adb shell am start -W -n $PKG/.MainActivity --es aze_test_playlist "http://10.0.2.2:8091/list.m3u"
+# Geräteart Fernseher (wie Aziz' Geräte): der Emulator gilt sonst als Handy – dort geht die App seit 1.0.330 bei der
+# Home-Taste ins Bild-im-Bild, kommt also gar nicht in den Hintergrund, und Abschnitt I meldete fälschlich „kein Bild“
+adb shell am start -W -n $PKG/.MainActivity --es aze_test_device tv --es aze_test_playlist "http://10.0.2.2:8091/list.m3u"
 
 # erstes Bild abwarten (Liste laden + erster Sender)
 for i in $(seq 1 180); do first_frame_seen && break; sleep 1; done
@@ -140,7 +142,7 @@ phase "I_Hintergrund"
 for r in 1 2 3; do
   ff=$(grep -c " FIRST_FRAME " "$OUT/azeqa.log")
   adb shell input keyevent KEYCODE_HOME; dwell 60
-  adb shell am start -n $PKG/.MainActivity >/dev/null 2>&1
+  adb shell am start -n $PKG/.MainActivity --es aze_test_device tv >/dev/null 2>&1
   ok=0; for i in $(seq 1 30); do [ "$(grep -c " FIRST_FRAME " "$OUT/azeqa.log")" -gt "$ff" ] && { ok=1; break; }; sleep 1; done
   [ $ok -eq 1 ] && log "zurück aus dem Hintergrund: Bild nach ${i} s" || mark "LZ_FEHLER kein Bild 30 s nach Rückkehr aus dem Hintergrund (Runde $r)"
   dwell 30
