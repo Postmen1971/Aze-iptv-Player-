@@ -11,6 +11,8 @@ interface ListEditTarget {
     fun channelNote(channel: Channel): String
     fun moveGroup(key: String, delta: Int)
     fun toggleGroupHidden(key: String)
+    /** Alle Kategorien auf einmal aus- bzw. einblenden (Aziz 01.12.: „alle abwählen“ wie bei Filmen & Serien) */
+    fun setAllGroupsHidden(hide: Boolean) { editGroups.filter { it.hidden != hide }.forEach { toggleGroupHidden(it.key) } }
     fun renameGroup(key: String, name: String)
     fun moveChannel(groupKey: String, channelKey: String, delta: Int)
     fun toggleChannelHidden(channelKey: String)

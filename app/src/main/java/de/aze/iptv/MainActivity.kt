@@ -434,7 +434,7 @@ class MainActivity : ComponentActivity() {
         super.onStop()
         // Bild-im-Bild zählt als sichtbar (dort läuft ja etwas) – sonst laden Downloads jetzt mit voller Geschwindigkeit
         de.aze.iptv.data.Downloader.appVisible = ::app.isInitialized && app.inPip
-        if (::app.isInitialized) app.flushLast()
+        if (::app.isInitialized) { app.flushLast(); app.onBackground() }
     }
 
     /**

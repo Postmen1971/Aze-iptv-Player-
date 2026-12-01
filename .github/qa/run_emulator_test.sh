@@ -1285,6 +1285,56 @@ alive || fail "Test 20: App nicht mehr da"
 hang_check "Schnellmenü/Details" "$T20"
 adb shell wm size reset; adb shell wm density reset
 
+log "== Test 21: Senderliste verwalten „Alle abwählen/anwählen“; nach einem Erwachsenen-Sender ohne Sender starten"
+T21=$(date +%s)
+so=$(count "SORT_OPEN"); na=$(count "SORT_ALLE_AUS"); nn=$(count "SORT_ALLE_AN")
+adb shell am start -S -n $PKG/.MainActivity --ez aze_test_listeditor true >/dev/null
+if wait_for "SORT_OPEN" $((so+1)) 30 >/dev/null; then
+  sleep 2
+  for i in 1 2 3; do qa | grep -o "FOCUS .*" | tail -1 | grep -q "^FOCUS Alle abwählen$" && break; adb shell input keyevent KEYCODE_DPAD_UP; sleep 1; done
+  if qa | grep -o "FOCUS .*" | tail -1 | grep -q "^FOCUS Alle abwählen$"; then
+    adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 2
+    [ "$(count "SORT_ALLE_AUS")" -gt "$na" ] || fail "Alle abwählen: Knopf wirkt nicht"
+    shot "test21-alle-abgewaehlt"
+    qa | grep -o "FOCUS .*" | tail -1 | grep -q "^FOCUS Alle anwählen$" || fail "Alle abwählen: Knopf heißt danach nicht „Alle anwählen“ ($(qa | grep -o 'FOCUS .*' | tail -1))"
+    adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 2
+    [ "$(count "SORT_ALLE_AN")" -gt "$nn" ] || fail "Alle anwählen: Knopf wirkt nicht"
+  else fail "Senderliste verwalten: Knopf „Alle abwählen“ mit ▲ nicht erreicht ($(qa | grep -o 'FOCUS .*' | tail -2 | tr '\n' ' '))"; fi
+else fail "Senderliste verwalten ging für Test 21 nicht auf"; fi
+adb shell input keyevent KEYCODE_BACK; sleep 2
+# Erwachsenen-Sender schauen, Home, zurück: kein Bild, Senderliste offen
+c=$(count "TEST_PLAY Test X"); f=$(count "FIRST_FRAME")
+adb shell am start -S -n $PKG/.MainActivity --es aze_test_device tv --es aze_test_playlist "http://10.0.2.2:8090/erwachsene.m3u" --es aze_test_play_url "http://10.0.2.2:8090/ok.ts?x=1" >/dev/null
+if wait_for "TEST_PLAY Test X" $((c+1)) 90 >/dev/null && wait_for "FIRST_FRAME" $((f+1)) 30 >/dev/null; then
+  sleep 5   # gespeichert wird der letzte Sender nach 2,5 s
+  no=$(count "OHNE_SENDER nach Hintergrund"); nl=$(count "LISTE_OHNE_SENDER")
+  adb shell input keyevent KEYCODE_HOME; sleep 4
+  [ "$(count "OHNE_SENDER nach Hintergrund")" -gt "$no" ] || fail "Erwachsenen-Sender: beim Verlassen der App nicht abgewählt"
+  f=$(count "FIRST_FRAME")
+  adb shell am start -n $PKG/.MainActivity --es aze_test_device tv >/dev/null; sleep 6
+  [ "$(count "FIRST_FRAME")" -eq "$f" ] || fail "Erwachsenen-Sender: nach Rückkehr aus dem Hintergrund läuft wieder ein Sender"
+  [ "$(count "LISTE_OHNE_SENDER")" -gt "$nl" ] || fail "Erwachsenen-Sender: nach Rückkehr ist die Senderliste nicht offen"
+  shot "test21-zurueck-ohne-sender"
+  # App ganz neu starten: wieder ohne Sender (zuletzt gespeichert war der Erwachsenen-Sender)
+  ns=$(count "START_OHNE_SENDER"); nl=$(count "LISTE_OHNE_SENDER"); f=$(count "FIRST_FRAME")
+  adb shell am start -S -n $PKG/.MainActivity --es aze_test_device tv >/dev/null; sleep 10
+  [ "$(count "START_OHNE_SENDER")" -gt "$ns" ] || fail "Erwachsenen-Sender: App-Start merkt nicht, dass zuletzt ein Erwachsenen-Sender lief"
+  [ "$(count "FIRST_FRAME")" -eq "$f" ] || fail "Erwachsenen-Sender: beim App-Start läuft trotzdem ein Sender"
+  [ "$(count "LISTE_OHNE_SENDER")" -gt "$nl" ] || fail "Erwachsenen-Sender: beim App-Start ist die Senderliste nicht offen"
+  shot "test21-start-ohne-sender"
+  # selbst einen Sender wählen: OK in der Liste → Bild kommt
+  adb shell input keyevent KEYCODE_DPAD_CENTER
+  for i in $(seq 1 15); do [ "$(count "FIRST_FRAME")" -gt "$f" ] && break; sleep 1; done
+  if [ "$(count "FIRST_FRAME")" -eq "$f" ]; then
+    # Markierung stand evtl. noch nicht auf einem Sender – einmal ▼ und nochmal OK
+    adb shell input keyevent KEYCODE_DPAD_DOWN; sleep 1; adb shell input keyevent KEYCODE_DPAD_CENTER
+  fi
+  wait_for "FIRST_FRAME" $((f+1)) 20 >/dev/null || fail "Ohne Sender gestartet: OK in der Senderliste startet keinen Sender ($(qa | grep -o 'FOCUS .*' | tail -2 | tr '\n' ' '))"
+  note "Ohne Sender" "$(qa | grep -E 'OHNE_SENDER|TEST_PLAY Test X' | tail -6)"
+else fail "Erwachsenen-Test-Sender startet nicht"; fi
+alive || fail "Test 21: App nicht mehr da"
+hang_check "Alle abwählen / ohne Sender" "$T21"
+
 log "== Absturz-Prüfung"
 alive || fail "App ist am Ende nicht mehr da"
 if adb logcat -d -b crash | grep -q "$PKG"; then

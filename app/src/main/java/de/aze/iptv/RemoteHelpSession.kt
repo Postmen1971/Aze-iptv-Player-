@@ -472,6 +472,10 @@ class RemoteListModel(arr: JSONArray, val version: Int, private val onActivity: 
         editGroups = editGroups.map { if (it.key == key) it.copy(hidden = !it.hidden) else it }; changed()
     }
 
+    override fun setAllGroupsHidden(hide: Boolean) {
+        editGroups = editGroups.map { if (it.hidden == hide) it else it.copy(hidden = hide) }; changed()
+    }
+
     override fun renameGroup(key: String, name: String) {
         editGroups = editGroups.map { if (it.key == key) it.copy(name = name.trim().ifEmpty { it.originalName }) else it }; changed()
     }

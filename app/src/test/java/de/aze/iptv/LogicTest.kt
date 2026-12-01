@@ -76,6 +76,9 @@ class LogicTest {
         assertTrue(AdultFilter.isAdult("XXX Adult"))
         assertTrue(AdultFilter.isAdult("TR | Yetişkin +18"))
         assertTrue(AdultFilter.isAdult("Erotik Kanal"))
+        assertTrue(AdultFilter.isAdult("XXL"))
+        assertTrue(AdultFilter.isAdult("VIP | XXL 1"))
+        assertFalse(AdultFilter.isAdult("XXLarge Kino"))
         assertFalse(AdultFilter.isAdult("TR-HABER"))
         assertFalse(AdultFilter.isAdult("Essex FC")) // "sex" nur als eigenes Wort
         assertFalse(AdultFilter.isAdult("Sussex News"))

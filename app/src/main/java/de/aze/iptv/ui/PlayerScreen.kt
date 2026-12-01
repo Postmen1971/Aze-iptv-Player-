@@ -653,6 +653,13 @@ fun PlayerScreen(
     var overlayFocused by remember { mutableStateOf(false) }
     var overlayKick by remember { mutableIntStateOf(0) }
     LaunchedEffect(overlay) { if (!overlay) overlayFocused = false }
+    // Ohne Sender gestartet bzw. zurückgekommen (zuletzt lief ein Erwachsenen-Sender): gleich die Senderliste zum Aussuchen
+    LaunchedEffect(app.waitForChoice, app.lineup, active) {
+        if (app.waitForChoice && active && app.current == null && app.lineup.all.isNotEmpty() && !overlay) {
+            overlay = true
+            qaLog("LISTE_OHNE_SENDER")
+        }
+    }
     // Fernbedienung: Die Liste ist offen, aber NICHTS ist markiert (Markierung verloren, z. B. weil sich die Liste
     // im Hintergrund neu aufgebaut hat). Dann kommen gar keine Tasten mehr an – nur „Zurück“, und das beendet in den
     // Gruppen die App. Deshalb die Markierung nach kurzer Zeit von selbst zurückholen, nicht erst auf Tastendruck.
@@ -906,7 +913,19 @@ fun PlayerScreen(
         }
     }
     LaunchedEffect(currentKey, player, resumeTick, useVlc, relinkTick, restartTick, multiView) {
-        val ch = app.current?.channel ?: return@LaunchedEffect
+        val ch = app.current?.channel ?: run {
+            // kein Sender (nach einem Erwachsenen-Sender): das letzte Bild darf nicht stehen bleiben
+            if (startedKey != null) {
+                retryJob?.cancel()
+                keepFrame(false)
+                player.stop()
+                player.clearMediaItems()
+                startedKey = null
+                resolvedUrl = null
+            }
+            noPicture = true
+            return@LaunchedEffect
+        }
         // Multi-View offen: eigener Player je Bild – der normale Player gibt Decoder und Verbindung frei
         if (multiView) {
             retryJob?.cancel()
@@ -1373,6 +1392,15 @@ fun PlayerScreen(
                     TvButton("App beenden", onClick = { activity?.finish() })
                 }
             }
+        }
+
+        // Kein Sender gewählt (nach einem Erwachsenen-Sender) und Liste zu: kurzer Hinweis in der Mitte
+        if (app.current == null && app.lineup.all.isNotEmpty() && !overlay && active && !multiView) {
+            GlyphText(
+                Device.hint("Kein Sender gewählt · ◀ oder Zurück öffnet die Senderliste", "Kein Sender gewählt · tippen öffnet die Senderliste"),
+                color = Palette.TextSoft, fontSize = 18.sp,
+                modifier = Modifier.align(Alignment.Center).padding(32.dp),
+            )
         }
 
         // Kleine Anzeige oben rechts: getippte Ziffern, sonst Nummer + Name nur bei schwarzem Bild.

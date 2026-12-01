@@ -176,6 +176,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_body(fh.read(), "image/jpeg")
         if path == "dolby.m3u":  # ein Sender mit Dolby-Ton (AC3)
             return self.send_body('#EXTM3U\n#EXTINF:-1 group-title="QA",Test D Dolby\nhttp://10.0.2.2:{p}/dolby.ts\n'.format(p=PORT).encode(), "audio/x-mpegurl")
+        if path == "erwachsene.m3u":  # ein Sender in einer Erwachsenen-Gruppe („XXL“) – Bild vom normalen Test-Sender
+            return self.send_body('#EXTM3U\n#EXTINF:-1 group-title="XXL Test",Test X Nacht\nhttp://10.0.2.2:{p}/ok.ts?x=1\n'.format(p=PORT).encode(), "audio/x-mpegurl")
         if path == "demo.m3u":  # wirklichkeitsnahe Namen für die Erklär-Videos (Bild kommt vom Test-Sender)
             return self.send_body(DEMO.encode(), "audio/x-mpegurl")
         if path == "list.m3u":

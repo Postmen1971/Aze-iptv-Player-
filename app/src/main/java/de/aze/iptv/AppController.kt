@@ -444,6 +444,9 @@ class AppController(context: Context, outerScope: CoroutineScope) : de.aze.iptv.
         saveLayout(layout.copy(hiddenGroups = if (key in h) h - key else h + key))
     }
 
+    /** Alle Gruppen auf einmal (ein Speichern statt einem je Gruppe) */
+    override fun setAllGroupsHidden(hide: Boolean) = setHiddenGroups(if (hide) editGroups.map { it.key }.toSet() else emptySet())
+
     override fun renameGroup(key: String, name: String) {
         val trimmed = name.trim()
         val original = editGroups.firstOrNull { it.key == key }?.originalName
@@ -871,6 +874,27 @@ class AppController(context: Context, outerScope: CoroutineScope) : de.aze.iptv.
         Network.applyProxy(settings)
     }
 
+    /**
+     * Ohne Sender (Aziz 01.12.): lief zuletzt ein Erwachsenen-Sender (Gruppe „XXL“ o. Ä., siehe AdultFilter), spielt die
+     * App beim Öffnen – und nach der Rückkehr aus dem Hintergrund – nichts ab, sondern zeigt die Senderliste. Erst die
+     * eigene Wahl (play) spielt wieder.
+     */
+    var waitForChoice by mutableStateOf(false)
+        private set
+
+    fun isAdultChannel(ch: Channel): Boolean =
+        de.aze.iptv.data.AdultFilter.isAdult(ch.group) || de.aze.iptv.data.AdultFilter.isAdult(ch.name)
+
+    /** App geht in den Hintergrund (MainActivity.onStop, nach flushLast) */
+    fun onBackground() {
+        val c = current ?: return
+        if (!isAdultChannel(c.channel)) return
+        recentJob?.cancel()
+        current = null
+        waitForChoice = true
+        de.aze.iptv.ui.qaLog("OHNE_SENDER nach Hintergrund (Erwachsenen-Sender)")
+    }
+
     fun start() {
         scope.launch {
             loading = true
@@ -879,13 +903,19 @@ class AppController(context: Context, outerScope: CoroutineScope) : de.aze.iptv.
             // (gleiche Adresse → die Wiedergabe läuft ohne Unterbrechung weiter).
             if (current == null) runCatching { store.lastChannel() }.getOrNull()?.let { last ->
                 val c = last.channel
+                // zuletzt ein Erwachsenen-Sender: ohne Sender starten (der Nächste soll ihn nicht sehen)
+                if (isAdultChannel(c)) {
+                    waitForChoice = true
+                    de.aze.iptv.ui.qaLog("START_OHNE_SENDER zuletzt Erwachsenen-Sender")
+                    return@let
+                }
                 val known = activeSources.any { it.id == c.source }
                 val blocked = adultFilter && (de.aze.iptv.data.AdultFilter.isAdult(c.group) || de.aze.iptv.data.AdultFilter.isAdult(c.name))
                 if (known && !blocked) { current = last; instantStart = true; scheduleRecent(last) }
             }
             try {
                 channels = repo.loadCached(activeSources)
-                rebuild(restoreKey = store.lastChannelKey).join()
+                rebuild(restoreKey = if (waitForChoice) null else store.lastChannelKey).join()
                 updateStatus(emptyMap())
             } finally {
                 loading = false
@@ -1266,7 +1296,16 @@ class AppController(context: Context, outerScope: CoroutineScope) : de.aze.iptv.
             // Zuerst der Sender, der JETZT läuft: wer während des Neuaufbaus (große Listen brauchen spürbar) umschaltet,
             // wurde sonst auf den alten Sender zurückgeworfen.
             val before = current
-            current = current?.let { lu.byKey[it.channel.key] } ?: restoreKey?.let { lu.byKey[it] } ?: lu.all.firstOrNull()
+            current = current?.let { lu.byKey[it.channel.key] } ?: run {
+                // ohne Sender gestartet (zuletzt Erwachsenen-Sender): nichts von selbst wählen
+                if (waitForChoice) return@run null
+                val restored = restoreKey?.let { lu.byKey[it] }
+                if (restored != null && before == null && isAdultChannel(restored.channel)) {
+                    waitForChoice = true
+                    de.aze.iptv.ui.qaLog("START_OHNE_SENDER zuletzt Erwachsenen-Sender")
+                    null
+                } else restored ?: lu.all.firstOrNull()
+            }
             // erster Sender nach dem Start (ohne Sofortstart): zählt für „Zuletzt gesehen“ wie ein Umschalten
             if (before == null) current?.let { scheduleRecent(it) }
         }.also { rebuildJob = it }
@@ -1420,6 +1459,7 @@ class AppController(context: Context, outerScope: CoroutineScope) : de.aze.iptv.
     private var saveLastJob: Job? = null
 
     fun play(channel: NumberedChannel) {
+        waitForChoice = false
         val before = current?.channel?.key
         if (before != null && before != channel.channel.key) previousKey = before
         current = channel

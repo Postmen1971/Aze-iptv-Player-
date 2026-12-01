@@ -166,6 +166,19 @@ fun ListEditor(app: ListEditTarget, onClose: () -> Unit, title: String = "Sender
             // ---- Kategorien ----
             Column(Modifier.width(groupW).fillMaxHeight().background(Palette.PanelBrush, RoundedCornerShape(14.dp)).padding(8.dp)) {
                 Text("Kategorien (${groups.count { !it.hidden }}/${groups.size} sichtbar)", color = Palette.TextSoft, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(6.dp))
+                // Alle Kategorien auf einmal ab-/anwählen (Aziz 01.12.: wie „Alle auswählen“ bei Filmen & Serien) –
+                // z. B. alles abwählen und dann nur die gewünschten wieder anhaken. ▲ aus der ersten Kategorie.
+                if (!sorting) {
+                    val anyVisible = groups.any { !it.hidden }
+                    TvButton(
+                        if (anyVisible) "Alle abwählen" else "Alle anwählen",
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
+                        onClick = {
+                            app.setAllGroupsHidden(anyVisible)
+                            qaLog(if (anyVisible) "SORT_ALLE_AUS ${groups.size}" else "SORT_ALLE_AN ${groups.size}")
+                        },
+                    )
+                }
                 LazyColumn(
                     state = groupState, verticalArrangement = Arrangement.spacedBy(3.dp),
                     modifier = Modifier.onPreviewKeyEvent { e ->
