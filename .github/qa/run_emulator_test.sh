@@ -1304,7 +1304,7 @@ else fail "Senderliste verwalten ging für Test 21 nicht auf"; fi
 adb shell input keyevent KEYCODE_BACK; sleep 2
 # Erwachsenen-Sender schauen, Home, zurück: kein Bild, Senderliste offen
 c=$(count "TEST_PLAY Test X"); f=$(count "FIRST_FRAME")
-adb shell am start -S -n $PKG/.MainActivity --es aze_test_device tv --es aze_test_playlist "http://10.0.2.2:8090/erwachsene.m3u" --es aze_test_play_url "http://10.0.2.2:8090/ok.ts?x=1" >/dev/null
+adb shell am start -S -n $PKG/.MainActivity --es aze_test_device tv --ez aze_test_adult_filter false --es aze_test_playlist "http://10.0.2.2:8090/erwachsene.m3u" --es aze_test_play_url "http://10.0.2.2:8090/ok.ts?x=1" >/dev/null
 if wait_for "TEST_PLAY Test X" $((c+1)) 90 >/dev/null && wait_for "FIRST_FRAME" $((f+1)) 30 >/dev/null; then
   sleep 5   # gespeichert wird der letzte Sender nach 2,5 s
   no=$(count "OHNE_SENDER nach Hintergrund"); nl=$(count "LISTE_OHNE_SENDER")

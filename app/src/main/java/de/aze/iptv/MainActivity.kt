@@ -204,6 +204,8 @@ class MainActivity : ComponentActivity() {
             intent?.getStringExtra("aze_test_channel_delay_url")?.let { key ->
                 app.updateChannelDelay(key, intent.getIntExtra("aze_test_channel_delay", 0))
             }
+            // Erwachsenen-Filter für den Test aus-/einschalten (Standard an – dann gäbe es den Erwachsenen-Test-Sender gar nicht)
+            if (intent?.hasExtra("aze_test_adult_filter") == true) app.updateAdultFilter(intent.getBooleanExtra("aze_test_adult_filter", true))
             intent?.getStringExtra("aze_test_playlist")?.let { url ->
                 if (app.sources.none { it.url == url }) {
                     app.addSource(de.aze.iptv.data.PlaylistSource(java.util.UUID.randomUUID().toString(), "Test", de.aze.iptv.data.SourceType.M3U, url))
