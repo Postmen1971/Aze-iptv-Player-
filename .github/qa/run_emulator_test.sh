@@ -1233,20 +1233,35 @@ adb shell am start -S -n $PKG/.MainActivity --ei aze_test_quickstyle 0 >/dev/nul
 c=$(count "VOD_CAT")
 adb shell am start -S -n $PKG/.MainActivity --es aze_test_device tv --es aze_test_xtream "http://10.0.2.2:8090" --ez aze_test_vod true >/dev/null
 wait_for "VOD_CAT" $((c+1)) 60 >/dev/null; sleep 3
-# Neue Übersicht (Aziz 30.11.): großes Bild oben, Cover über die ganze Breite, Markierung startet auf dem ersten Cover;
-# ◀ am linken Rand blendet die Kategorien ein, ▶ wieder aus
-sleep 2; shot "test20-uebersicht"
+# Neue Übersicht (Aziz 30.11.): großes Bild oben, Cover über die ganze Breite. Beim Öffnen stehen zuerst die
+# Kategorien offen (Aziz 01.12.: man sucht sich aus, wo man hineingeht); ▶ = zu den Covern, ◀ am Rand = wieder auf,
+# ◀ in der Leiste = Menü, OK auf „Filme“ im Menü = Kategorien bleiben offen
+sleep 2; shot "test20-uebersicht-kategorien"
 f0=$(qa | grep -o "FOCUS .*" | tail -1)
-[ "$f0" = "FOCUS V 1" ] || fail "Übersicht (TV): Markierung startet nicht auf dem ersten Cover ($f0)"
+echo "$f0" | grep -q "^FOCUS K " || fail "Übersicht (TV): beim Öffnen stehen die Kategorien nicht offen ($f0)"
 nk=$(count "VOD_KATEGORIEN auf"); nz=$(count "VOD_KATEGORIEN zu")
+adb shell input keyevent KEYCODE_DPAD_RIGHT; sleep 2
+[ "$(count "VOD_KATEGORIEN zu")" -gt "$nz" ] || fail "Übersicht (TV): ▶ blendet die Kategorien nicht aus"
+f1=$(qa | grep -o "FOCUS .*" | tail -1)
+[ "$f1" = "FOCUS V 1" ] || fail "Übersicht (TV): nach ▶ steht die Markierung nicht auf dem ersten Cover ($f1)"
+shot "test20-uebersicht"
 adb shell input keyevent KEYCODE_DPAD_LEFT; sleep 2
 [ "$(count "VOD_KATEGORIEN auf")" -gt "$nk" ] || fail "Übersicht (TV): ◀ blendet die Kategorien nicht ein ($(qa | grep -o 'FOCUS .*' | tail -1))"
 qa | grep -o "FOCUS .*" | tail -1 | grep -q "^FOCUS K " || fail "Übersicht (TV): Markierung steht nicht in den Kategorien ($(qa | grep -o 'FOCUS .*' | tail -1))"
-shot "test20-uebersicht-kategorien"
+# Menü: ◀ in der Leiste, dann ▼ auf „Filme“ und OK – die Kategorien müssen offen bleiben
+nz=$(count "VOD_KATEGORIEN zu")
+adb shell input keyevent KEYCODE_DPAD_LEFT; sleep 2
+for i in 1 2 3; do qa | grep -o "FOCUS .*" | tail -1 | grep -q "^FOCUS M Filme$" && break; adb shell input keyevent KEYCODE_DPAD_DOWN; sleep 1; done
+if qa | grep -o "FOCUS .*" | tail -1 | grep -q "^FOCUS M Filme$"; then
+  adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 3
+  fm=$(qa | grep -o "FOCUS .*" | tail -1)
+  echo "$fm" | grep -q "^FOCUS K " || fail "Übersicht (TV): OK auf „Filme“ im Menü landet nicht in den Kategorien ($fm)"
+  [ "$(count "VOD_KATEGORIEN zu")" -eq "$nz" ] || fail "Übersicht (TV): OK auf „Filme“ im Menü schließt die Kategorien"
+  shot "test20-menue-filme-ok"
+else fail "Übersicht (TV): Menü-Eintrag „Filme“ nicht erreicht ($(qa | grep -o 'FOCUS .*' | tail -3 | tr '\n' ' '))"; fi
 adb shell input keyevent KEYCODE_DPAD_RIGHT; sleep 2
-[ "$(count "VOD_KATEGORIEN zu")" -gt "$nz" ] || fail "Übersicht (TV): ▶ blendet die Kategorien nicht aus"
 qa | grep -o "FOCUS .*" | tail -1 | grep -q "^FOCUS V " || fail "Übersicht (TV): nach ▶ steht die Markierung nicht wieder auf einem Cover ($(qa | grep -o 'FOCUS .*' | tail -1))"
-note "Übersicht (TV)" "Start $f0 · ◀ → Kategorien · ▶ → $(qa | grep -o 'FOCUS .*' | tail -1)"
+note "Übersicht (TV)" "Start $f0 · ▶ → $f1 · ◀ → Kategorien · Menü „Filme“ OK → ${fm:-?} · ▶ → $(qa | grep -o 'FOCUS .*' | tail -1)"
 adb shell input keyevent KEYCODE_DPAD_RIGHT; sleep 3   # ruht > 0,6 s: Inhaltsangabe und Szenenbild oben
 shot "test20-uebersicht-2"
 adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 3
@@ -1258,6 +1273,7 @@ ne=$(count "POS E 1.1|")
 adb shell am start -S -n $PKG/.MainActivity --es aze_test_device tv --es aze_test_xtream "http://10.0.2.2:8090" --ez aze_test_vod true --ez aze_test_series true >/dev/null
 wait_for "VOD_CAT" $((c+1)) 60 >/dev/null; sleep 4
 shot "test20-serien-uebersicht"
+adb shell input keyevent KEYCODE_DPAD_RIGHT; sleep 2   # Kategorien zu, erstes Cover
 adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 3
 sleep 3; shot "test20-serien-details"
 [ "$(count "POS E 1.1|")" -gt "$ne" ] || fail "Serien-Details (TV): Folgenliste fehlt"

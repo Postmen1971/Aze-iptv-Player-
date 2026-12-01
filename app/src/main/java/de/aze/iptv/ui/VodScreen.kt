@@ -376,10 +376,12 @@ private fun Browse(
     var counts by remember(api, series) { mutableStateOf(mem.countCache[cacheKey] ?: emptyMap()) }
     var menu by remember { mutableStateOf(false) }
     // Fernseher (Entwurf „Filme-Übersicht neu“, Aziz 30.11.): Cover über die ganze Breite mit großem Bild oben,
-    // die Kategorien kommen erst mit ◀ (oder Zurück) als Leiste von links. Handy/Tablet bleibt wie bisher.
+    // die Kategorien als Leiste von links (◀ oder Zurück). Handy/Tablet bleibt wie bisher.
     val browseCfg = androidx.compose.ui.platform.LocalConfiguration.current
     val tvLook = !Device.isTouch && browseCfg.screenHeightDp >= 400
-    var catsOpen by remember { mutableStateOf(false) }
+    // Beim Öffnen von Filme/Serien zuerst die Kategorien zeigen – man sucht sich aus, wo man hineingeht (Aziz 01.12.,
+    // Video: OK auf „Filme“ landete gleich in einer Kategorie). Zurück aus den Details: wieder auf dem Cover.
+    var catsOpen by remember { mutableStateOf(tvLook && mem.openIdx < 0) }
     // Cover, auf das die Markierung zurückgeht, wenn die Kategorien-Leiste zugeht
     val posterFirst = remember { FocusRequester() }
     var askSearch by remember { mutableStateOf(false) }
@@ -880,7 +882,8 @@ private fun Browse(
             multi = false,
             playlistLabel = sourceLabel,
             onTv = onExit,
-            onVod = { s -> menu = false; catsOpen = false; query = null; onSwitch(s) },
+            // Filme ↔ Serien (auch OK auf dem schon gewählten Eintrag): Kategorien bleiben offen zum Aussuchen
+            onVod = { s -> menu = false; if (tvLook) catsOpen = true; query = null; onSwitch(s) },
             onSearch = { menu = false; askSearch = true },
             // hier sucht „Suchen“ nur in Filmen bzw. Serien – so steht es auch da
             searchLabel = "$kind suchen",
