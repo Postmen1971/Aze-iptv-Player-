@@ -11,6 +11,9 @@ FAILS=0
 STEP=0
 
 log() { echo "[$(date +%H:%M:%S)] $*"; }
+# „adb shell input …“ (Tastendruck/Tippen) kann im Emulator selten hängen bleiben – 1.0.369: 21 min bei Test 19,
+# die App lief dabei normal weiter, der ganze Lauf brach nach 60 min ab. Darum nach 15 s abbrechen und weitermachen.
+adb() { if [ "${1:-}" = shell ] && [ "${2:-}" = input ]; then timeout 15 adb "$@" || true; else command adb "$@"; fi; }
 # App-Protokoll: läuft ab dem Start laufend in eine Datei mit. Vorher wurde jedes Mal der Logcat-Puffer im Gerät gelesen –
 # der läuft bei diesem langen Test über, alte Zeilen fielen heraus und „warte auf das NÄCHSTE FIRST_FRAME“ zählte falsch
 # (1.0.314: Test 15 meldete „kein Bild“, obwohl es nach 0,2 s da war).
