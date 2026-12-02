@@ -821,6 +821,14 @@ private fun Browse(
                           }
                       }
                       val gridFocus = androidx.compose.ui.platform.LocalFocusManager.current
+                      // Fernseher: Cover immer gleich groß – Breite aus der vollen Bildschirmbreite (≥ 112 dp, Reihe füllt die
+                      // Breite); mit offener Kategorien-Leiste passen dann nur weniger nebeneinander, statt dass sie größer
+                      // werden und die Reihe unten abgeschnitten ist (Emulator-Bild 1.0.368)
+                      val tvCellW = remember(cfg.screenWidthDp) {
+                          val full = (cfg.screenWidthDp - 48 - 8).coerceAtLeast(124)
+                          val cols = ((full + 12) / 124).coerceAtLeast(1)
+                          kotlin.math.floor((full - (cols - 1) * 12f) / cols - 0.5f).coerceAtLeast(100f)
+                      }
                       // Fernseher (Aziz 02.12., Foto): beim Blättern rückt die markierte Reihe ganz nach oben – kein Rest der
                       // Reihe darüber, die Reihe selbst ganz sichtbar (statt nur so weit scrollen, bis sie gerade hineinpasst)
                       val defaultScrollSpec = androidx.compose.foundation.gestures.LocalBringIntoViewSpec.current
@@ -834,7 +842,7 @@ private fun Browse(
                       androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides gridScrollSpec) {
                       LazyVerticalGrid(
                         state = gridState,
-                        columns = GridCells.Adaptive(if (tvLook) 112.dp else 100.dp),
+                        columns = if (tvLook) GridCells.FixedSize(tvCellW.dp) else GridCells.Adaptive(100.dp),
                         horizontalArrangement = Arrangement.spacedBy(if (tvLook) 12.dp else 8.dp),
                         verticalArrangement = Arrangement.spacedBy(if (tvLook) 14.dp else 8.dp),
                         // Platz für das größer werdende markierte Cover
