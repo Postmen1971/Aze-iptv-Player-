@@ -210,7 +210,12 @@ private fun BoxScope.QuickBar(c: QuickCtx) {
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) { tiles() }
         if (c.nav.isNotEmpty()) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            // seitlich verschiebbar: am Handy hochkant passten „Filme · Serien · Einstellungen“ nicht nebeneinander
+            // (Einstellungen wurde Buchstabe für Buchstabe umgebrochen, Test-Bild 02.12.)
+            Row(
+                Modifier.horizontalScroll(rememberScrollState()),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
                 Text("Wechseln zu", color = Palette.TextMuted, fontSize = 12.sp, modifier = Modifier.padding(end = 2.dp))
                 c.nav.forEach { item -> QuickPill(item, off, c.touched) }
             }
