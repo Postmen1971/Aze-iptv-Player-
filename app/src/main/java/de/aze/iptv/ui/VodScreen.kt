@@ -1207,7 +1207,7 @@ object CoverUrls {
 }
 
 /** Poster in fester, kleiner Größe laden: schneller und passt immer in den Zwischenspeicher. */
-private fun posterRequest(context: android.content.Context, url: String?, title: String? = null, series: Boolean = false, shrinkOnServer: Boolean = false): coil.request.ImageRequest =
+internal fun posterRequest(context: android.content.Context, url: String?, title: String? = null, series: Boolean = false, shrinkOnServer: Boolean = false): coil.request.ImageRequest =
     coil.request.ImageRequest.Builder(context)
         .data(if (url == null) "tmdb:" else CoverUrls.small(url, 200, 300, force = shrinkOnServer))
         .size(200, 300)
