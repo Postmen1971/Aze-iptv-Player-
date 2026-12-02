@@ -122,9 +122,15 @@ fun ChannelOverlay(
     }
     if (groups.isEmpty()) return
     val currentKey = app.current?.channel?.key
+    val currentNumber = app.current?.number
     var groupIndex by remember {
-        // die eigene Gruppe des Senders (nicht „Zuletzt gesehen“ – da steht er ja fast immer drin)
-        mutableIntStateOf(groups.indexOfFirst { g -> !g.isRecent && g.channels.any { it.channel.key == currentKey } }.coerceAtLeast(0))
+        // die Gruppe, aus der man schaut (ein Favorit steht auch in seiner eigenen Gruppe – dann die mit derselben Nummer);
+        // nicht „Zuletzt gesehen“ – da steht er ja fast immer drin
+        mutableIntStateOf(
+            groups.indexOfFirst { g -> !g.isRecent && g.channels.any { it.number == currentNumber && it.channel.key == currentKey } }
+                .takeIf { it >= 0 }
+                ?: groups.indexOfFirst { g -> !g.isRecent && g.channels.any { it.channel.key == currentKey } }.coerceAtLeast(0),
+        )
     }
     var firstOpen by remember { mutableIntStateOf(1) }
     val headFocus = remember { FocusRequester() }

@@ -5,7 +5,8 @@ package de.aze.iptv.data
  *  - Favoriten bekommen 1, 2, 3 … in ihrer festgelegten Reihenfolge.
  *  - Danach folgen die Gruppen aller Playlists – in eigener Reihenfolge, falls festgelegt.
  *  - Ausgeblendete Gruppen und Sender bekommen keine Nummer und erscheinen nirgends.
- *  - Ein Favorit taucht nicht ein zweites Mal in seiner Gruppe auf, damit jeder Sender genau eine Nummer hat.
+ *  - Ein Favorit bleibt zusätzlich in seiner Gruppe (mit ★ und der Nummer dort) – Aziz 03.12.: „er darf aus der
+ *    Kategorie nicht verschwinden“. In [Lineup.all] steht er trotzdem nur einmal (mit der Favoriten-Nummer).
  * Ändert sich etwas, rücken die Nummern dahinter automatisch nach.
  */
 object Numbering {
@@ -62,21 +63,25 @@ object Numbering {
 
         var number = 1
         val all = ArrayList<NumberedChannel>(unique.size)
+        val order = ArrayList<NumberedChannel>(unique.size + favoriteKeys.size)
         val groups = ArrayList<ChannelGroup>()
 
         val favorites = favoriteKeys.mapNotNull { unique[it] }
         val favoriteSet = favorites.map { it.key }.toHashSet()
         val favList = favorites.map { NumberedChannel(number++, it, true) }
         all.addAll(favList)
+        order.addAll(favList)
         groups.add(ChannelGroup("Favoriten", isFavorites = true, channels = favList))
 
         val hiddenCh = layout.hiddenChannels
         (arranged ?: arrange(channels, sources, layout)).forEach { g ->
             if (g.hidden) return@forEach
-            val visible = g.channels.filter { it.key !in favoriteSet && it.key !in hiddenCh }
+            val visible = g.channels.filter { it.key !in hiddenCh }
             if (visible.isEmpty()) return@forEach
-            val numbered = visible.map { NumberedChannel(number++, it, false) }
-            all.addAll(numbered)
+            val numbered = visible.map { NumberedChannel(number++, it, it.key in favoriteSet) }
+            // in „all“ nur, wer nicht schon als Favorit drinsteht
+            numbered.forEach { if (!it.favorite) all.add(it) }
+            order.addAll(numbered)
             val first = g.channels.first()
             groups.add(
                 ChannelGroup(
@@ -88,6 +93,6 @@ object Numbering {
                 )
             )
         }
-        return Lineup(groups, all)
+        return Lineup(groups, all, order)
     }
 }

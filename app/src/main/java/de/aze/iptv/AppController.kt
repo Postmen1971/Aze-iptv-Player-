@@ -1340,7 +1340,8 @@ class AppController(context: Context, outerScope: CoroutineScope) : de.aze.iptv.
             // Zuerst der Sender, der JETZT läuft: wer während des Neuaufbaus (große Listen brauchen spürbar) umschaltet,
             // wurde sonst auf den alten Sender zurückgeworfen.
             val before = current
-            current = current?.let { lu.byKey[it.channel.key] } ?: run {
+            // derselbe Eintrag (z. B. der Favorit in seiner eigenen Gruppe), sonst der Sender mit seiner ersten Nummer
+            current = current?.let { c -> lu.byNumber[c.number]?.takeIf { it.channel.key == c.channel.key } ?: lu.byKey[c.channel.key] } ?: run {
                 // ohne Sender gestartet (zuletzt Erwachsenen-Sender): nichts von selbst wählen
                 if (waitForChoice) return@run null
                 val restored = restoreKey?.let { lu.byKey[it] }
@@ -1538,19 +1539,24 @@ class AppController(context: Context, outerScope: CoroutineScope) : de.aze.iptv.
         // Auf Wunsch nur innerhalb der Gruppe des laufenden Senders zappen
         if (zapInGroup) {
             val cur = current
+            // die Gruppe des Eintrags, aus dem man schaut (Favoriten oder die eigene Gruppe des Senders)
             val group = cur?.let { c ->
-                lineup.groups.firstOrNull { g -> !g.isFavorites && g.channels.any { it.channel.key == c.channel.key } }
+                lineup.groups.firstOrNull { g -> !g.isRecent && g.channels.any { it.number == c.number && it.channel.key == c.channel.key } }
+                    ?: lineup.groups.firstOrNull { g -> !g.isFavorites && g.channels.any { it.channel.key == c.channel.key } }
                     ?: lineup.groups.firstOrNull { g -> g.channels.any { it.channel.key == c.channel.key } }
             }
             if (group != null && group.channels.isNotEmpty()) {
-                val i = group.channels.indexOfFirst { it.channel.key == cur.channel.key }
+                val i = group.channels.indexOfFirst { it.number == cur.number }.takeIf { it >= 0 }
+                    ?: group.channels.indexOfFirst { it.channel.key == cur.channel.key }
                 play(group.channels[Math.floorMod(i + delta, group.channels.size)])
                 return
             }
         }
-        val all = lineup.all
+        // alle Einträge in Nummern-Reihenfolge (ein Favorit steht auch in seiner Gruppe): vom Eintrag aus weiter, aus
+        // dem man schaut – in einer Gruppe also in der Gruppe weiter, nicht zurück in die Favoriten
+        val all = lineup.order
         if (all.isEmpty()) return
-        val idx = current?.let { c -> all.indexOfFirst { it.channel.key == c.channel.key } } ?: -1
+        val idx = current?.let { c -> all.indexOfFirst { it.number == c.number && it.channel.key == c.channel.key }.takeIf { it >= 0 } ?: all.indexOfFirst { it.channel.key == c.channel.key } } ?: -1
         val next = if (idx < 0) 0 else Math.floorMod(idx + delta, all.size)
         play(all[next])
     }

@@ -57,10 +57,16 @@ class LogicTest {
         assertEquals(1, lu.byKey.getValue(ch[2].key).number) // Favorit bekommt 1
         assertEquals(2, lu.byKey.getValue(ch[0].key).number) // danach weiter
         assertFalse(lu.byKey.containsKey(ch[4].key)) // ausgeblendete Gruppe hat keine Nummer
-        // Favorit erscheint nur einmal
+        // in „all“ (Suche, Zählen) steht der Favorit nur einmal …
         assertEquals(1, lu.all.count { it.channel.key == ch[2].key })
-        // Nummern lückenlos
-        assertEquals((1..lu.all.size).toList(), lu.all.map { it.number })
+        // … bleibt aber auch in seiner eigenen Gruppe, mit ★ und eigener Nummer (Aziz 03.12.: darf nicht verschwinden)
+        val home = lu.groups.first { !it.isFavorites && it.channels.any { c -> c.channel.key == ch[2].key } }
+        val inGroup = home.channels.first { it.channel.key == ch[2].key }
+        assertTrue(inGroup.favorite)
+        assertTrue(inGroup.number > 1)
+        assertEquals(ch[2].key, lu.byNumber.getValue(inGroup.number).channel.key)
+        // Nummern lückenlos über alle Einträge
+        assertEquals((1..lu.order.size).toList(), lu.order.map { it.number })
     }
 
     @Test fun numbering_customOrderAndHiddenChannel() {

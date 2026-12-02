@@ -87,12 +87,18 @@ data class ChannelGroup(
         get() = if (channels.isEmpty()) "–" else "${channels.first().number}–${channels.last().number}"
 }
 
-/** Alle Gruppen mit fertiger Nummerierung. */
+/**
+ * Alle Gruppen mit fertiger Nummerierung.
+ * [all] = jeder Sender genau einmal (Favoriten mit ihrer Favoriten-Nummer) – für Suche, Zählen, Fußball usw.
+ * [order] = alle Einträge in Nummern-Reihenfolge, auch ein Favorit noch einmal in seiner eigenen Gruppe (Aziz 03.12.:
+ * ein Sender, der zu den Favoriten kommt, darf aus seiner Kategorie nicht verschwinden) – für Direktwahl und Zappen.
+ */
 data class Lineup(
     val groups: List<ChannelGroup>,
     val all: List<NumberedChannel>,
+    val order: List<NumberedChannel> = all,
 ) {
-    val byNumber: Map<Int, NumberedChannel> = all.associateBy { it.number }
+    val byNumber: Map<Int, NumberedChannel> = order.associateBy { it.number }
     val byKey: Map<String, NumberedChannel> = all.associateBy { it.channel.key }
 
     companion object {
