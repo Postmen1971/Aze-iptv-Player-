@@ -727,6 +727,12 @@ fun PlayerScreen(
     var relinkTick by remember { mutableIntStateOf(0) }
     var startedKey by remember { mutableStateOf<String?>(null) }
     val focus = remember { FocusRequester() }
+    // Markierung verloren (Tasten kamen nirgends an): Senderliste offen → dorthin, sonst aufs Fernsehbild
+    val rescueTick = FocusRescue.tick
+    LaunchedEffect(rescueTick) {
+        if (rescueTick == 0 || !active) return@LaunchedEffect
+        if (overlay) overlayKick++ else runCatching { focus.requestFocus() }
+    }
     val vlcHandle = remember { VlcHandle() }
     val curCh = app.current?.channel
     // VLC statt Media3: wenn so eingestellt, oder automatisch für Sender, die Media3 nicht schafft.

@@ -73,6 +73,8 @@ fun StartChooser(
 ) {
     BackHandler(onBack = onQuit)
     val first = remember { FocusRequester() }
+    val rescueTick = FocusRescue.tick
+    LaunchedEffect(rescueTick) { if (rescueTick > 0) runCatching { first.requestFocus() } }
     LaunchedEffect(Unit) {
         qaLog("START_AUSWAHL zeigt")
         withFrameNanos { }

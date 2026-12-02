@@ -562,6 +562,25 @@ class MainActivity : ComponentActivity() {
         if (requestedOrientation != want) runCatching { requestedOrientation = want }
     }
 
+    /**
+     * Jede Taste: Wird eine Pfeiltaste oder OK von niemandem angenommen (keine Markierung da), zählt das für die
+     * Markierungs-Rettung (FocusRescue). Im Test-Build steht jede Taste im Protokoll („KEY 20 an“ / „ins Leere“).
+     */
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        val handled = super.dispatchKeyEvent(event)
+        if (event.action == android.view.KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+            val nav = when (event.keyCode) {
+                android.view.KeyEvent.KEYCODE_DPAD_UP, android.view.KeyEvent.KEYCODE_DPAD_DOWN,
+                android.view.KeyEvent.KEYCODE_DPAD_LEFT, android.view.KeyEvent.KEYCODE_DPAD_RIGHT,
+                android.view.KeyEvent.KEYCODE_DPAD_CENTER, android.view.KeyEvent.KEYCODE_ENTER -> true
+                else -> false
+            }
+            if (BuildConfig.TEST_HOOKS) de.aze.iptv.ui.qaLog("KEY ${event.keyCode} ${if (handled) "an" else "ins Leere"}")
+            if (nav && !handled && !de.aze.iptv.ui.Device.isTouch) de.aze.iptv.ui.FocusRescue.keyLost()
+        }
+        return handled
+    }
+
     private fun hideSystemBars() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
         WindowInsetsControllerCompat(window, window.decorView).apply {

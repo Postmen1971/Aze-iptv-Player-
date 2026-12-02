@@ -445,6 +445,14 @@ private fun Browse(
         }
     }
 
+    // Markierung verloren (Durcheinander-Test): zurück auf die Kategorie bzw. das Cover
+    val rescueTick = FocusRescue.tick
+    LaunchedEffect(rescueTick) {
+        if (rescueTick == 0 || menu) return@LaunchedEffect
+        withFrameNanos { }
+        val ok = if (!tvLook || catsOpen) runCatching { catFocus.requestFocus() }.isSuccess else runCatching { posterFirst.requestFocus() }.isSuccess
+        if (!ok) runCatching { searchFocus.requestFocus() }
+    }
     LaunchedEffect(api, series) {
         cats = runCatching { if (series) api.seriesCategories() else api.movieCategories() }
             .onFailure { error = "Kategorien konnten nicht geladen werden." }
@@ -1608,6 +1616,12 @@ private fun DetailView(
     val backButton = remember { FocusRequester() }
     var attempt by remember(item.id) { mutableIntStateOf(0) }
     val ref = remember(item.id, sourceId, series) { de.aze.iptv.data.VodRef.of(sourceId, series, item) }
+    // Markierung verloren: zurück auf „Abspielen“ (sonst „Zurück“)
+    val rescueTick = FocusRescue.tick
+    LaunchedEffect(rescueTick) {
+        if (rescueTick == 0) return@LaunchedEffect
+        if (runCatching { playButton.requestFocus() }.isFailure) runCatching { backButton.requestFocus() }
+    }
     // Trailer: deutsche von TMDB zuerst, dann der des Anbieters, dann weitere (Aziz 26.11.: Anbieter-Trailer
     // „in deinem Land nicht verfügbar“). Der Knopf erscheint sofort, wenn der Anbieter einen hat.
     var trailers by remember(item.id) { mutableStateOf<List<String>>(emptyList()) }
@@ -2427,6 +2441,8 @@ private fun VodPlayer(
     var tracksVersion by remember { mutableIntStateOf(0) }
     val playFocus = remember { FocusRequester() }
     val rootFocus = remember { FocusRequester() }
+    val rescueTick = FocusRescue.tick
+    LaunchedEffect(rescueTick) { if (rescueTick > 0) runCatching { rootFocus.requestFocus() } }
     // Serie: „Nächste Folge in 10 Sekunden“ (in den letzten Sekunden oder am Ende der Folge)
     var nextHint by remember { mutableStateOf(false) }
     var readyLogged by remember { mutableStateOf(false) }

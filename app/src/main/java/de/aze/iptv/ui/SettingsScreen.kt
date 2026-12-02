@@ -136,6 +136,12 @@ fun SettingsScreen(app: AppController, onClose: () -> Unit, onOpenVod: (de.aze.i
     BackHandler(onBack = onClose)
     val firstFocus = remember { FocusRequester() }
     val catFocus = remember { FocusRequester() }
+    // Markierung verloren (Durcheinander-Test): zurück auf den gewählten Bereich links
+    val rescueTick = FocusRescue.tick
+    LaunchedEffect(rescueTick) {
+        if (rescueTick == 0) return@LaunchedEffect
+        if (runCatching { catFocus.requestFocus() }.isFailure) runCatching { firstFocus.requestFocus() }
+    }
     LaunchedEffect(cat) { if (shownCat != cat) { kotlinx.coroutines.delay(100); shownCat = cat } }
     // Standard: das Wichtigste. „Erweitert“ blendet Technik (Netzwerk, Puffer, Player …) zusätzlich ein.
     // Jeder Bereich hat genau ein Thema – so ist eindeutig, wo was steht.

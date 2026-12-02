@@ -1555,7 +1555,7 @@ durcheinander() {
       in_front || { ok=1; break; }
       probe && { ok=1; break; }
     done
-    if [ "$ok" -eq 1 ]; then DX_BACK=$((DX_BACK+1)); note "Durcheinander „$name“" "Tasten kamen erst nach ${i}× Zurück wieder an – Stelle: $(qa | grep -o 'FOCUS .*' | tail -1)"
+    if [ "$ok" -eq 1 ]; then DX_BACK=$((DX_BACK+1)); note "Durcheinander „$name“" "Tasten kamen erst nach ${i}× Zurück wieder an – Stelle: $(qa | grep -o 'FOCUS .*' | tail -1) · Tasten davor: $(qa | grep -E ': KEY |FOKUS_RETTUNG' | tail -14 | sed 's/.*AzeQA[^:]*: //' | tr '\n' ' ')"
     else fail "Durcheinander „$name“: hängt fest – keine Taste kommt mehr an, auch nicht nach 6× Zurück ($(qa | grep -E "$REACT" | tail -3 | sed 's/.*AzeQA[^:]*: //' | tr '\n' ' '))"; fi
   fi
   shot "durcheinander-$name"

@@ -49,6 +49,8 @@ fun PinScreen(
     var pin by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
     val firstKey = remember { FocusRequester() }
+    val rescueTick = FocusRescue.tick
+    LaunchedEffect(rescueTick) { if (rescueTick > 0) runCatching { firstKey.requestFocus() } }
 
     LaunchedEffect(Unit) {
         withFrameNanos { }
