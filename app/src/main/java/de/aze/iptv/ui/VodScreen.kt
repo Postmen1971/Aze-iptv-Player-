@@ -341,6 +341,7 @@ private class BrowseMemory {
     var openAt = ""
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun Browse(
     mem: BrowseMemory,
@@ -676,7 +677,9 @@ private fun Browse(
         }
     }
     val gridArea: @Composable (Modifier) -> Unit = { mod ->
-        Box(mod) {
+        androidx.compose.foundation.layout.BoxWithConstraints(mod) {
+            // Fernseher mit Menü + Kategorien daneben: zu schmal für das große Bild oben → nur Kacheln
+            val heroRoom = maxWidth >= 560.dp
             val q = query
             val raw = if (q != null) results else items
             // Erwachsenen-Filter läuft schon beim Laden (im Hintergrund), nicht hier beim Zeichnen
@@ -704,7 +707,7 @@ private fun Browse(
                 val cfg = androidx.compose.ui.platform.LocalConfiguration.current
                 if (tvLook) {
                     // Entwurf „Filme-Übersicht neu“ (Aziz 30.11.): großes Bild oben, darunter Kategorie und Zähler
-                    if (!list.isNullOrEmpty()) VodHeroSlot(app, api, heroState, list.first(), series, sourceId, title, big = true)
+                    if (!list.isNullOrEmpty() && heroRoom) VodHeroSlot(app, api, heroState, list.first(), series, sourceId, title, big = true)
                     else Spacer(Modifier.height(18.dp))
                     Row(Modifier.fillMaxWidth().padding(start = 28.dp, end = 26.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                         GlyphText(
@@ -712,7 +715,7 @@ private fun Browse(
                             color = Palette.Text, fontSize = 16.sp, fontWeight = FontWeight.Bold,
                             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
                         )
-                        if (!list.isNullOrEmpty()) GlyphText(
+                        if (!list.isNullOrEmpty() && (removable || (!catsOpen && !menu))) GlyphText(
                             if (removable) "Menütaste ☰: aus der Liste entfernen" else "◀ Kategorien · OK lang = Suche",
                             color = Palette.TextMuted, fontSize = 12.sp, modifier = Modifier.padding(end = 16.dp),
                         )
@@ -816,6 +819,17 @@ private fun Browse(
                           }
                       }
                       val gridFocus = androidx.compose.ui.platform.LocalFocusManager.current
+                      // Fernseher (Aziz 02.12., Foto): beim Blättern rückt die markierte Reihe ganz nach oben – kein Rest der
+                      // Reihe darüber, die Reihe selbst ganz sichtbar (statt nur so weit scrollen, bis sie gerade hineinpasst)
+                      val defaultScrollSpec = androidx.compose.foundation.gestures.LocalBringIntoViewSpec.current
+                      val rowTopPx = with(androidx.compose.ui.platform.LocalDensity.current) { 6.dp.toPx() }
+                      val gridScrollSpec = remember(tvLook, rowTopPx, defaultScrollSpec) {
+                          if (!tvLook) defaultScrollSpec
+                          else object : androidx.compose.foundation.gestures.BringIntoViewSpec {
+                              override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float = offset - rowTopPx
+                          }
+                      }
+                      androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides gridScrollSpec) {
                       LazyVerticalGrid(
                         state = gridState,
                         columns = GridCells.Adaptive(if (tvLook) 112.dp else 100.dp),
@@ -869,6 +883,7 @@ private fun Browse(
                                 ),
                             ) { mem.openIdx = idx; mem.openAt = "${selCat?.id}|$q"; onOpen(list, idx) }
                         }
+                      }
                       }
                     }
                 }
@@ -1017,14 +1032,12 @@ private fun Browse(
                 gridArea(Modifier.weight(1f).fillMaxHeight().padding(12.dp))
             }
         } else {
-            // Fernseher: Cover über die ganze Breite; Kategorien (und Menü) schieben sich mit ◀ von links darüber
-            gridArea(Modifier.fillMaxSize())
-            if (catsOpen || menu) {
-                Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.5f)))
-                Row(Modifier.fillMaxHeight()) {
-                    if (menu) sideMenu()
-                    catPanel()
-                }
+            // Fernseher: Kategorien (und Menü) stehen links NEBEN dem Inhalt – nichts überlappt (Aziz 02.12., Foto:
+            // Leiste über dem Bild „nicht grad schön“); Leiste zu = Bild und Cover über die ganze Breite
+            Row(Modifier.fillMaxSize()) {
+                if (menu) sideMenu()
+                if (catsOpen || menu) catPanel()
+                gridArea(Modifier.weight(1f).fillMaxHeight())
             }
         }
 

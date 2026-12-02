@@ -1264,6 +1264,10 @@ qa | grep -o "FOCUS .*" | tail -1 | grep -q "^FOCUS V " || fail "Übersicht (TV)
 note "Übersicht (TV)" "Start $f0 · ▶ → $f1 · ◀ → Kategorien · Menü „Filme“ OK → ${fm:-?} · ▶ → $(qa | grep -o 'FOCUS .*' | tail -1)"
 adb shell input keyevent KEYCODE_DPAD_RIGHT; sleep 3   # ruht > 0,6 s: Inhaltsangabe und Szenenbild oben
 shot "test20-uebersicht-2"
+# ▼: die nächste Reihe rückt ganz nach oben (kein Rest der Reihe darüber), ▲ wieder zurück
+adb shell input keyevent KEYCODE_DPAD_DOWN; sleep 2
+shot "test20-reihe-unten"
+adb shell input keyevent KEYCODE_DPAD_UP; sleep 2
 adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 3
 sleep 3; shot "test20-film-details"
 qa | grep -o "FOCUS .*" | tail -1 | grep -qE "^FOCUS (Abspielen|Weiterschauen ab)" || fail "Film-Details (TV): Abspielen bekam keine Markierung ($(qa | grep -o 'FOCUS .*' | tail -2 | tr '\n' ' '))"
