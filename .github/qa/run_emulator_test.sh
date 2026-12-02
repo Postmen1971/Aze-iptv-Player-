@@ -746,7 +746,7 @@ open_pane() {
   done
   last_is "SET_PANE" "SET_PANE $c"
 }
-for c in "Sender & Playlists" "Senderliste & Favoriten" "Filme & Serien" "Downloads" "Fußball" "Bild & Ton" "Programmzeitschrift" "Fernbedienung" "Aussehen" "PIN & Kinderschutz" "Sichern" "System" "Hilfe" "Über" "Suchen"; do
+for c in "Sender & Playlists" "Senderliste & Favoriten" "Filme & Serien" "Downloads" "Fußball" "Bild & Ton" "Programmzeitschrift" "Fernbedienung" "Aussehen" "Startbildschirm" "PIN & Kinderschutz" "Sichern" "System" "Hilfe" "Über" "Suchen"; do
   open_pane "$c" || { fail "Touch: Bereich „$c“ öffnet sich nicht ($(qa | grep SET_PANE | tail -1 | sed 's/.*: //'))"; shot "test13-bereich"; }
 done
 # Sichern: Code muss erscheinen (Bereich sicher öffnen, Knopf erst nach dem Aufbau antippen)
@@ -836,7 +836,7 @@ if tap "M Filme"; then
   sleep 6; shot "test13-filme"
   # Erste Playlist ohne Filme: die App springt selbst in eine mit Filmen (VOD_PLAYLIST_LEER); sonst eine Kategorie antippen
   for p in 1 2 3; do qa | tail -400 | grep -q "POS V 1|" && break
-    K=$(qa | tail -300 | grep -oE "POS K [^|]*\|[-0-9]*\|[-0-9]*\|[0-9]+" | awk -F'|' '$4>=30' | cut -d'|' -f1 | sed 's/POS //' | grep -v "K ▶\|K ★\|K ⬇\|K ✦" | head -1)
+    K=$(qa | tail -300 | grep -oE "POS K [^|]*\|[-0-9]*\|[-0-9]*\|[0-9]+" | awk -F'|' '$4>=30' | cut -d'|' -f1 | sed 's/POS //' | grep -v "K ▶\|K ★\|K ⬇\|K ✦\|K ↺" | head -1)
     [ -n "$K" ] && tap "$K"; sleep 4; done
   tap "V 1" && { sleep 3; shot "test13-film"; tap "Zurück" || adb shell input keyevent KEYCODE_BACK; sleep 2; } || fail "Touch: Film-Cover nicht antippbar"
   tap "Serien" || fail "Touch: Filme – „Serien“ nicht antippbar"
@@ -1341,6 +1341,141 @@ if wait_for "TEST_PLAY Test X" $((c+1)) 90 >/dev/null && wait_for "FIRST_FRAME" 
 else fail "Erwachsenen-Test-Sender startet nicht"; fi
 alive || fail "Test 21: App nicht mehr da"
 hang_check "Alle abwählen / ohne Sender" "$T21"
+
+log "== Test 22: Live-TV stoppt bei Filmen & Serien, Verlauf bei Filmen, Startauswahl (Fernseher)"
+T22=$(date +%H:%M:%S)
+adb shell wm size 540x960; adb shell wm density 160; sleep 2
+audio_on() { adb shell dumpsys audio 2>/dev/null | grep -c "state:started" || true; }
+# a) Live-TV läuft (Test 1 Normal), dann über das Seitenmenü zu „Filme“: Live-TV muss sofort aufhören (Aziz 02.12.)
+f=$(count "FIRST_FRAME"); c=$(count "VOD_CAT")
+adb shell am start -S -n $PKG/.MainActivity --es aze_test_device tv --ez aze_test_adult_filter true --es aze_test_xtream "http://10.0.2.2:8090" --es aze_test_play_url "http://10.0.2.2:8090/ok.ts" >/dev/null
+if wait_for "FIRST_FRAME" $((f+1)) 60 >/dev/null; then
+  sleep 5; a1=$(audio_on)
+  adb shell input keyevent KEYCODE_DPAD_LEFT; sleep 2
+  for i in 1 2 3; do qa | grep -o "FOCUS .*" | tail -1 | grep -q "^FOCUS M " && break; adb shell input keyevent KEYCODE_DPAD_LEFT; sleep 1.5; done
+  if focus_to "M Filme" KEYCODE_DPAD_DOWN 8; then
+    ls0=$(count "LIVE_STOP")
+    adb shell input keyevent KEYCODE_DPAD_CENTER
+    wait_for "VOD_CAT" $((c+1)) 60 >/dev/null
+    [ "$(count "LIVE_STOP")" -gt "$ls0" ] || fail "Filme über das Menü: Live-TV wurde nicht beendet"
+    sleep 3; t0=$(ticks | wc -l); sleep 6; t1=$(ticks | wc -l); a2=$(audio_on)
+    note "Live-TV beim Wechsel zu Filmen" "Live-Messzeilen in 6 s: $((t1-t0)) · Tonspuren aktiv: vorher $a1, in Filme $a2"
+    [ "$t1" -eq "$t0" ] || fail "Filme: Live-TV läuft im Hintergrund weiter ($((t1-t0)) Messzeilen in 6 s)"
+    if [ "${a1:-0}" -gt 0 ] && [ "${a2:-0}" -gt 0 ]; then fail "Filme: Ton von Live-TV läuft im Hintergrund weiter ($a2 Tonspur(en) aktiv)"; fi
+    shot "test22-filme-ohne-live"
+  else fail "Seitenmenü: „Filme“ nicht erreicht ($(qa | grep -o 'FOCUS .*' | tail -3 | tr '\n' ' '))"; fi
+else fail "Test 22: Test-Sender startet nicht"; fi
+# b) Verlauf: Film 12 s abspielen → oben „↺ Zuletzt gesehen“, Menütaste entfernt ihn wieder
+qa | grep -o "FOCUS .*" | tail -1 | grep -q "^FOCUS K " || { adb shell input keyevent KEYCODE_DPAD_LEFT; sleep 2; }
+adb shell input keyevent KEYCODE_DPAD_RIGHT; sleep 2
+adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 3
+for i in $(seq 1 15); do qa | grep -o "FOCUS .*" | tail -1 | grep -qE "^FOCUS (Abspielen|Weiterschauen ab)" && break; sleep 1; done
+if qa | grep -o "FOCUS .*" | tail -1 | grep -qE "^FOCUS (Abspielen|Weiterschauen ab)"; then
+  nr=$(count "VOD_READY"); nv=$(count "VERLAUF_NEU")
+  adb shell input keyevent KEYCODE_DPAD_CENTER
+  wait_for "VOD_READY" $((nr+1)) 40 >/dev/null
+  for i in $(seq 1 20); do [ "$(count "VERLAUF_NEU")" -gt "$nv" ] && break; sleep 1; done
+  [ "$(count "VERLAUF_NEU")" -gt "$nv" ] || fail "Verlauf: Film wurde nach 10 s nicht aufgenommen ($(qa | grep -E 'VERLAUF|VOD_PLAY' | tail -2 | tr '\n' ' '))"
+  for i in 1 2 3; do adb shell input keyevent KEYCODE_BACK; sleep 2; qa | grep -o "FOCUS .*" | tail -1 | grep -q "^FOCUS V " && break; done
+  adb shell input keyevent KEYCODE_DPAD_LEFT; sleep 2
+  if focus_to "K ↺ Zuletzt gesehen" KEYCODE_DPAD_UP 8 || focus_to "K ↺ Zuletzt gesehen" KEYCODE_DPAD_DOWN 10; then
+    wait_for "VOD_CAT ↺ Zuletzt gesehen" 1 20 >/dev/null
+    note "Verlauf" "$(qa | grep -E 'VOD_CAT ↺|VERLAUF_' | tail -4)"
+    sleep 2; shot "test22-verlauf"
+    adb shell input keyevent KEYCODE_DPAD_RIGHT; sleep 2
+    ne=$(count "VERLAUF_ENTFERNT")
+    adb shell input keyevent KEYCODE_MENU; sleep 2
+    [ "$(count "VERLAUF_ENTFERNT")" -gt "$ne" ] || fail "Verlauf: Menütaste ☰ auf dem Cover entfernt den Film nicht ($(qa | grep -o 'FOCUS .*' | tail -1))"
+  else fail "Verlauf: Kategorie „↺ Zuletzt gesehen“ fehlt ($(qa | grep -o 'FOCUS .*' | tail -3 | tr '\n' ' '))"; fi
+else fail "Verlauf: Film-Details öffnen nicht ($(qa | grep -o 'FOCUS .*' | tail -2 | tr '\n' ' '))"; fi
+# c) Startauswahl: kein Sender läuft; Filme → Zurück → Auswahl; Live-TV → Zurück (Liste, Gruppen) → Auswahl
+ns=$(count "START_AUSWAHL zeigt"); f=$(count "FIRST_FRAME"); ls0=$(count "LIVE_STOP")
+adb shell am start -S -n $PKG/.MainActivity --es aze_test_device tv --ei aze_test_start_screen 1 >/dev/null
+if wait_for "START_AUSWAHL zeigt" $((ns+1)) 30 >/dev/null; then
+  sleep 6
+  [ "$(count "FIRST_FRAME")" -eq "$f" ] || fail "Startauswahl: im Hintergrund läuft schon ein Sender"
+  shot "test22-startauswahl"
+  [ "$(qa | grep -o 'FOCUS .*' | tail -1)" = "FOCUS START Live-TV" ] || fail "Startauswahl: Markierung nicht auf „Live-TV“ ($(qa | grep -o 'FOCUS .*' | tail -1))"
+  c=$(count "VOD_CAT")
+  adb shell input keyevent KEYCODE_DPAD_RIGHT; sleep 1
+  if focus_to "START Filme" KEYCODE_DPAD_RIGHT 2; then
+    adb shell input keyevent KEYCODE_DPAD_CENTER
+    wait_for "VOD_CAT" $((c+1)) 60 >/dev/null; sleep 2
+    [ "$(count "FIRST_FRAME")" -eq "$f" ] || fail "Startauswahl → Filme: Live-TV läuft im Hintergrund"
+    for i in 1 2 3 4; do adb shell input keyevent KEYCODE_BACK; sleep 2; [ "$(count "START_AUSWAHL zeigt")" -gt "$((ns+1))" ] && break; done
+    [ "$(count "START_AUSWAHL zeigt")" -gt "$((ns+1))" ] || fail "Startauswahl: Zurück aus Filmen führt nicht zur Auswahl ($(qa | grep -o 'FOCUS .*' | tail -2 | tr '\n' ' '))"
+  else fail "Startauswahl: „Filme“ nicht erreichbar ($(qa | grep -o 'FOCUS .*' | tail -2 | tr '\n' ' '))"; fi
+  sleep 2
+  focus_to "START Live-TV" KEYCODE_DPAD_LEFT 3
+  adb shell input keyevent KEYCODE_DPAD_CENTER
+  if wait_for "FIRST_FRAME" $((f+1)) 40 >/dev/null; then
+    sleep 4; nh=$(count "START_AUSWAHL zurück")
+    for i in 1 2 3 4; do adb shell input keyevent KEYCODE_BACK; sleep 2; [ "$(count "START_AUSWAHL zurück")" -gt "$nh" ] && break; done
+    [ "$(count "START_AUSWAHL zurück")" -gt "$nh" ] || fail "Startauswahl: Zurück aus Live-TV (Gruppen) führt nicht zur Auswahl"
+    sleep 2
+    [ "$(count "LIVE_STOP")" -gt "$ls0" ] || fail "Startauswahl: Live-TV läuft nach Zurück zur Auswahl weiter"
+    t0=$(ticks | wc -l); sleep 5; [ "$(ticks | wc -l)" -eq "$t0" ] || fail "Startauswahl: Live-TV läuft unter der Auswahl weiter"
+    shot "test22-startauswahl-zurueck"
+  else fail "Startauswahl: „Live-TV“ startet keinen Sender"; fi
+  note "Startauswahl" "$(qa | grep -E 'START_AUSWAHL|LIVE_STOP|FIRST_FRAME' | tail -10)"
+else fail "Startauswahl erscheint nicht"; fi
+alive || fail "Test 22: App nicht mehr da"
+hang_check "Startauswahl/Verlauf" "$T22"
+adb shell wm size reset; adb shell wm density reset
+
+log "== Test 23: Handy hochkant (seit 02.12. dreht das Handy mit) – Startauswahl, Live-TV, Senderliste, Filme, Einstellungen"
+T23=$(date +%H:%M:%S)
+adb shell wm size 576x1280; adb shell wm density 235; sleep 2
+ns=$(count "START_AUSWAHL zeigt")
+adb shell am start -S -n $PKG/.MainActivity --es aze_test_device phone --ez aze_test_portrait true --ei aze_test_start_screen 1 >/dev/null
+if wait_for "START_AUSWAHL zeigt" $((ns+1)) 30 >/dev/null; then
+  sleep 3; WH=$(scr); SW=${WH%x*}; SH=${WH#*x}
+  log "Handy hochkant: Bildschirm $WH"
+  [ "$SW" -lt "$SH" ] || fail "Handy hochkant: Bildschirm ist nicht hochkant ($WH)"
+  shot "test23-hochkant-startauswahl"
+  for b in "START Live-TV" "START Filme" "START Serien" "Einstellungen"; do pos_visible "$b" || fail "Handy hochkant: „$b“ auf der Startauswahl nicht zu sehen"; done
+  f=$(count "FIRST_FRAME")
+  if tap "START Live-TV" && wait_for "FIRST_FRAME" $((f+1)) 40 >/dev/null; then
+    sleep 4; shot "test23-hochkant-live"
+    if open_list; then sleep 1; shot "test23-hochkant-senderliste"; swipe_r; sleep 1; shot "test23-hochkant-gruppen"; adb shell input keyevent KEYCODE_BACK; sleep 1; adb shell input keyevent KEYCODE_BACK; sleep 1
+    else fail "Handy hochkant: Senderliste geht nicht auf"; fi
+    list_open && { adb shell input keyevent KEYCODE_BACK; sleep 1; }
+    bar; tap "⋯ Menü" && { sleep 2; shot "test23-hochkant-schnellmenue"; adb shell input keyevent KEYCODE_BACK; sleep 1; }
+  else fail "Handy hochkant: Live-TV startet nicht"; fi
+  # Filme: erst die Kategorien über die ganze Breite, Antippen → Cover, „‹ Kategorien“ → wieder die Liste
+  c=$(count "VOD_CAT")
+  adb shell am start -S -n $PKG/.MainActivity --es aze_test_device phone --ez aze_test_portrait true --ei aze_test_start_screen 1 >/dev/null
+  sleep 6
+  if tap "START Filme" && wait_for "VOD_CAT" $((c+1)) 60 >/dev/null; then
+    sleep 3; shot "test23-hochkant-filme-kategorien"
+    if tap "K DE | Filme Action"; then
+      sleep 4; shot "test23-hochkant-filme-cover"
+      pos_visible "‹ Kategorien" || fail "Handy hochkant: „‹ Kategorien“ fehlt über den Covern"
+      if tap "V 1"; then
+        sleep 4; shot "test23-hochkant-film-details"
+        pos_visible "Abspielen" || pos_visible "Weiterschauen ab" || pos_visible "Von vorn" || fail "Handy hochkant: „Abspielen“ ist in den Film-Details nicht zu sehen"
+        tap "Zurück" || adb shell input keyevent KEYCODE_BACK; sleep 2
+      else fail "Handy hochkant: Cover nicht antippbar"; fi
+      tap "‹ Kategorien" && sleep 2
+    else fail "Handy hochkant: Kategorie nicht antippbar"; fi
+  else fail "Handy hochkant: Filme öffnen nicht"; fi
+else fail "Handy hochkant: Startauswahl erscheint nicht"; fi
+# Einstellungen hochkant: erst die Bereiche über die ganze Breite, Antippen öffnet den Bereich, „‹ Bereiche“ zurück
+adb shell am start -S -n $PKG/.MainActivity --es aze_test_device phone --ez aze_test_portrait true --ez aze_test_settings true >/dev/null
+sleep 6; shot "test23-hochkant-einstellungen"
+if open_pane "Startbildschirm"; then
+  sleep 1; shot "test23-hochkant-startbildschirm"
+  pos_visible "START AUSWAHL" || fail "Handy hochkant: Knopf „Erst die Auswahl“ nicht zu sehen"
+  nl=$(count "SET_LISTE")
+  tap "‹ Bereiche" || fail "Handy hochkant: „‹ Bereiche“ nicht antippbar"
+  [ "$(count "SET_LISTE")" -gt "$nl" ] || fail "Handy hochkant: „‹ Bereiche“ führt nicht zur Liste"
+  open_pane "Sender & Playlists" && { sleep 1; shot "test23-hochkant-playlists"; }
+else fail "Handy hochkant: Bereich „Startbildschirm“ öffnet nicht"; fi
+alive || fail "Test 23: App nicht mehr da"
+hang_check "Handy hochkant" "$T23"
+# wieder wie vorher: Live-TV beim Start
+adb shell am start -S -n $PKG/.MainActivity >/dev/null; sleep 3
+adb shell wm size reset; adb shell wm density reset
 
 log "== Absturz-Prüfung"
 alive || fail "App ist am Ende nicht mehr da"

@@ -303,10 +303,29 @@ class Store(context: Context) {
         get() = prefs.getBoolean("adultFilter", true)
         set(v) = prefs.edit().putBoolean("adultFilter", v).apply()
 
-    // ---- „Zuletzt gesehen“ (nur wenn eingeschaltet; Standard aus) ----
+    // ---- „Zuletzt gesehen“ ----
+    // Standard AN seit 02.12. (Aziz: am Handy/Tablet fehlte der Verlauf – dort war er nie eingeschaltet worden).
+    // Wer ihn selbst ausgeschaltet hat, behält „aus“ (gespeicherter Wert). Test-Build: aus, außer ein Test schaltet ihn
+    // ein (sonst verschiebt die zusätzliche Gruppe die Tastenwege aller Emulator-Tests).
     var recentEnabled: Boolean
-        get() = prefs.getBoolean("recentEnabled", false)
+        get() = prefs.getBoolean("recentEnabled", !de.aze.iptv.BuildConfig.TEST_HOOKS)
         set(v) = prefs.edit().putBoolean("recentEnabled", v).apply()
+
+    /**
+     * Startbildschirm (Aziz 02.12.): 0 = gleich Live-TV (wie bisher), 1 = erst die Auswahl Live-TV / Filme / Serien
+     * (dabei läuft noch kein Sender).
+     */
+    var startScreen: Int
+        get() = prefs.getInt("startScreen", 0)
+        set(v) = prefs.edit().putInt("startScreen", v).apply()
+
+    /** Verlauf bei Filmen & Serien (VodRef-Liste als JSON) – verschlüsselt, wer will schon, dass jeder ihn mitliest */
+    var vodHistory: String
+        get() = prefs.getString("vodHistory", null)?.let { Secure.decrypt(it) } ?: "[]"
+        set(v) {
+            if (v == "[]") prefs.edit().remove("vodHistory").apply()
+            else prefs.edit().putString("vodHistory", Secure.encrypt(v)).apply()
+        }
 
     /** so viele Sekunden muss man auf einem Sender bleiben */
     var recentSeconds: Int

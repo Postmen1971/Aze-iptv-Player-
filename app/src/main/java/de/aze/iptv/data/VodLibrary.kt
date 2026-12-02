@@ -98,6 +98,21 @@ object VodLibrary {
 
     fun VodRef.same(o: VodRef) = sourceId == o.sourceId && series == o.series && id == o.id
 
+    /** Verlauf (Aziz 02.12.): so viele zuletzt gesehene Filme bzw. Serien je Gerät */
+    const val MAX_HISTORY = 200
+
+    /**
+     * Darf dieser Titel in den Verlauf? NIE Erwachsenen-Inhalte (Aziz 02.12.: „natürlich wieder ohne Erwachsenen“) –
+     * weder aus einer Erwachsenen-Kategorie (auch „X…“, siehe [adultCategory]) noch mit Erwachsenen-Namen,
+     * unabhängig vom Erwachsenen-Filter. [catName] = Name der Kategorie, falls bekannt.
+     */
+    fun historyAllowed(ref: VodRef, catName: String?): Boolean =
+        !AdultFilter.isAdult(ref.name) && (catName == null || !adultCategory(catName))
+
+    /** Gesehen: nach oben (eine Serie steht nur einmal drin), höchstens [MAX_HISTORY] */
+    fun afterView(list: List<VodRef>, ref: VodRef): List<VodRef> =
+        (listOf(ref) + list.filterNot { it.same(ref) }).take(MAX_HISTORY)
+
     /** Die neuesten [n] Titel (nur mit Datum vom Anbieter), sichtbare zuerst gefiltert */
     /**
      * Kategorie für Erwachsene – bei „Neu hinzugefügt“ NIE dabei, egal ob der Erwachsenen-Filter an ist (Aziz 27.11.:

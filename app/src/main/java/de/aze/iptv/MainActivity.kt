@@ -29,8 +29,12 @@ import de.aze.iptv.ui.PinScreen
 import de.aze.iptv.ui.VodScreen
 import de.aze.iptv.ui.PlayerScreen
 import de.aze.iptv.ui.SettingsScreen
+import de.aze.iptv.ui.StartChooser
 
-private enum class Screen { PLAYER, PIN, SETTINGS, VOD }
+private enum class Screen { PLAYER, PIN, SETTINGS, VOD,
+    /** Startauswahl Live-TV / Filme / Serien (Einstellungen → Startbildschirm, Aziz 02.12.) – hier läuft kein Sender */
+    HOME,
+}
 
 class MainActivity : ComponentActivity() {
 
@@ -131,6 +135,7 @@ class MainActivity : ComponentActivity() {
         val qaDevice = if (BuildConfig.TEST_HOOKS) intent?.getStringExtra("aze_test_device") else null
         de.aze.iptv.ui.Device.init(applicationContext, when (qaDevice) { "tv" -> 1; "tablet" -> 2; "phone" -> 3; else -> app.deviceMode })
         orientationOn = !BuildConfig.TEST_HOOKS || qaDevice != null
+        testPortrait = BuildConfig.TEST_HOOKS && intent?.getBooleanExtra("aze_test_portrait", false) == true
         applyOrientation()
         de.aze.iptv.ui.qaLog("DEVICE ${de.aze.iptv.ui.Device.kind} (erkannt ${de.aze.iptv.ui.Device.detected}) ${resources.configuration.screenWidthDp}×${resources.configuration.screenHeightDp} dp")
         app.start()
@@ -164,6 +169,8 @@ class MainActivity : ComponentActivity() {
                 app.updateRecentEnabled(true)
                 app.updateRecentSeconds(5)
             }
+            // Startbildschirm: jeder Test-Start beginnt wie bisher im Live-TV, außer der Test will die Startauswahl (1)
+            app.updateStartScreen(intent?.getIntExtra("aze_test_start_screen", 0) ?: 0)
             app.testOpenSettings = intent?.getBooleanExtra("aze_test_settings", false) == true
             // Tests tippen direkt auf Knöpfe in den Abschnitten → offen lassen, außer der Test prüft das Zuklappen selbst
             de.aze.iptv.ui.testSectionsOpen = intent?.getBooleanExtra("aze_test_sections_closed", false) != true
@@ -298,10 +305,28 @@ class MainActivity : ComponentActivity() {
                 // Erster Start ohne Playlist: direkt in die Einstellungen (ohne PIN) – die App schließt sich dabei nie von selbst
                 // nach der YouTube-App neu gestartet (Android hatte die App beendet): zurück zum Film statt ins Live-TV
                 val vodReturn = remember { if (app.hasAnySource) app.takeVodReturn()?.also { app.pendingVodReturn = it; de.aze.iptv.ui.qaLog("RUECKKEHR_FILM ${it.name}") } else null }
-                var screen by remember { mutableStateOf(if (!app.hasAnySource || app.testListEditor || app.testOpenSettings) Screen.SETTINGS else if (app.testOpenVod || vodReturn != null) Screen.VOD else Screen.PLAYER) }
+                var screen by remember {
+                    mutableStateOf(
+                        when {
+                            !app.hasAnySource || app.testListEditor || app.testOpenSettings -> Screen.SETTINGS
+                            app.testOpenVod || vodReturn != null -> Screen.VOD
+                            // Startauswahl: noch kein Sender, man wählt erst Live-TV, Filme oder Serien
+                            app.startScreen == 1 -> Screen.HOME
+                            else -> Screen.PLAYER
+                        },
+                    )
+                }
                 var vodSeries by remember { mutableStateOf(vodReturn?.series ?: app.testOpenSeries) }
-                val openSettings = { screen = if (app.pinEnabled) Screen.PIN else Screen.SETTINGS }
-                // Geräteart in den Einstellungen geändert → Drehen sofort anpassen (Handy: immer quer)
+                // Wohin PIN/Einstellungen zurückkehren: zur Startauswahl oder ins Live-TV. Live-TV läuft unter den
+                // Einstellungen nur weiter, wenn man von dort kam (aus der Startauswahl heraus startet kein Sender).
+                var base by remember { mutableStateOf(if (screen == Screen.HOME) Screen.HOME else Screen.PLAYER) }
+                val openSettings = {
+                    if (screen == Screen.HOME || screen == Screen.PLAYER) base = screen
+                    screen = if (app.pinEnabled) Screen.PIN else Screen.SETTINGS
+                }
+                // Startauswahl eingestellt: Zurück ganz hinaus (Live-TV aus den Gruppen, Filme/Serien aus dem Menü) → Auswahl
+                val goHome: (() -> Unit)? = if (app.startScreen == 1) ({ base = Screen.HOME; screen = Screen.HOME }) else null
+                // Geräteart in den Einstellungen geändert → Drehen sofort anpassen (Handy/Tablet: frei)
                 androidx.compose.runtime.LaunchedEffect(de.aze.iptv.ui.Device.kind, de.aze.iptv.ui.Device.freeRotation) { applyOrientation() }
                 // Installer wieder zu (abgebrochen oder fertig) und die App ist 5 s am Stück vorn: zurück ins Querformat.
                 // Nicht sofort – zwischen Installer und Fingerabdruck-Abfrage ist die App kurz vorn.
@@ -334,7 +359,9 @@ class MainActivity : ComponentActivity() {
                 androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
                     // Live-TV bleibt unter PIN und Einstellungen bestehen: kein Abbau/Neuaufbau des Players,
                     // beim Zurückkommen ist das Bild sofort da. Nur Filme & Serien (eigener Player) ersetzen ihn.
-                    if (screen != Screen.VOD) {
+                    // Filme & Serien und die Startauswahl: kein Live-TV im Hintergrund (Aziz 02.12.: „sobald man in Filme
+                    // oder Serien geht, soll der Player stoppen“) – der Player wird dabei ganz abgebaut
+                    if (screen == Screen.PLAYER || ((screen == Screen.PIN || screen == Screen.SETTINGS) && base == Screen.PLAYER)) {
                         PlayerScreen(
                             app,
                             onOpenSettings = openSettings,
@@ -343,15 +370,24 @@ class MainActivity : ComponentActivity() {
                                 screen = Screen.VOD
                             },
                             active = screen == Screen.PLAYER && !splash,
+                            onHome = goHome,
                         )
                     }
                     when (screen) {
                         Screen.PLAYER -> Unit
-                        Screen.VOD -> VodScreen(
-                            app, startWithSeries = vodSeries, onExit = { screen = Screen.PLAYER }, onOpenSettings = openSettings,
-                            onFootball = { app.pendingFootball = true; screen = Screen.PLAYER },
-                            onSkorText = { app.pendingSkor = true; screen = Screen.PLAYER },
+                        Screen.HOME -> StartChooser(
+                            app,
+                            onLive = { base = Screen.PLAYER; screen = Screen.PLAYER },
+                            onVod = { series -> vodSeries = series; screen = Screen.VOD },
+                            onSettings = openSettings,
                             onQuit = { finish() },
+                        )
+                        Screen.VOD -> VodScreen(
+                            app, startWithSeries = vodSeries, onExit = { base = Screen.PLAYER; screen = Screen.PLAYER }, onOpenSettings = openSettings,
+                            onFootball = { app.pendingFootball = true; base = Screen.PLAYER; screen = Screen.PLAYER },
+                            onSkorText = { app.pendingSkor = true; base = Screen.PLAYER; screen = Screen.PLAYER },
+                            onQuit = { finish() },
+                            onBackOut = goHome ?: { screen = Screen.PLAYER },
                         )
                         Screen.PIN -> CoverLayer {
                             PinScreen(
@@ -362,12 +398,12 @@ class MainActivity : ComponentActivity() {
                                     if (ok) screen = Screen.SETTINGS
                                     ok
                                 },
-                                onCancel = { screen = Screen.PLAYER },
+                                onCancel = { screen = base },
                             )
                         }
                         Screen.SETTINGS -> CoverLayer {
                             SettingsScreen(
-                                app, onClose = { screen = Screen.PLAYER },
+                                app, onClose = { screen = base },
                                 // Einstellungen → Downloads → „Ansehen“: Details des Films bzw. der Serie öffnen
                                 onOpenVod = { ref -> app.pendingVodReturn = ref; vodSeries = ref.series; screen = Screen.VOD },
                             )
@@ -493,15 +529,22 @@ class MainActivity : ComponentActivity() {
 
     private var orientationOn = true
 
-    /** Handy: immer Querformat (Fernsehbild, Senderliste und Filme passen nur quer). Tablet und Fernseher: wie das Gerät es vorgibt. */
+    /** Emulator-Test: App fest im Hochformat (Handy hochkant prüfen) */
+
+    private var testPortrait = false
+
+    /** Handy und Tablet drehen frei (hoch und quer, seit 02.12.), Fernseher wie das Gerät es vorgibt. Emulator-Test siehe unten. */
     private fun applyOrientation() {
         if (!orientationOn) return
         val want = when {
             // Installer offen: Drehen frei, damit Androids Abfragen (Fingerabdruck) im Hochformat passen
             de.aze.iptv.ui.Device.freeRotation -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-            de.aze.iptv.ui.Device.isPhone -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-            // nur im Emulator-Test: Fernseher-Ansicht quer (ein echter Fernseher ist immer quer und wird nicht angefasst)
+            // nur im Emulator-Test: Hochformat fest (Test 22), Handy sonst quer wie bisher (Test 14), Fernseher quer
+            BuildConfig.TEST_HOOKS && testPortrait -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            BuildConfig.TEST_HOOKS && de.aze.iptv.ui.Device.isPhone -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
             BuildConfig.TEST_HOOKS && de.aze.iptv.ui.Device.isTv -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+            // Handy und Tablet drehen frei – hoch und quer (Aziz 02.12.; vorher war das Handy immer quer).
+            // Ein echter Fernseher ist immer quer und wird nicht angefasst.
             else -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         }
         if (requestedOrientation != want) runCatching { requestedOrientation = want }

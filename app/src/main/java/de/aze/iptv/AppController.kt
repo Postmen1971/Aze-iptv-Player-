@@ -655,6 +655,50 @@ class AppController(context: Context, outerScope: CoroutineScope) : de.aze.iptv.
         store.vodWatch = "[]"
     }
 
+    // ---- Verlauf bei Filmen & Serien (Aziz 02.12.): zuletzt gesehene Filme bzw. Serien, nie Erwachsenen-Inhalte ----
+    var vodHistory by mutableStateOf(de.aze.iptv.data.VodLibrary.watchFromJson(store.vodHistory))
+        private set
+
+    /** Film bzw. Serie wurde ein paar Sekunden geschaut → oben in den Verlauf. [catName] = Kategorie, falls bekannt. */
+    fun noteHistory(ref: de.aze.iptv.data.VodRef, catName: String?) {
+        if (!de.aze.iptv.data.VodLibrary.historyAllowed(ref, catName)) {
+            de.aze.iptv.ui.qaLog("VERLAUF_NICHT (Erwachsene) ${if (de.aze.iptv.BuildConfig.TEST_HOOKS) ref.name else ""}")
+            return
+        }
+        vodHistory = de.aze.iptv.data.VodLibrary.afterView(vodHistory, ref)
+        val json = de.aze.iptv.data.VodLibrary.watchToJson(vodHistory)
+        scope.launch(Dispatchers.IO) { store.vodHistory = json }
+        de.aze.iptv.ui.qaLog("VERLAUF_NEU ${ref.name}")
+    }
+
+    fun historyFor(sourceId: String, series: Boolean) = vodHistory.filter { it.sourceId == sourceId && it.series == series }
+
+    fun inHistory(sourceId: String, series: Boolean, id: String) =
+        vodHistory.any { it.sourceId == sourceId && it.series == series && it.id == id }
+
+    fun removeHistory(sourceId: String, series: Boolean, id: String) {
+        val gone = vodHistory.filter { it.sourceId == sourceId && it.series == series && it.id == id }
+        if (gone.isEmpty()) return
+        vodHistory = vodHistory - gone.toSet()
+        store.vodHistory = de.aze.iptv.data.VodLibrary.watchToJson(vodHistory)
+        de.aze.iptv.ui.qaLog("VERLAUF_ENTFERNT ${gone.first().name}")
+    }
+
+    fun clearHistory() {
+        vodHistory = emptyList()
+        store.vodHistory = "[]"
+        de.aze.iptv.ui.qaLog("VERLAUF_GELEERT")
+    }
+
+    // ---- Startbildschirm (Aziz 02.12.): 0 = Live-TV, 1 = Auswahl Live-TV / Filme / Serien ----
+    var startScreen by mutableStateOf(store.startScreen)
+        private set
+
+    fun updateStartScreen(v: Int) {
+        startScreen = v
+        store.startScreen = v
+    }
+
     /** Filme & Serien: zuletzt gewählte Sprachen (beim nächsten Film wieder genommen, wenn vorhanden) */
     var vodAudioLang by mutableStateOf(store.vodAudioLang)
         private set

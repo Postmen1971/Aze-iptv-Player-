@@ -80,6 +80,8 @@ enum class LineIcon {
     PLAY, PAUSE, STAR, DOWNLOAD, CHECK, RECENT, FORWARD, MENU, UP, DOWN, LEFT, RIGHT, CLOSE,
     // Schnellmenü und Film-Details
     TRAILER, BOOKMARK, SOUND, ASPECT, EPG, CALENDAR, MULTIVIEW, MORE, LIPSYNC, ENGINE, BUFFER, INFOBAR, CONVERT,
+    // Startbildschirm (Aziz 02.12.)
+    HOME,
 }
 
 @Composable
@@ -114,6 +116,12 @@ internal fun DrawScope.drawLineIcon(kind: LineIcon, color: Color, weight: Float 
         LineIcon.TV -> {
             rrect(3f, 5f, 21f, 17f, 2f)
             line(9f, 20.5f, 15f, 20.5f)
+        }
+        LineIcon.HOME -> {
+            // Haus: Dach und Wände, Tür in der Mitte
+            poly(3.5f, 11f, 12f, 4f, 20.5f, 11f)
+            poly(6f, 9.5f, 6f, 20f, 18f, 20f, 18f, 9.5f)
+            poly(10f, 20f, 10f, 14.5f, 14f, 14.5f, 14f, 20f)
         }
         LineIcon.MOVIE -> {
             rrect(3.5f, 8f, 20.5f, 20f, 1.5f)

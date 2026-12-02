@@ -142,7 +142,7 @@ fun SettingsScreen(app: AppController, onClose: () -> Unit, onOpenVod: (de.aze.i
     // Wenige Bereiche mit Alltags-Namen – jeder mit einer kurzen Zeile, was drin ist (für Laien leicht zu finden)
     val cats = listOf(
         "Suchen", "Sender & Playlists", "Senderliste & Favoriten", "Filme & Serien", "Downloads", "Fußball",
-        "Bild & Ton", "Programmzeitschrift", "Fernbedienung", "Aussehen", "PIN & Kinderschutz",
+        "Bild & Ton", "Programmzeitschrift", "Fernbedienung", "Aussehen", "Startbildschirm", "PIN & Kinderschutz",
         "Sichern", "System", "Hilfe", "Über",
     )
     var helpVideo by remember { mutableStateOf<HelpVideo?>(null) }
@@ -163,12 +163,21 @@ fun SettingsScreen(app: AppController, onClose: () -> Unit, onOpenVod: (de.aze.i
         runCatching { firstFocus.requestFocus() }
     }
 
+    // Handy hochkant (Aziz 02.12.): zu schmal für zwei Spalten → erst die Liste der Bereiche über die ganze Breite,
+    // Antippen öffnet den Bereich über die ganze Breite, „‹ Bereiche“ oder Zurück führt zur Liste.
+    val setCfg = androidx.compose.ui.platform.LocalConfiguration.current
+    val narrow = setCfg.screenWidthDp < 600 && setCfg.screenHeightDp > setCfg.screenWidthDp
+    var paneOpen by remember { mutableStateOf(false) }
+    BackHandler(enabled = narrow && paneOpen) { paneOpen = false; qaLog("SET_LISTE (Zurück)") }
     // Kompakt: links die Bereiche, rechts nur der gewählte Bereich.
     Row(modifier = Modifier.fillMaxSize().background(Palette.ScreenBrush)) {
         // Linke Leiste scrollt mit (auf manchen Fernsehern passten nicht alle Bereiche auf den Bildschirm)
-        Column(
+        if (!narrow || !paneOpen) Column(
             modifier = Modifier
-                .width(minOf(250, (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp * 0.38f).toInt()).dp)
+                .then(
+                    if (narrow) Modifier.fillMaxWidth()
+                    else Modifier.width(minOf(250, (setCfg.screenWidthDp * 0.38f).toInt()).dp),
+                )
                 .fillMaxHeight()
                 .background(Palette.PanelDark)
                 .verticalScroll(rememberScrollState())
@@ -195,7 +204,7 @@ fun SettingsScreen(app: AppController, onClose: () -> Unit, onOpenVod: (de.aze.i
             CategoryItem("Fernsehen", selected = false, icon = LineIcon.TV, modifier = Modifier.focusRequester(firstFocus), onFocus = { if (inLeft && app.hasAnySource) onTv = true; inLeft = true }, onClick = onClose)
             cats.forEachIndexed { i, name ->
                 // gewählter Bereich nur markiert, solange nicht „Fernsehen“ den Fokus hat (sonst zwei Markierungen gleichzeitig)
-                CategoryItem(name, selected = i == cat && !onTv, icon = CATEGORY_ICON[name], modifier = if (i == cat) Modifier.focusRequester(catFocus) else Modifier, onFocus = { if (inLeft) { onTv = false; cat = i }; inLeft = true }, onClick = { onTv = false; cat = i; shownCat = i; inLeft = true; qaLog("SET_CAT $name") })
+                CategoryItem(name, selected = i == cat && !onTv, icon = CATEGORY_ICON[name], modifier = if (i == cat) Modifier.focusRequester(catFocus) else Modifier, onFocus = { if (inLeft) { onTv = false; cat = i }; inLeft = true }, onClick = { onTv = false; cat = i; shownCat = i; inLeft = true; if (narrow) paneOpen = true; qaLog("SET_CAT $name") })
             }
             Spacer(Modifier.height(14.dp))
             CategoryItem(
@@ -204,6 +213,7 @@ fun SettingsScreen(app: AppController, onClose: () -> Unit, onOpenVod: (de.aze.i
                 onClick = { app.updateExpertMode(!app.expertMode); onTv = false; cat = cats.indexOf("System") },
             )
         }
+        if (narrow && !paneOpen) return@Row
         // neuer Bereich = wieder oben anfangen (sonst landet man mitten auf der Seite)
         val paneScroll = rememberScrollState()
         LaunchedEffect(shownCat, onTv) { paneScroll.scrollTo(0) }
@@ -213,10 +223,14 @@ fun SettingsScreen(app: AppController, onClose: () -> Unit, onOpenVod: (de.aze.i
                 .fillMaxHeight()
                 .onFocusChanged { if (it.hasFocus) inLeft = false }
                 .verticalScroll(paneScroll)
-                .padding(horizontal = 30.dp, vertical = 26.dp),
+                .padding(horizontal = if (narrow) 16.dp else 30.dp, vertical = if (narrow) 18.dp else 26.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            if (onTv) {
+            if (narrow) {
+                // hochkant: zurück zur Liste der Bereiche
+                TvButton("‹ Bereiche", icon = null, onClick = { paneOpen = false; qaLog("SET_LISTE") })
+            }
+            if (onTv && !narrow) {
                 Column(
                     Modifier.fillMaxWidth().padding(top = 80.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -233,7 +247,7 @@ fun SettingsScreen(app: AppController, onClose: () -> Unit, onOpenVod: (de.aze.i
             cats.getOrNull(shownCat)?.let { Text(it, color = Palette.Text, fontSize = 26.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 4.dp)) }
             CATEGORY_HINT[cats.getOrNull(shownCat)]?.let { Text(it, color = Palette.TextMuted, fontSize = 14.sp) }
             when (cats.getOrNull(shownCat)) {
-                "Suchen" -> SettingsSearch(onGo = { name -> onTv = false; cat = cats.indexOf(name).coerceAtLeast(0) })
+                "Suchen" -> SettingsSearch(onGo = { name -> onTv = false; cat = cats.indexOf(name).coerceAtLeast(0); shownCat = cat; if (narrow) paneOpen = true })
                 "Sender & Playlists" -> {
                     if (!app.hasAnySource) WelcomeSection()
                     PhoneInputSection(app)
@@ -266,6 +280,7 @@ fun SettingsScreen(app: AppController, onClose: () -> Unit, onOpenVod: (de.aze.i
                 "Fußball" -> LearnedChannelsSection(app)
                 "Fernbedienung" -> ControlsSection(app)
                 "Aussehen" -> AppearanceSection(app)
+                "Startbildschirm" -> StartScreenSection(app)
                 "Bild & Ton" -> {
                     PipSection(app)
                     PlaybackSection(app, onEditList = { editingList = true }, part = 2)
@@ -1112,7 +1127,7 @@ private fun AppearanceSection(app: AppController) {
         }
         Text(
             "Erkannt: ${Device.detected.title}. Fernseher = Bedienung mit der Fernbedienung · Tablet und Handy = Knöpfe zum Antippen, " +
-                "größere Tippflächen · Handy läuft immer im Querformat.",
+                "größere Tippflächen · Handy und Tablet drehen sich mit (hoch und quer).",
             color = Palette.TextMuted, fontSize = 13.sp,
         )
         // Schnellmenü (OK lang beim Fernsehen): zwei Formen zur Wahl (Aziz 30.11.)
@@ -1902,21 +1917,54 @@ internal fun TvSwitch(title: String, hint: String?, on: Boolean, onToggle: () ->
 }
 
 
+/**
+ * Startbildschirm (Aziz 02.12.): gleich Live-TV (wie bisher) oder erst die Auswahl Live-TV / Filme / Serien.
+ * Bei der Auswahl läuft noch kein Sender – erst wenn man Live-TV wählt.
+ */
+@kotlin.OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun StartScreenSection(app: AppController) {
+    Section("Womit die App beginnt", startOpen = true) {
+        androidx.compose.foundation.layout.FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            TvButton(
+                if (app.startScreen == 0) "✓ Gleich Live-TV" else "Gleich Live-TV", selected = app.startScreen == 0,
+                icon = LineIcon.TV, modifier = Modifier.qaPos("START LIVE"),
+                onClick = { app.updateStartScreen(0); qaLog("SET_START live") },
+            )
+            TvButton(
+                if (app.startScreen == 1) "✓ Erst die Auswahl" else "Erst die Auswahl", selected = app.startScreen == 1,
+                icon = LineIcon.HOME, modifier = Modifier.qaPos("START AUSWAHL"),
+                onClick = { app.updateStartScreen(1); qaLog("SET_START auswahl") },
+            )
+        }
+        Text(
+            if (app.startScreen == 0) "Beim Öffnen läuft gleich der zuletzt gesehene Sender."
+            else "Beim Öffnen kommt erst die Auswahl Live-TV · Filme · Serien – es läuft noch kein Sender. " +
+                "Zurück aus Live-TV bzw. Filmen und Serien führt wieder zur Auswahl.",
+            color = Palette.TextMuted, fontSize = 13.sp,
+        )
+    }
+}
+
 /** Weiterschauen, Merkliste, gemerkte Sprachen (Aziz 25.11.) */
 @kotlin.OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun VodListsSection(app: AppController) {
-    var ask by remember { mutableStateOf<Int?>(null) } // 1 = Weiterschauen, 2 = Merkliste
-    Section("Weiterschauen & Merkliste", startOpen = true) {
+    var ask by remember { mutableStateOf<Int?>(null) } // 1 = Weiterschauen, 2 = Merkliste, 3 = Verlauf
+    Section("Weiterschauen, Verlauf & Merkliste", startOpen = true) {
         GlyphText(
-            "„Weiterschauen“ und „Merkliste“ stehen ganz oben bei Filmen und Serien. Einzelne Einträge entfernt die Menütaste ☰ " +
-                "auf dem Cover (am Handy in den Details). Fertig geschaute verschwinden von selbst.",
+            "„Weiterschauen“, „↺ Zuletzt gesehen“ und „Merkliste“ stehen ganz oben bei Filmen und Serien. Einzelne Einträge entfernt " +
+                "die Menütaste ☰ auf dem Cover (am Handy in den Details). Fertig geschaute verschwinden aus Weiterschauen von selbst. " +
+                "Im Verlauf landen Filme und Serien, die mindestens 10 Sekunden liefen – Erwachsenen-Inhalte nie.",
             color = Palette.TextMuted, fontSize = 13.sp,
         )
         androidx.compose.foundation.layout.FlowRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             TvButton("Weiterschauen leeren (${app.vodContinue.size})", modifier = Modifier.qaPos("WEITERSCHAUEN LEEREN"), onClick = { ask = 1 })
+            TvButton("Verlauf leeren (${app.vodHistory.size})", modifier = Modifier.qaPos("VERLAUF LEEREN"), onClick = { ask = 3 })
             TvButton("Merkliste leeren (${app.vodWatch.size})", onClick = { ask = 2 })
         }
         Text("Trailer abspielen", color = Palette.TextSoft, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
@@ -1949,6 +1997,10 @@ private fun VodListsSection(app: AppController) {
         2 -> ConfirmDialog(
             "Merkliste leeren?", "Alle vorgemerkten Filme und Serien werden entfernt.", "Leeren",
             onYes = { app.clearWatch(); ask = null }, onNo = { ask = null },
+        )
+        3 -> ConfirmDialog(
+            "Verlauf leeren?", "Alle Filme und Serien verschwinden aus „Zuletzt gesehen“.", "Leeren",
+            onYes = { app.clearHistory(); ask = null }, onNo = { ask = null },
         )
     }
 }
@@ -2183,6 +2235,7 @@ private val CATEGORY_HINT = mapOf(
     "Programmzeitschrift" to "EPG: was gerade läuft und was danach kommt.",
     "Fernbedienung" to "Tasten belegen, Umschalten, Infoleiste beim Umschalten.",
     "Aussehen" to "Farben und Design der App.",
+    "Startbildschirm" to "Womit die App beim Öffnen beginnt: gleich Live-TV oder erst die Auswahl Live-TV, Filme, Serien.",
     "PIN & Kinderschutz" to "PIN für die Einstellungen, Erwachsenen-Filter.",
     "Sichern" to "Alle Einstellungen per Code sichern und auf ein anderes Gerät holen.",
     "System" to "App-Update, Autostart beim Einschalten" + " und (bei „Erweitert“) Netzwerk.",
@@ -2205,7 +2258,7 @@ private val SETTINGS_INDEX = listOf(
     Triple("Film-Kategorien ausblenden", "kategorie land ausblenden filme serien", "Filme & Serien"),
     Triple("IMDb-Bewertung", "imdb bewertung sterne", "Filme & Serien"),
     Triple("Downloads (Filme & Serien aufs Gerät)", "download herunterladen aufnehmen offline speicher usb stick gerät laden ordner wo gespeichert", "Downloads"),
-    Triple("Weiterschauen & Merkliste leeren", "weiterschauen merkliste vormerken leeren löschen angefangen", "Filme & Serien"),
+    Triple("Weiterschauen, Verlauf & Merkliste leeren", "weiterschauen merkliste vormerken leeren löschen angefangen verlauf zuletzt gesehen", "Filme & Serien"),
     Triple("Bild-im-Bild", "bild im bild pip kleines fenster handy tablet verlassen", "Bild & Ton"),
     Triple("Gelernte Fußball-Sender", "fußball fussball liveonsat gelernt tv-plan", "Fußball"),
     Triple("Lippensynchron (Ton-Bild)", "ton bild synchron lippen verzögerung versatz audio", "Bild & Ton"),
@@ -2215,6 +2268,7 @@ private val SETTINGS_INDEX = listOf(
     Triple("Infoleiste beim Umschalten", "infoleiste info leiste sendername anzeigen dauer sekunden", "Fernbedienung"),
     Triple("Farben / Design", "farbe design aussehen aurora thema stil kino glas", "Aussehen"),
     Triple("Schnellmenü", "schnellmenü menü kacheln leiste seitenleiste ok lang", "Aussehen"),
+    Triple("Startbildschirm", "start startbildschirm startseite auswahl öffnen beginnen live-tv filme serien home", "Startbildschirm"),
     Triple("PIN ändern", "pin passwort sperre", "PIN & Kinderschutz"),
     Triple("Erwachsenen-Filter", "erwachsene kinder filter schutz", "PIN & Kinderschutz"),
     Triple("Einstellungen sichern / wiederherstellen", "sichern backup code wiederherstellen neues gerät", "Sichern"),
@@ -2299,6 +2353,7 @@ private val CATEGORY_ICON = mapOf(
     "Programmzeitschrift" to LineIcon.GUIDE,
     "Fernbedienung" to LineIcon.REMOTE,
     "Aussehen" to LineIcon.LOOK,
+    "Startbildschirm" to LineIcon.HOME,
     "Sichern" to LineIcon.SAVE,
     "Hilfe" to LineIcon.HELP,
     "Über" to LineIcon.INFO,

@@ -132,6 +132,9 @@ private const val CAT_CONTINUE = "@weiter"
 private const val CAT_WATCH = "@merk"
 private const val CAT_DL = "@geladen"
 private const val CAT_NEW = "@neu"
+/** Verlauf (Aziz 02.12.): zuletzt gesehene Filme bzw. Serien – nie Erwachsenen-Inhalte */
+private const val CAT_HISTORY = "@verlauf"
+private const val HISTORY_NAME = "↺ Zuletzt gesehen"
 
 /**
  * Filme & Serien – bedient sich wie Live-TV:
@@ -142,6 +145,8 @@ private const val CAT_NEW = "@neu"
 fun VodScreen(
     app: AppController, startWithSeries: Boolean, onExit: () -> Unit, onOpenSettings: () -> Unit = onExit,
     onFootball: (() -> Unit)? = null, onQuit: (() -> Unit)? = null, onSkorText: (() -> Unit)? = null,
+    /** Zurück ganz hinaus (aus dem Menü): Live-TV – bzw. die Startauswahl, wenn sie eingestellt ist */
+    onBackOut: () -> Unit = onExit,
 ) {
     val vodSources = app.vodSources
     // nach der YouTube-App neu gestartet: gleich wieder die Details des Films (siehe AppController.markVodReturn)
@@ -157,6 +162,8 @@ fun VodScreen(
     // Details: Liste, aus der der Film kam (Kategorie oder Suche), und welcher davon – am Handy/Tablet wischt man darin
     var detailList by remember { mutableStateOf<List<VodItem>?>(back?.takeIf { b -> vodSources.any { it.id == b.sourceId } }?.let { listOf(it.toItem()) }) }
     var detailIdx by remember { mutableIntStateOf(0) }
+    // Details aus dem Verlauf geöffnet: Knopf „Aus Verlauf entfernen“
+    var detailFromHistory by remember { mutableStateOf(false) }
     var playing by remember { mutableStateOf<Playing?>(null) }
     // Trailer (YouTube-ID): eigener Bildschirm über allem
     // Trailer: mögliche YouTube-IDs (deutsch zuerst) – gesperrte werden übersprungen
@@ -166,7 +173,7 @@ fun VodScreen(
     val browseMem = remember { BrowseMemory() }
 
     if (vodSources.isEmpty()) {
-        BackHandler(onBack = onExit)
+        BackHandler(onBack = onBackOut)
         Box(Modifier.fillMaxSize().background(Palette.ScreenBrush).padding(32.dp), contentAlignment = Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Text("Noch keine Playlist vorhanden.", color = Palette.TextSoft, fontSize = 18.sp)
@@ -184,6 +191,14 @@ fun VodScreen(
 
     val p = playing
     if (p != null) {
+        // Verlauf: zählt, wenn der Film bzw. die Folge 10 s läuft (vorher wieder raus = nur hineingeschaut).
+        // Serien stehen mit der Serie drin, nicht je Folge. Erwachsenen-Kategorien/-Titel nie (AppController.noteHistory).
+        LaunchedEffect(p.resumeKey) {
+            val ref = p.cont?.ref ?: return@LaunchedEffect
+            delay(10_000)
+            val catName = ref.cat?.let { c -> browseMem.catCache["${ref.sourceId}|${if (ref.series) "s" else "m"}"]?.firstOrNull { it.id == c }?.name }
+            app.noteHistory(ref, catName)
+        }
         // neuer Player je Film/Folge (nächste Folge = neuer Eintrag)
         androidx.compose.runtime.key(p.url, p.resumeKey) {
             VodPlayer(
@@ -228,6 +243,7 @@ fun VodScreen(
         ) { idx ->
             DetailView(
                 app = app, api = api, item = dl[idx], series = series, sourceId = src.id,
+                fromHistory = detailFromHistory,
                 onPlay = { playing = it },
                 onBack = { detailList = null },
                 onTrailer = { ids ->
@@ -256,8 +272,9 @@ fun VodScreen(
                 sourceIdx = i
             }
         },
-        onOpen = { list, idx -> detailList = list; detailIdx = idx },
+        onOpen = { list, idx, fromHist -> detailList = list; detailIdx = idx; detailFromHistory = fromHist },
         onExit = onExit,
+        onBackOut = onBackOut,
         onOpenSettings = onOpenSettings,
         onFootball = onFootball,
         onSkorText = onSkorText,
@@ -356,8 +373,9 @@ private fun Browse(
     multi: Boolean,
     onSwitch: (Boolean) -> Unit,
     onSelectSource: (Int, String) -> Unit,
-    onOpen: (List<VodItem>, Int) -> Unit,
+    onOpen: (List<VodItem>, Int, Boolean) -> Unit,
     onExit: () -> Unit,
+    onBackOut: () -> Unit = onExit,
     onOpenSettings: () -> Unit,
     onFootball: (() -> Unit)? = null,
     onSkorText: (() -> Unit)? = null,
@@ -385,6 +403,10 @@ private fun Browse(
     // Beim Öffnen von Filme/Serien zuerst die Kategorien zeigen – man sucht sich aus, wo man hineingeht (Aziz 01.12.,
     // Video: OK auf „Filme“ landete gleich in einer Kategorie). Zurück aus den Details: wieder auf dem Cover.
     var catsOpen by remember { mutableStateOf(tvLook && mem.openIdx < 0) }
+    // Handy hochkant (Aziz 02.12.): zu schmal für Kategorien UND Cover nebeneinander → erst die Kategorien über die
+    // ganze Breite, Antippen zeigt die Cover (3 je Reihe), „‹ Kategorien“ bzw. Zurück wieder die Liste
+    val portraitLook = Device.isTouch && browseCfg.screenWidthDp < 600 && browseCfg.screenHeightDp > browseCfg.screenWidthDp
+    var catsShown by remember { mutableStateOf(mem.openIdx < 0) }
     // Cover, auf das die Markierung zurückgeht, wenn die Kategorien-Leiste zugeht
     val posterFirst = remember { FocusRequester() }
     var askSearch by remember { mutableStateOf(false) }
@@ -408,7 +430,7 @@ private fun Browse(
 
     BackHandler {
         when {
-            menu -> onExit()
+            menu -> onBackOut()
             query != null -> {
                 // Suche beenden: zurück zur Suchzeile (der Treffer mit dem Fokus verschwindet gleich);
                 // Fernseher: wieder auf die Cover der Kategorie
@@ -417,6 +439,8 @@ private fun Browse(
             }
             // Fernseher: erst die Kategorien zeigen, dann das Menü, dann raus
             tvLook && !catsOpen -> { catsOpen = true; qaLog("VOD_KATEGORIEN auf (Zurück)") }
+            // Handy hochkant: von den Covern zurück zur Kategorienliste
+            portraitLook && !catsShown -> { catsShown = true; qaLog("VOD_KATEGORIEN auf (Zurück)") }
             else -> menu = true
         }
     }
@@ -489,6 +513,13 @@ private fun Browse(
     val newOk = remember(cats) { cats != null && api.supportsNew() }
     val hasCont = contEntries.isNotEmpty()
     val hasWatch = watchRefs.isNotEmpty()
+    // Verlauf: beim Anzeigen noch einmal ohne Erwachsenen-Kategorien (falls die Kategorie beim Merken unbekannt war)
+    val historyAll = app.vodHistory
+    val histRefs = remember(historyAll, cats, sourceId, series) {
+        val names = cats.orEmpty().associate { it.id to it.name }
+        app.historyFor(sourceId, series).filter { r -> de.aze.iptv.data.VodLibrary.historyAllowed(r, r.cat?.let { names[it] }) }
+    }
+    val hasHist = histRefs.isNotEmpty()
     // Heruntergeladen (Aziz 26.11.): Filme bzw. Serien dieser Playlist, die (ganz oder teilweise) auf dem Gerät liegen
     val dlEntries = de.aze.iptv.data.Downloader.entries
     val dlRefs = remember(dlEntries, sourceId, series) {
@@ -496,9 +527,10 @@ private fun Browse(
             .map { it.ref }.distinctBy { it.id }
     }
     val hasDl = dlRefs.isNotEmpty()
-    val shownCats = remember(hasCont, hasWatch, hasDl, newOk, catList) {
+    val shownCats = remember(hasCont, hasHist, hasWatch, hasDl, newOk, catList) {
         buildList {
             if (hasCont) add(VodCategory(CAT_CONTINUE, "▶ Weiterschauen"))
+            if (hasHist) add(VodCategory(CAT_HISTORY, HISTORY_NAME))
             if (hasDl) add(VodCategory(CAT_DL, "⬇ Heruntergeladen"))
             if (hasWatch) add(VodCategory(CAT_WATCH, "★ Merkliste"))
             if (newOk) add(VodCategory(CAT_NEW, "✦ Neu hinzugefügt"))
@@ -518,13 +550,14 @@ private fun Browse(
     // ---- Kategorienliste über alle Playlists (Aziz 27.11.) ----
     val catCacheNow = mem.catCache.toMap()
     val collapsedNow = app.vodCollapsed
-    val otherLists: Map<String, List<VodCategory>?> = remember(catCacheNow, hiddenVod, adultOff, dlEntries, series, sources, sourceId, app.vodContinue, app.vodWatch) {
+    val otherLists: Map<String, List<VodCategory>?> = remember(catCacheNow, hiddenVod, adultOff, dlEntries, series, sources, sourceId, app.vodContinue, app.vodWatch, historyAll) {
         sources.associate { s ->
             val raw: List<VodCategory>? = if (s.id == sourceId) null else catCacheNow["${s.id}|${if (series) "s" else "m"}"]
             val shown: List<VodCategory>? = raw?.let { r ->
                 val filtered = r.filterNot { c -> (adultOff && de.aze.iptv.data.AdultFilter.isAdult(c.name)) || app.isVodHidden(s.id, series, c.id) }
                 buildList<VodCategory> {
                     if (app.continueFor(s.id, series).isNotEmpty()) add(VodCategory(CAT_CONTINUE, "▶ Weiterschauen"))
+                    if (app.historyFor(s.id, series).isNotEmpty()) add(VodCategory(CAT_HISTORY, HISTORY_NAME))
                     if (dlEntries.any { d -> d.ref.sourceId == s.id && d.ref.series == series }) add(VodCategory(CAT_DL, "⬇ Heruntergeladen"))
                     if (app.watchFor(s.id, series).isNotEmpty()) add(VodCategory(CAT_WATCH, "★ Merkliste"))
                     if (filtered.isNotEmpty() && runCatching { app.vodProvider(s).supportsNew() }.getOrDefault(false)) add(VodCategory(CAT_NEW, "✦ Neu hinzugefügt"))
@@ -578,6 +611,7 @@ private fun Browse(
     // eigene Liste geändert (z. B. Eintrag entfernt): neu anzeigen
     val specialData: Any? = when (selCat?.id) {
         CAT_CONTINUE -> contEntries
+        CAT_HISTORY -> histRefs
         CAT_WATCH -> watchRefs
         CAT_DL -> dlRefs
         else -> null
@@ -593,6 +627,7 @@ private fun Browse(
         items = runCatching {
             val l = when (c.id) {
                 CAT_CONTINUE -> contEntries.map { it.ref.toItem() }
+                CAT_HISTORY -> histRefs.map { it.toItem() }
                 CAT_WATCH -> watchRefs.map { it.toItem() }
                 CAT_DL -> dlRefs.map { it.toItem() }
                 CAT_NEW -> {
@@ -688,7 +723,7 @@ private fun Browse(
             val list = raw
             val title = if (q != null) "Suche: „$q“ · alle Kategorien" + (if (multi) " · $sourceLabel" else "") else selCat?.name.orEmpty()
             // Weiterschauen/Merkliste: einzelne Einträge entfernen (Menütaste; am Handy in den Details)
-            val removable = q == null && (selCat?.id == CAT_CONTINUE || selCat?.id == CAT_WATCH)
+            val removable = q == null && (selCat?.id == CAT_CONTINUE || selCat?.id == CAT_WATCH || selCat?.id == CAT_HISTORY)
             // Vorschau oben (wie im Entwurf): zeigt den gewählten Film – sonst den ersten der Liste
             // (je Kategorie/Suche – lädt dieselbe Liste neu, z. B. Download-Stand, bleibt die Auswahl)
             val heroState = remember(selCat?.id, q) { mutableStateOf<VodItem?>(null) }
@@ -879,8 +914,11 @@ private fun Browse(
                                             // danach steht der Fokus auf dem Cover, das nachrückt
                                             mem.openIdx = idx.coerceAtMost(list.size - 2).coerceAtLeast(0)
                                             mem.openAt = "${selCat?.id}|$q"
-                                            if (selCat?.id == CAT_CONTINUE) app.removeContinue(sourceId, series, item.id)
-                                            else app.toggleWatch(de.aze.iptv.data.VodRef.of(sourceId, series, item))
+                                            when (selCat?.id) {
+                                                CAT_CONTINUE -> app.removeContinue(sourceId, series, item.id)
+                                                CAT_HISTORY -> app.removeHistory(sourceId, series, item.id)
+                                                else -> app.toggleWatch(de.aze.iptv.data.VodRef.of(sourceId, series, item))
+                                            }
                                             // letzter Eintrag weg: die Liste verschwindet → Markierung auf die Kategorien
                                             // (erst nach dem Neuaufbau, sonst hinge sie noch an der alten Zeile)
                                             if (list.size <= 1) scope.launch {
@@ -891,7 +929,7 @@ private fun Browse(
                                         true
                                     },
                                 ),
-                            ) { mem.openIdx = idx; mem.openAt = "${selCat?.id}|$q"; onOpen(list, idx) }
+                            ) { mem.openIdx = idx; mem.openAt = "${selCat?.id}|$q"; onOpen(list, idx, q == null && selCat?.id == CAT_HISTORY) }
                         }
                       }
                       }
@@ -924,7 +962,10 @@ private fun Browse(
     val catPanel: @Composable () -> Unit = {
         Column(
             Modifier
-                .width(if (tvLook) 300.dp else minOf(260, (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp * 0.32f).toInt()).dp)
+                .then(
+                    if (portraitLook) Modifier.fillMaxWidth()
+                    else Modifier.width(if (tvLook) 300.dp else minOf(260, (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp * 0.32f).toInt()).dp),
+                )
                 .fillMaxHeight()
                 // wie die Gruppenübersicht beim Fernsehen; Fernseher: Leiste über dem Bild
                 .then(
@@ -978,8 +1019,9 @@ private fun Browse(
                         modifier = Modifier.fillMaxWidth().then(if (isSel) Modifier.focusRequester(catFocus) else Modifier),
                         onClick = {
                             if (r.active) { selectedId = c.id; query = null } else { query = null; onSelectSource(r.src, c.id) }
-                            // Fernseher: OK = diese Kategorie, Leiste zu
+                            // Fernseher: OK = diese Kategorie, Leiste zu; Handy hochkant: gleich die Cover
                             if (tvLook) { catsOpen = false; qaLog("VOD_KATEGORIEN zu") }
+                            if (portraitLook) { catsShown = false; qaLog("VOD_KATEGORIEN zu") }
                         },
                         // OK lang gedrückt: gleich die Suche (Aziz 25.11. – nicht erst nach oben zur Suchzeile)
                         onLongClick = openSearch,
@@ -992,6 +1034,7 @@ private fun Browse(
                     ) { focused ->
                         val count = if (r.active) when (c.id) {
                             CAT_CONTINUE -> contEntries.size
+                            CAT_HISTORY -> histRefs.size
                             CAT_WATCH -> watchRefs.size
                             CAT_DL -> dlRefs.size
                             else -> counts[c.id] ?: items?.size?.takeIf { isSel }
@@ -1034,7 +1077,19 @@ private fun Browse(
         }
     }
     Box(Modifier.fillMaxWidth().weight(1f)) {
-        if (!tvLook) {
+        if (portraitLook) {
+            Row(Modifier.fillMaxSize()) {
+                if (menu) sideMenu()
+                if (menu || catsShown) catPanel()
+                else Column(Modifier.fillMaxSize()) {
+                    TvButton(
+                        "‹ Kategorien", modifier = Modifier.padding(start = 10.dp, top = 8.dp),
+                        onClick = { catsShown = true; qaLog("VOD_KATEGORIEN auf") },
+                    )
+                    gridArea(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp))
+                }
+            }
+        } else if (!tvLook) {
             Row(Modifier.fillMaxSize()) {
                 // Menü wie beim Fernsehen: schiebt sich links neben die Kategorien
                 if (menu) sideMenu()
@@ -1057,8 +1112,9 @@ private fun Browse(
                 askSearch = false
                 query = it.trim().ifEmpty { null }
                 focusHits = query != null
-                // Fernseher: Treffer über die ganze Breite (Leiste zu)
+                // Fernseher: Treffer über die ganze Breite (Leiste zu); Handy hochkant: Treffer statt Kategorien
                 if (tvLook && query != null) catsOpen = false
+                if (portraitLook && query != null) catsShown = false
             }, onCancel = { askSearch = false })
         }
     }
@@ -1528,6 +1584,7 @@ private fun DetailView(
     item: VodItem,
     series: Boolean,
     sourceId: String,
+    fromHistory: Boolean = false,
     onPlay: (Playing) -> Unit,
     onBack: () -> Unit,
     onTrailer: (List<String>) -> Unit = {},
@@ -1596,6 +1653,11 @@ private fun DetailView(
         if (inContinue) TvButton("Aus Weiterschauen entfernen", icon = LineIcon.CLOSE, onClick = {
             app.removeContinue(sourceId, series, item.id)
             // der Knopf verschwindet – Fokus auf „Abspielen“ bzw. die erste Staffel (erst nach dem Neuaufbau)
+            refocus()
+        })
+        // aus dem Verlauf geöffnet: dort wieder herausnehmen (Fernbedienung geht auch mit ☰ auf dem Cover)
+        if (fromHistory && app.inHistory(sourceId, series, item.id)) TvButton("Aus Verlauf entfernen", icon = LineIcon.CLOSE, onClick = {
+            app.removeHistory(sourceId, series, item.id)
             refocus()
         })
     }

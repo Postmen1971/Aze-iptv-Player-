@@ -79,6 +79,8 @@ fun ChannelOverlay(
     // Zähler vom Player: ▲/▼ kam an, aber die Liste hatte keinen Fokus → Fokus in die Liste holen
     focusKick: Int = 0,
     onFocusInside: (Boolean) -> Unit = {},
+    /** Startauswahl eingestellt: Zurück aus den Gruppen geht gleich zur Auswahl (kein „Nochmal Zurück = beenden“) */
+    onHome: (() -> Unit)? = null,
 ) {
     // Links in der Senderliste → Gruppen, nochmal Links → Menü (TV, Filme, Serien, Suchen, Einstellungen).
     // Zurück: Senderliste → Gruppen → App beenden.
@@ -90,6 +92,7 @@ fun ChannelOverlay(
     BackHandler {
         when {
             showMenu -> showMenu = false
+            showGroups && onHome != null -> { qaLog("START_AUSWAHL zurück (Live-TV)"); onHome() }
             showGroups -> {
                 val now = android.os.SystemClock.elapsedRealtime()
                 if (now - exitArmedAt < 2_500) onExitApp()
@@ -181,11 +184,13 @@ fun ChannelOverlay(
                 onQuit = onExitApp,
             )
         }
+        // Handy hochkant (seit 02.12. dreht das Handy mit): Liste breiter, sonst blieben für die Namen nur ~150 dp
+        val olCfg = androidx.compose.ui.platform.LocalConfiguration.current
+        val portraitList = olCfg.screenWidthDp < 600 && olCfg.screenHeightDp > olCfg.screenWidthDp
         Column(
             modifier = Modifier
                 .fillMaxHeight()
-                .widthIn(min = 240.dp)
-                .fillMaxWidth(0.27f)
+                .then(if (portraitList) Modifier.fillMaxWidth(if (showMenu) 1f else 0.8f) else Modifier.widthIn(min = 240.dp).fillMaxWidth(0.27f))
                 // Gruppenübersicht blau (wie Enigma2), Senderliste dunkel
                 .background(if (showGroups) Palette.GroupBrush else Palette.overlayBrush(0.9f))
                 .padding(horizontal = 8.dp, vertical = 12.dp),

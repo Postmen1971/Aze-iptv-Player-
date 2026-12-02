@@ -11,6 +11,32 @@ class VodLibraryTest {
     private fun show(id: String) = VodRef("s1", true, id, "Serie $id")
     private fun ep(id: String, s: Int, n: Int) = EpisodeRef(id, "Folge $n", s, n, "mp4")
 
+    /** Verlauf (Aziz 02.12.): neueste oben, eine Serie nur einmal, höchstens MAX_HISTORY */
+    @Test
+    fun verlaufNeuOben() {
+        var l = emptyList<VodRef>()
+        l = VodLibrary.afterView(l, movie("1"))
+        l = VodLibrary.afterView(l, show("7"))
+        l = VodLibrary.afterView(l, movie("2"))
+        assertEquals(listOf("2", "7", "1"), l.map { it.id })
+        // Serie nochmal (andere Folge): nach oben, nicht doppelt
+        l = VodLibrary.afterView(l, show("7"))
+        assertEquals(listOf("7", "2", "1"), l.map { it.id })
+        repeat(VodLibrary.MAX_HISTORY + 20) { l = VodLibrary.afterView(l, movie("x$it")) }
+        assertEquals(VodLibrary.MAX_HISTORY, l.size)
+    }
+
+    /** Verlauf: nie Erwachsenen-Inhalte – Kategorie (auch „X…“ mit Länder-Vorsatz) oder Titel */
+    @Test
+    fun verlaufOhneErwachsene() {
+        assertTrue(VodLibrary.historyAllowed(movie("1"), "DE | Filme Action"))
+        assertTrue(VodLibrary.historyAllowed(movie("1"), null))
+        assertTrue(!VodLibrary.historyAllowed(movie("1"), "XXX Filme"))
+        assertTrue(!VodLibrary.historyAllowed(movie("1"), "DE | XXL"))
+        assertTrue(!VodLibrary.historyAllowed(movie("1"), "Adult"))
+        assertTrue(!VodLibrary.historyAllowed(movie("1", "XXX Nacht"), "DE | Filme Action"))
+    }
+
     @Test
     fun weiterschauenNeuOben() {
         var l = emptyList<ContinueEntry>()

@@ -105,6 +105,9 @@ fun VlcVideo(
             runCatching {
                 mp.setEventListener(null)
                 mp.detachViews()
+                // sofort stumm: das Anhalten in der Warteschlange kann Sekunden dauern – solange lief der Ton weiter
+                // (z. B. beim Wechsel zu Filmen & Serien, Aziz 02.12.)
+                mp.setVolume(0)
             }
             // Anhalten/Freigeben kann bei Netz-Streams Sekunden dauern → nicht auf dem Haupt-Thread (sonst hängt die App).
             // Eine Warteschlange statt eines neuen Threads je Sender: beim schnellen Zappen laufen sonst mehrere

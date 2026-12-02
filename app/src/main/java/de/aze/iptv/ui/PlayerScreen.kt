@@ -109,6 +109,8 @@ fun PlayerScreen(
      * aber der Player holt sich dann weder Fokus noch Zurück-Taste.
      */
     active: Boolean = true,
+    /** Startauswahl eingestellt (Aziz 02.12.): Zurück aus den Gruppen führt dorthin statt die App zu beenden */
+    onHome: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -861,7 +863,10 @@ fun PlayerScreen(
             retryJob?.cancel()
             detachLive()
             player.removeListener(listener)
+            player.stop()
             player.release()
+            // z. B. Filme & Serien oder Startauswahl: Live-TV läuft nicht im Hintergrund weiter (Emulator-Test prüft das)
+            qaLog("LIVE_STOP")
         }
     }
 
@@ -1470,6 +1475,7 @@ fun PlayerScreen(
                 app = app, onClose = { overlay = false }, onOpenSettings = openSettings, onSearch = openSearch,
                 onVod = { overlay = false; onOpenVod(it) },
                 onExitApp = { activity?.finish() },
+                onHome = onHome,
                 onFootball = { overlay = false; football = true },
                 onSkorText = { overlay = false; teletext = true; skorLoading = teletextWeb == null },
                 startInGroups = overlayGroups,
@@ -1685,7 +1691,7 @@ fun PlayerScreen(
 
 
 /** Kurze Zeilen fürs Protokoll (logcat, Kennung AzeQA) – der automatische Emulator-Test liest sie mit. */
-private val qaUiNoise = arrayOf("LIST_", "ROOT_KEY", "SORT_", "SET_", "SEC_", "ARROW", "INFO_BAR", "MV_TAP", "MV_PICK", "VOD_CAT ", "OPEN_URL", "ZAP_START")
+private val qaUiNoise = arrayOf("LIST_", "ROOT_KEY", "SORT_", "SET_", "SEC_", "ARROW", "INFO_BAR", "MV_TAP", "MV_PICK", "VOD_CAT ", "OPEN_URL", "ZAP_START", "VERLAUF_", "START_AUSWAHL", "DREHUNG")
 internal fun qaLog(msg: String) {
     // Reine Bedien-Meldungen (jeder Tastendruck in der Senderliste …) braucht nur der automatische Test:
     // im normalen Build weglassen – spart bei jedem ▲▼ Arbeit und hält das Hänger-Protokoll frei für echte Hänger.
