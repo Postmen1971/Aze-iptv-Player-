@@ -53,6 +53,8 @@ fun StartChooser(
     val lastName = app.current?.channel?.name
     BoxWithConstraints(Modifier.fillMaxSize().background(Palette.ScreenBrush)) {
         val portrait = maxHeight > maxWidth
+        // außerhalb der Column ablesen (darin ist BoxWithConstraints nicht mehr der Empfänger)
+        val boxHeight = maxHeight
         val side = if (portrait) 20.dp else 48.dp
         Column(
             Modifier
@@ -90,7 +92,7 @@ fun StartChooser(
                 }
             } else {
                 // Höhe der Kacheln aus der Bildschirmhöhe (Fernseher ~516 dp, Handy quer ~360 dp)
-                val h = (maxHeight * 0.42f).coerceIn(150.dp, 260.dp)
+                val h = (boxHeight * 0.42f).coerceIn(150.dp, 260.dp)
                 Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                     tiles.forEachIndexed { i, (title, sub, icon) ->
                         StartTile(
