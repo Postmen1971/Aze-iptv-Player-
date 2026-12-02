@@ -1,4 +1,4 @@
-@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@file:kotlin.OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 
 package de.aze.iptv.ui
 
@@ -343,7 +343,7 @@ private class BrowseMemory {
     var openAt = ""
 }
 
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@kotlin.OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun Browse(
     mem: BrowseMemory,
