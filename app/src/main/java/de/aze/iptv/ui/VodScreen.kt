@@ -527,10 +527,12 @@ private fun Browse(
             .map { it.ref }.distinctBy { it.id }
     }
     val hasDl = dlRefs.isNotEmpty()
-    val shownCats = remember(hasCont, hasHist, hasWatch, hasDl, newOk, catList) {
+    // Verlauf steht IMMER da (auch leer, mit Hinweis) – Aziz 03.12.: „mir fehlt der Verlauf“ (er war noch leer und darum
+    // unsichtbar); erst sobald die Kategorien geladen sind (cats != null)
+    val shownCats = remember(hasCont, hasHist, hasWatch, hasDl, newOk, catList, cats != null) {
         buildList {
             if (hasCont) add(VodCategory(CAT_CONTINUE, "▶ Weiterschauen"))
-            if (hasHist) add(VodCategory(CAT_HISTORY, HISTORY_NAME))
+            if (hasHist || cats != null) add(VodCategory(CAT_HISTORY, HISTORY_NAME))
             if (hasDl) add(VodCategory(CAT_DL, "⬇ Heruntergeladen"))
             if (hasWatch) add(VodCategory(CAT_WATCH, "★ Merkliste"))
             if (newOk) add(VodCategory(CAT_NEW, "✦ Neu hinzugefügt"))
@@ -787,7 +789,11 @@ private fun Browse(
                 when {
                     list == null -> Text(if (q != null) "Suche …" else "Lade …", color = Palette.TextMuted, fontSize = 15.sp)
                     list.isEmpty() -> Text(
-                        if (q != null) "Nichts gefunden. Ausgeblendete Kategorien werden nicht durchsucht." else "Keine Einträge in dieser Kategorie.",
+                        when {
+                            q != null -> "Nichts gefunden. Ausgeblendete Kategorien werden nicht durchsucht."
+                            selCat?.id == CAT_HISTORY -> "Noch leer. Filme und Serien, die du mindestens 10 Sekunden schaust, erscheinen hier – neueste zuerst."
+                            else -> "Keine Einträge in dieser Kategorie."
+                        },
                         color = Palette.TextMuted, fontSize = 15.sp,
                     )
                     else -> {

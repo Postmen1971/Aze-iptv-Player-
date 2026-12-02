@@ -319,6 +319,11 @@ class Store(context: Context) {
         get() = prefs.getInt("startScreen", 0)
         set(v) = prefs.edit().putInt("startScreen", v).apply()
 
+    /** Verlauf einmal aus „Weiterschauen“ vorbelegt */
+    var vodHistorySeeded: Boolean
+        get() = prefs.getBoolean("vodHistorySeeded", false)
+        set(v) = prefs.edit().putBoolean("vodHistorySeeded", v).apply()
+
     /** Verlauf bei Filmen & Serien (VodRef-Liste als JSON) – verschlüsselt, wer will schon, dass jeder ihn mitliest */
     var vodHistory: String
         get() = prefs.getString("vodHistory", null)?.let { Secure.decrypt(it) } ?: "[]"

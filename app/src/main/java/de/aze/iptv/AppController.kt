@@ -659,6 +659,21 @@ class AppController(context: Context, outerScope: CoroutineScope) : de.aze.iptv.
     var vodHistory by mutableStateOf(de.aze.iptv.data.VodLibrary.watchFromJson(store.vodHistory))
         private set
 
+    init {
+        // Einmalig (Aziz 03.12.: „Verlauf fehlt“ – er war nach dem Update noch leer): mit den schon angefangenen Titeln
+        // aus „Weiterschauen“ füllen, neueste zuerst; Erwachsenen-Titel nicht (Kategorie prüft die Anzeige noch einmal)
+        if (!store.vodHistorySeeded) {
+            store.vodHistorySeeded = true
+            if (vodHistory.isEmpty() && vodContinue.isNotEmpty()) {
+                vodHistory = vodContinue.sortedByDescending { it.at }.map { it.ref }
+                    .filter { de.aze.iptv.data.VodLibrary.historyAllowed(it, null) }
+                    .distinctBy { Triple(it.sourceId, it.series, it.id) }
+                    .take(de.aze.iptv.data.VodLibrary.MAX_HISTORY)
+                store.vodHistory = de.aze.iptv.data.VodLibrary.watchToJson(vodHistory)
+            }
+        }
+    }
+
     /** Film bzw. Serie wurde ein paar Sekunden geschaut → oben in den Verlauf. [catName] = Kategorie, falls bekannt. */
     fun noteHistory(ref: de.aze.iptv.data.VodRef, catName: String?) {
         if (!de.aze.iptv.data.VodLibrary.historyAllowed(ref, catName)) {
