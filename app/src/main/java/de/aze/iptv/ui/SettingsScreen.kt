@@ -166,7 +166,7 @@ fun SettingsScreen(app: AppController, onClose: () -> Unit, onOpenVod: (de.aze.i
     // Handy hochkant (Aziz 02.12.): zu schmal für zwei Spalten → erst die Liste der Bereiche über die ganze Breite,
     // Antippen öffnet den Bereich über die ganze Breite, „‹ Bereiche“ oder Zurück führt zur Liste.
     val setCfg = androidx.compose.ui.platform.LocalConfiguration.current
-    val narrow = setCfg.screenWidthDp < 600 && setCfg.screenHeightDp > setCfg.screenWidthDp
+    val narrow = Device.portraitLayouts && setCfg.screenWidthDp < 600 && setCfg.screenHeightDp > setCfg.screenWidthDp
     var paneOpen by remember { mutableStateOf(false) }
     BackHandler(enabled = narrow && paneOpen) { paneOpen = false; qaLog("SET_LISTE (Zurück)") }
     // Kompakt: links die Bereiche, rechts nur der gewählte Bereich.

@@ -35,6 +35,13 @@ object Device {
      */
     var freeRotation by mutableStateOf(false)
 
+    /**
+     * Eigene Hochkant-Ansichten (Einstellungen als Liste, Filme erst Kategorien, breitere Senderliste) – seit 02.12.
+     * Immer an; nur im Emulator-Test aus, außer Test 23 (die Tests 1–12 laufen auf einem schmalen Hochkant-Bildschirm
+     * mit Fernbedienung und erwarten die gewohnte Anordnung).
+     */
+    var portraitLayouts = true
+
     val isTv: Boolean get() = kind == DeviceKind.TV
     val isTouch: Boolean get() = kind != DeviceKind.TV
     val isPhone: Boolean get() = kind == DeviceKind.PHONE

@@ -136,6 +136,7 @@ class MainActivity : ComponentActivity() {
         de.aze.iptv.ui.Device.init(applicationContext, when (qaDevice) { "tv" -> 1; "tablet" -> 2; "phone" -> 3; else -> app.deviceMode })
         orientationOn = !BuildConfig.TEST_HOOKS || qaDevice != null
         testPortrait = BuildConfig.TEST_HOOKS && intent?.getBooleanExtra("aze_test_portrait", false) == true
+        de.aze.iptv.ui.Device.portraitLayouts = !BuildConfig.TEST_HOOKS || testPortrait
         applyOrientation()
         de.aze.iptv.ui.qaLog("DEVICE ${de.aze.iptv.ui.Device.kind} (erkannt ${de.aze.iptv.ui.Device.detected}) ${resources.configuration.screenWidthDp}×${resources.configuration.screenHeightDp} dp")
         app.start()

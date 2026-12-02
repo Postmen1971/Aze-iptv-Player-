@@ -1361,7 +1361,7 @@ if wait_for "FIRST_FRAME" $((f+1)) 60 >/dev/null; then
     sleep 3; t0=$(ticks | wc -l); sleep 6; t1=$(ticks | wc -l); a2=$(audio_on)
     note "Live-TV beim Wechsel zu Filmen" "Live-Messzeilen in 6 s: $((t1-t0)) · Tonspuren aktiv: vorher $a1, in Filme $a2"
     [ "$t1" -eq "$t0" ] || fail "Filme: Live-TV läuft im Hintergrund weiter ($((t1-t0)) Messzeilen in 6 s)"
-    if [ "${a1:-0}" -gt 0 ] && [ "${a2:-0}" -gt 0 ]; then fail "Filme: Ton von Live-TV läuft im Hintergrund weiter ($a2 Tonspur(en) aktiv)"; fi
+    # (dumpsys audio zählt auch längst beendete Tonspuren mit – darum nur als Hinweis; maßgeblich sind die Messzeilen)
     shot "test22-filme-ohne-live"
   else fail "Seitenmenü: „Filme“ nicht erreicht ($(qa | grep -o 'FOCUS .*' | tail -3 | tr '\n' ' '))"; fi
 else fail "Test 22: Test-Sender startet nicht"; fi
@@ -1437,10 +1437,13 @@ if wait_for "START_AUSWAHL zeigt" $((ns+1)) 30 >/dev/null; then
   f=$(count "FIRST_FRAME")
   if tap "START Live-TV" && wait_for "FIRST_FRAME" $((f+1)) 40 >/dev/null; then
     sleep 4; shot "test23-hochkant-live"
-    if open_list; then sleep 1; shot "test23-hochkant-senderliste"; swipe_r; sleep 1; shot "test23-hochkant-gruppen"; adb shell input keyevent KEYCODE_BACK; sleep 1; adb shell input keyevent KEYCODE_BACK; sleep 1
+    bar; sleep 1; shot "test23-hochkant-knopfleiste"
+    tap "⋯ Menü" && { sleep 2; shot "test23-hochkant-schnellmenue"; adb shell input keyevent KEYCODE_BACK; sleep 1; }
+    if open_list; then sleep 1; shot "test23-hochkant-senderliste"; swipe_r; sleep 1; shot "test23-hochkant-gruppen"
+      # Zurück in den Gruppen führt zur Startauswahl (sie ist eingestellt)
+      nh=$(count "START_AUSWAHL zurück"); adb shell input keyevent KEYCODE_BACK; sleep 2
+      [ "$(count "START_AUSWAHL zurück")" -gt "$nh" ] || fail "Handy hochkant: Zurück aus den Gruppen führt nicht zur Startauswahl"
     else fail "Handy hochkant: Senderliste geht nicht auf"; fi
-    list_open && { adb shell input keyevent KEYCODE_BACK; sleep 1; }
-    bar; tap "⋯ Menü" && { sleep 2; shot "test23-hochkant-schnellmenue"; adb shell input keyevent KEYCODE_BACK; sleep 1; }
   else fail "Handy hochkant: Live-TV startet nicht"; fi
   # Filme: erst die Kategorien über die ganze Breite, Antippen → Cover, „‹ Kategorien“ → wieder die Liste
   c=$(count "VOD_CAT")
@@ -1448,7 +1451,11 @@ if wait_for "START_AUSWAHL zeigt" $((ns+1)) 30 >/dev/null; then
   sleep 6
   if tap "START Filme" && wait_for "VOD_CAT" $((c+1)) 60 >/dev/null; then
     sleep 3; shot "test23-hochkant-filme-kategorien"
-    if tap "K DE | Filme Action"; then
+    # Namen mit „|“ kann tap nicht lesen (Trennzeichen der POS-Zeile) → Mitte selbst ausrechnen
+    kxy=$(qa | grep -F "POS K DE | Filme Action|" | tail -1 | awk -F'|' '{print $(NF-3), $(NF-2)}')
+    nkz=$(count "VOD_KATEGORIEN zu")
+    [ -n "$kxy" ] && adb shell input tap $kxy; sleep 2
+    if [ "$(count "VOD_KATEGORIEN zu")" -gt "$nkz" ]; then
       sleep 4; shot "test23-hochkant-filme-cover"
       pos_visible "‹ Kategorien" || fail "Handy hochkant: „‹ Kategorien“ fehlt über den Covern"
       if tap "V 1"; then

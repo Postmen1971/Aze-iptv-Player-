@@ -186,7 +186,7 @@ fun ChannelOverlay(
         }
         // Handy hochkant (seit 02.12. dreht das Handy mit): Liste breiter, sonst blieben für die Namen nur ~150 dp
         val olCfg = androidx.compose.ui.platform.LocalConfiguration.current
-        val portraitList = olCfg.screenWidthDp < 600 && olCfg.screenHeightDp > olCfg.screenWidthDp
+        val portraitList = Device.portraitLayouts && olCfg.screenWidthDp < 600 && olCfg.screenHeightDp > olCfg.screenWidthDp
         Column(
             modifier = Modifier
                 .fillMaxHeight()

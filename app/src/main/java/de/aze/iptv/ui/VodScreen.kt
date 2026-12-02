@@ -405,7 +405,7 @@ private fun Browse(
     var catsOpen by remember { mutableStateOf(tvLook && mem.openIdx < 0) }
     // Handy hochkant (Aziz 02.12.): zu schmal für Kategorien UND Cover nebeneinander → erst die Kategorien über die
     // ganze Breite, Antippen zeigt die Cover (3 je Reihe), „‹ Kategorien“ bzw. Zurück wieder die Liste
-    val portraitLook = Device.isTouch && browseCfg.screenWidthDp < 600 && browseCfg.screenHeightDp > browseCfg.screenWidthDp
+    val portraitLook = Device.portraitLayouts && Device.isTouch && browseCfg.screenWidthDp < 600 && browseCfg.screenHeightDp > browseCfg.screenWidthDp
     var catsShown by remember { mutableStateOf(mem.openIdx < 0) }
     // Cover, auf das die Markierung zurückgeht, wenn die Kategorien-Leiste zugeht
     val posterFirst = remember { FocusRequester() }

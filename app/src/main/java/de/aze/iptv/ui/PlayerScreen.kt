@@ -1131,7 +1131,9 @@ fun PlayerScreen(
                 // Zurück in Suche, Fußball, Werkzeugen: gleich an die Zurück-Behandlung des Fensters. Sonst nahm Compose
                 // den ersten Druck nur, um die Markierung aus dem Fenster aufs Fernsehbild zu „verlassen“ – man musste
                 // zweimal Zurück drücken (Emulator-Test 30.11.; das Schnellmenü macht es selbst).
-                if (e.key == androidx.compose.ui.input.key.Key.Back && !teletext && (search || football || tool != 0 || matchZap != null)) {
+                // Ebenso in der Senderliste (02.12., Emulator-Test 22: Zurück in der Liste erreichte nie „Gruppen“ bzw.
+                // die Startauswahl – Compose nahm jeden Druck nur zum Verlassen der Markierung, die Liste holte sie zurück)
+                if (e.key == androidx.compose.ui.input.key.Key.Back && !teletext && (search || football || tool != 0 || matchZap != null || overlay)) {
                     if (e.type == KeyEventType.KeyUp) backDispatcher?.onBackPressed()
                     return@onPreviewKeyEvent true
                 }
