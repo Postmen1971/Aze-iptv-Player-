@@ -664,11 +664,11 @@ internal fun SideMenu(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier.padding(start = 10.dp, bottom = if (short) 10.dp else 26.dp),
         ) {
-            AzeLogo(28.dp)
-            // unter dem Schriftzug: Uhrzeit mit Datum
+            AzeLogo(30.dp)
+            // wie in den Einstellungen und auf der Startseite: Name, darunter Uhrzeit mit Datum (einheitlich, 02.12.)
             Column {
-                AzeWordmark(18.sp)
-                AzeClock(13.sp)
+                Text("Aze-IPTV", color = Palette.Text, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                AzeClock(12.sp)
             }
         }
 

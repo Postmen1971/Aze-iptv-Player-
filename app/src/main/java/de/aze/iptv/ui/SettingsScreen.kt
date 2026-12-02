@@ -176,7 +176,8 @@ fun SettingsScreen(app: AppController, onClose: () -> Unit, onOpenVod: (de.aze.i
             modifier = Modifier
                 .then(
                     if (narrow) Modifier.fillMaxWidth()
-                    else Modifier.width(minOf(250, (setCfg.screenWidthDp * 0.38f).toInt()).dp),
+                    // 280 statt 250: „Senderliste & Favoriten“ wurde am Fernseher abgeschnitten
+                    else Modifier.width(minOf(280, (setCfg.screenWidthDp * 0.38f).toInt()).dp),
                 )
                 .fillMaxHeight()
                 .background(Palette.PanelDark)

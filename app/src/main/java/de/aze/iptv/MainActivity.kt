@@ -186,7 +186,18 @@ class MainActivity : ComponentActivity() {
             app.testSkorText = intent?.getBooleanExtra("aze_test_skortext", false) == true
             if (intent?.getBooleanExtra("aze_test_football", false) == true) app.pendingFootball = true
             // Herzschlag aus dem Haupt-Thread alle 0,25 s: Lücken > 1,5 s = App hing (prüft der Emulator-Test)
-            lifecycleScope.launch { while (true) { kotlinx.coroutines.delay(250); lastBeat = android.os.SystemClock.uptimeMillis(); de.aze.iptv.ui.qaLog("BEAT ${beatNo++}") } }
+            // Herzschlag am Haupt-Thread für den ganzen Prozess (nicht an die Activity gebunden): auch wenn die App per Zurück
+            // beendet und gleich wieder geöffnet wird (Durcheinander-Test), zeigt eine Lücke nur echtes Hängen
+            if (!beatOn) {
+                beatOn = true
+                val h = android.os.Handler(android.os.Looper.getMainLooper())
+                h.post(object : Runnable {
+                    override fun run() {
+                        lastBeat = android.os.SystemClock.uptimeMillis(); de.aze.iptv.ui.qaLog("BEAT ${beatNo++}")
+                        h.postDelayed(this, 250)
+                    }
+                })
+            }
             // Stockt der Haupt-Thread > 1 s: festhalten, WO er gerade hängt (zeigt der Emulator-Test als STALL)
             if (!stallWatch) {
                 stallWatch = true
@@ -730,6 +741,7 @@ private val coverKeepScope = kotlinx.coroutines.CoroutineScope(
 // fortlaufende Nummer: sonst fasst Android gleiche Protokollzeilen zusammen („chatty“) und es sähe nach Hängern aus
 private var beatNo = 0L
 @Volatile private var stallWatch = false
+private var beatOn = false
 @Volatile private var loopGuarded = false
 
 /**

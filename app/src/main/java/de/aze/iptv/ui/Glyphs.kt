@@ -30,45 +30,66 @@ import androidx.compose.ui.unit.em
  * Die Texte selbst bleiben gleich (auch fürs Protokoll und den Emulator-Test): nur die Anzeige ändert sich.
  */
 object Glyphs {
-    private val icons: Map<Char, LineIcon> = mapOf(
-        '★' to LineIcon.STAR,
-        '⬇' to LineIcon.DOWNLOAD,
-        '✓' to LineIcon.CHECK,
-        '↺' to LineIcon.RECENT,
-        '⟳' to LineIcon.FORWARD,
-        '☰' to LineIcon.MENU,
-        '▲' to LineIcon.UP,
-        '▼' to LineIcon.DOWN,
-        '◀' to LineIcon.LEFT,
-        '▶' to LineIcon.RIGHT,
-        '✕' to LineIcon.CLOSE,
-        '⏸' to LineIcon.PAUSE,
+    /** Zeichen (als Unicode-Codepunkt, auch Emoji außerhalb der Grundebene wie 📺 🔍) → Linien-Symbol */
+    private val icons: Map<Int, LineIcon> = mapOf(
+        '★'.code to LineIcon.STAR,
+        '⬇'.code to LineIcon.DOWNLOAD,
+        '✓'.code to LineIcon.CHECK,
+        '↺'.code to LineIcon.RECENT,
+        '⟳'.code to LineIcon.FORWARD,
+        '☰'.code to LineIcon.MENU,
+        '▲'.code to LineIcon.UP,
+        '▼'.code to LineIcon.DOWN,
+        '◀'.code to LineIcon.LEFT,
+        '▶'.code to LineIcon.RIGHT,
+        '✕'.code to LineIcon.CLOSE,
+        '⏸'.code to LineIcon.PAUSE,
+        // bunte Emoji in Knöpfen (Touch-Leisten) – einheitlich als Linien-Symbol (Optik-Durchsicht 02.12.)
+        0x1F4FA to LineIcon.TV,        // 📺
+        0x1F50D to LineIcon.SEARCH,    // 🔍
+        0x2699 to LineIcon.SETTINGS,   // ⚙
+        0x26BD to LineIcon.FOOTBALL,   // ⚽
+        0x22EF to LineIcon.MORE,       // ⋯
     )
 
-    fun has(text: String): Boolean = text.any { it in icons }
+    fun has(text: String): Boolean {
+        var i = 0
+        while (i < text.length) {
+            val cp = text.codePointAt(i)
+            if (cp in icons) return true
+            i += Character.charCount(cp)
+        }
+        return false
+    }
 
     /**
      * Welches Symbol an Stelle [i]: „▶ Weiterschauen“ (▶ vorn mit Leerzeichen dahinter) = Abspielen,
      * sonst ist ▶ die Pfeiltaste nach rechts („◀ ▶ wählen“, „▶ zu den Sendern“).
      */
     fun iconAt(text: String, i: Int): LineIcon? {
-        val c = text[i]
-        if (c == '▶' && text.substring(0, i).isBlank() && i + 1 < text.length && text[i + 1] == ' ') return LineIcon.PLAY
-        return icons[c]
+        val cp = text.codePointAt(i)
+        if (cp == '▶'.code && text.substring(0, i).isBlank() && i + 1 < text.length && text[i + 1] == ' ') return LineIcon.PLAY
+        return icons[cp]
     }
 
     /** Text mit Platzhaltern an den Symbol-Stellen; das Zeichen selbst bleibt als Ersatztext (Bedienungshilfen, Test) */
     fun build(text: String): Pair<AnnotatedString, Map<String, LineIcon>> {
         val used = HashMap<String, LineIcon>()
         val a = buildAnnotatedString {
-            text.forEachIndexed { i, c ->
+            var i = 0
+            while (i < text.length) {
+                val cp = text.codePointAt(i)
+                val n = Character.charCount(cp)
                 val icon = iconAt(text, i)
-                if (icon == null) append(c)
-                else {
+                if (icon == null) {
+                    // Variante-Zeichen (U+FE0F) direkt hinter einem ersetzten Emoji weglassen
+                    if (!(cp == 0xFE0F && i > 0 && iconAt(text, text.offsetByCodePoints(i, -1)) != null)) append(text, i, i + n)
+                } else {
                     val id = "g" + icon.name
                     used[id] = icon
-                    appendInlineContent(id, c.toString())
+                    appendInlineContent(id, text.substring(i, i + n))
                 }
+                i += n
             }
         }
         return a to used

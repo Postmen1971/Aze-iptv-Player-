@@ -1484,6 +1484,109 @@ hang_check "Handy hochkant" "$T23"
 adb shell am start -S -n $PKG/.MainActivity >/dev/null; sleep 3
 adb shell wm size reset; adb shell wm density reset
 
+# ═══ Durcheinander-Test (Aziz 02.12.: „in den Menüs hin und her, aus Versehen was Falsches drücken, OK wo nichts ist –
+#     bleibt er hängen, kommt man nicht zurück oder vor?“). Zufällige Tasten mit festem Startwert (jeder Lauf gleich,
+#     Fehler lassen sich nachstellen). Nach jedem Durchgang: läuft die App, hing sie (Herzschlag), kommt eine Taste
+#     noch an, und führt Zurück wieder heraus?
+in_front() { adb shell dumpsys window 2>/dev/null | grep -E "mCurrentFocus|mFocusedApp" | grep -q "$PKG"; }
+# Reaktionen der App auf Tasten (Markierung bewegt, Liste auf/zu, Bereich gewechselt, Sender gewechselt, Film-Taste …)
+REACT=': (FOCUS |ZAP_START|LIST_OPEN|LIST_CLOSED|VOD_KATEGORIEN|VOD_KEY|SET_PANE|SET_LISTE|QM_|START_AUSWAHL|MV_|SEC_|SKOR_|VOD_WISCHEN|RAND_HALT|VOD_PLAY|VOD_SUCHE|PLAYLIST_|GONE QM)'
+reacts() { qa | grep -cE "$REACT" || true; }
+# Taste kommt an? DOWN, UP, RIGHT, LEFT nacheinander, bis sich etwas tut
+probe() {
+  local r0 k; r0=$(reacts)
+  for k in 20 19 22 21; do adb shell input keyevent $k; sleep 1.2; [ "$(reacts)" -gt "$r0" ] && return 0; done
+  return 1
+}
+# zufällige Tasten: Pfeile und OK häufig, Zurück/Menü/Farben/Ziffern/Programm seltener, ab und zu OK lang
+RANDOM=4711
+rand_keys() {  # $1 = Anzahl – in Häppchen zu 6, damit eine Rückkehr zum Startbildschirm von Android nicht weiter bedient wird
+  local n=$1 i k cmd="" left=0
+  local pool=(19 19 19 20 20 20 21 21 21 22 22 22 23 23 23 4 82 166 167 8 12 183 184 186 165 85 LONG)
+  for i in $(seq 1 "$n"); do
+    k=${pool[$((RANDOM % ${#pool[@]}))]}
+    if [ "$k" = LONG ]; then cmd="$cmd input keyevent --longpress 23; sleep 0.4;"; else cmd="$cmd input keyevent $k; sleep 0.25;"; fi
+    left=$((left+1))
+    if [ "$left" -ge 6 ] || [ "$i" -eq "$n" ]; then
+      adb shell "$cmd" >/dev/null 2>&1; cmd=""; left=0
+      if ! in_front; then DX_OUT=$((DX_OUT+1)); adb shell am start -n $PKG/.MainActivity >/dev/null; sleep 3; fi
+    fi
+  done
+}
+# ein Durchgang: Startzustand herstellen ($2 = am-start-Zusätze), $3 zufällige Tasten, dann prüfen
+durcheinander() {
+  local name="$1" extra="$2" n="$3" since stalls g
+  since=$(date +%H:%M:%S)
+  # shellcheck disable=SC2086
+  adb shell am start -S -n $PKG/.MainActivity --es aze_test_device tv $extra >/dev/null; sleep 8
+  local st0; st0=$(count "STALL ")
+  rand_keys "$n"
+  sleep 2
+  alive || { fail "Durcheinander „$name“: App läuft nicht mehr"; adb shell am start -n $PKG/.MainActivity >/dev/null; sleep 4; return; }
+  in_front || { DX_OUT=$((DX_OUT+1)); adb shell am start -n $PKG/.MainActivity >/dev/null; sleep 3; }
+  g=$(beat_gap "$since")
+  stalls=$(( $(count "STALL ") - st0 ))
+  log "Durcheinander „$name“: längste Herzschlag-Lücke ${g} s, Hänger-Meldungen $stalls"
+  awk -v g="$g" 'BEGIN { exit !(g > 2.5) }' && fail "Durcheinander „$name“: App hing ${g} s (Herzschlag) – $(qa | grep 'STALL ' | tail -1 | sed 's/.*AzeQA[^:]*: //' | cut -c1-300)"
+  if probe; then DX_OK=$((DX_OK+1)); else
+    # Ausweg suchen: bis zu 6× Zurück, danach muss eine Taste wieder ankommen (oder die App ist regulär zu)
+    shot "durcheinander-$name-keine-reaktion"
+    local i ok=0
+    for i in 1 2 3 4 5 6; do
+      adb shell input keyevent KEYCODE_BACK; sleep 1.5
+      in_front || { ok=1; break; }
+      probe && { ok=1; break; }
+    done
+    if [ "$ok" -eq 1 ]; then DX_BACK=$((DX_BACK+1)); note "Durcheinander „$name“" "Tasten kamen erst nach ${i}× Zurück wieder an – Stelle: $(qa | grep -o 'FOCUS .*' | tail -1)"
+    else fail "Durcheinander „$name“: hängt fest – keine Taste kommt mehr an, auch nicht nach 6× Zurück ($(qa | grep -E "$REACT" | tail -3 | sed 's/.*AzeQA[^:]*: //' | tr '\n' ' '))"; fi
+  fi
+  shot "durcheinander-$name"
+}
+
+log "== Test 24: Durcheinander mit der Fernbedienung (zufällige und falsche Tasten in allen Bereichen)"
+T24=$(date +%H:%M:%S); DX_OK=0; DX_BACK=0; DX_OUT=0
+adb shell wm size 540x960; adb shell wm density 160; sleep 2
+durcheinander "live" "" 70
+durcheinander "startauswahl" "--ei aze_test_start_screen 1" 70
+durcheinander "filme" "--es aze_test_xtream http://10.0.2.2:8090 --ez aze_test_vod true" 80
+durcheinander "serien" "--es aze_test_xtream http://10.0.2.2:8090 --ez aze_test_vod true --ez aze_test_series true" 80
+durcheinander "live-2" "" 90
+durcheinander "einstellungen" "--ez aze_test_settings true" 70
+note "Durcheinander (Fernbedienung)" "6 Durchgänge · danach Tasten sofort angekommen: $DX_OK · erst nach Zurück: $DX_BACK · App per Zurück verlassen und neu geöffnet: $DX_OUT"
+alive || fail "Durcheinander: App am Ende nicht mehr da"
+hang_check "Durcheinander (Fernbedienung)" "$T24"
+adb shell wm size reset; adb shell wm density reset
+
+log "== Test 25: Durcheinander mit dem Finger (Android-Monkey: zufälliges Tippen und Wischen) – Handy hochkant und Tablet"
+T25=$(date +%H:%M:%S)
+monkey_run() {  # $1 Name, $2 Start-Zusätze, $3 Ereignisse
+  local name="$1" extra="$2" ev="$3" out
+  # shellcheck disable=SC2086
+  adb shell am start -S -n $PKG/.MainActivity $extra >/dev/null; sleep 8
+  local since; since=$(date +%H:%M:%S)
+  # keine System-Tasten (Home/Zurück), kein Drehen, keine Rechte-Änderungen – nur Tippen, Wischen, Pfeile/OK/Menü
+  out=$(timeout 420 adb shell monkey -p $PKG -s 4711 --throttle 220 --pct-touch 57 --pct-motion 20 --pct-nav 6 --pct-majornav 10 \
+    --pct-syskeys 0 --pct-appswitch 4 --pct-anyevent 0 --pct-trackball 0 --pct-flip 0 --pct-pinchzoom 3 --pct-rotation 0 --pct-permission 0 \
+    -v "$ev" 2>&1 | tail -25)
+  echo "$out" | tail -4
+  echo "$out" | grep -qE "// CRASH|// NOT RESPONDING" && fail "Monkey „$name“: Absturz oder „reagiert nicht“ – $(echo "$out" | grep -E '// CRASH|// NOT RESPONDING|Exception' | head -3 | tr '\n' ' ')"
+  echo "$out" | grep -q "Events injected" || note "Monkey „$name“" "$(echo "$out" | tail -6)"
+  sleep 2
+  alive || { fail "Monkey „$name“: App läuft danach nicht mehr"; return; }
+  local g; g=$(beat_gap "$since")
+  log "Monkey „$name“: längste Herzschlag-Lücke ${g} s"
+  awk -v g="$g" 'BEGIN { exit !(g > 2.5) }' && fail "Monkey „$name“: App hing ${g} s (Herzschlag)"
+  shot "monkey-$name"
+}
+adb shell wm size 576x1280; adb shell wm density 235; sleep 2
+monkey_run "handy-hochkant" "--es aze_test_device phone --ez aze_test_portrait true --ei aze_test_start_screen 1" 700
+adb shell settings put system accelerometer_rotation 0; adb shell settings put system user_rotation 1
+adb shell wm size 1920x1200; adb shell wm density 240; sleep 2
+monkey_run "tablet" "--es aze_test_device tablet" 700
+adb shell wm size reset; adb shell wm density reset
+alive || adb shell am start -n $PKG/.MainActivity >/dev/null
+hang_check "Durcheinander (Finger)" "$T25"
+
 log "== Absturz-Prüfung"
 alive || fail "App ist am Ende nicht mehr da"
 if adb logcat -d -b crash | grep -q "$PKG"; then

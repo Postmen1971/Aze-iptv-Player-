@@ -897,7 +897,8 @@ private fun Browse(
                             val anchor by remember(idx, focusedIdx) { androidx.compose.runtime.derivedStateOf { tvLook && focusedIdx.intValue == idx } }
                             PosterCard(
                                 item, number = idx + 1, resumed = !series && app.resumeOf("m:$sourceId:${item.id}") > 0, series = series,
-                                tvBar = tvLook,
+                                // gleiche Karte auf Fernseher, Tablet und Handy (einheitlich, 02.12.)
+                                tvBar = true,
                                 onFocus = { heroState.value = item; focusedIdx.intValue = idx },
                                 // OK lang gedrückt: Suche öffnen, egal wie weit unten man in den Kacheln ist
                                 onLongClick = openSearch,
@@ -1793,7 +1794,7 @@ private fun DetailView(
                         }
                         (i?.rating ?: item.rating)?.toDoubleOrNull()?.takeIf { it > 0 }?.let { r ->
                             Box(Modifier.height(26.dp).background(Palette.Raised, RoundedCornerShape(6.dp)).padding(horizontal = 9.dp), contentAlignment = Alignment.Center) {
-                                GlyphText("★ ${"%.1f".format(r)}/10", color = Palette.Text, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                GlyphText("★ ${String.format(java.util.Locale.GERMANY, "%.1f", r)}/10", color = Palette.Text, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                             }
                         }
                         if (meta.isNotEmpty()) Box(Modifier.height(26.dp), contentAlignment = Alignment.CenterStart) {
@@ -2701,6 +2702,8 @@ private fun VodPlayer(
                 uiTick++
                 val code = e.key.nativeKeyCode
                 val repeat = e.nativeKeyEvent.repeatCount
+                // Emulator-Test (Durcheinander-Test): Taste kam im Film-Player an (nur Test-Build, siehe qaUiNoise)
+                if (repeat == 0) qaLog("VOD_KEY $code")
                 // Medientasten gehen immer
                 when (code) {
                     AndroidKeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> { togglePause(); showUi = true; return@onPreviewKeyEvent true }
