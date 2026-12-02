@@ -21,6 +21,7 @@ import de.aze.iptv.ui.Palette
 import de.aze.iptv.ui.Schemes
 import androidx.compose.runtime.mutableStateListOf
 import de.aze.iptv.data.NumberedChannel
+import de.aze.iptv.data.ChannelGroup
 import de.aze.iptv.data.Numbering
 import de.aze.iptv.data.PlaylistSource
 import de.aze.iptv.data.Repository
@@ -1518,6 +1519,29 @@ class AppController(context: Context, outerScope: CoroutineScope) : de.aze.iptv.
 
     private var saveLastJob: Job? = null
 
+    /**
+     * Woraus man gerade schaut – bestimmt das Zappen (Aziz 03.12.): aus den Favoriten nur durch die Favoriten, aus
+     * „Zuletzt gesehen“ nur durch diese Liste (in der Reihenfolge, wie sie beim Auswählen war – sie ändert sich ja beim
+     * Schauen). Sonst wie eingestellt (alle Sender bzw. nur in der Gruppe).
+     */
+    enum class ZapScope { NORMAL, FAVORITES, RECENT }
+
+    var zapScope = ZapScope.NORMAL
+        private set
+    private var recentSnapshot: List<String> = emptyList()
+
+    /** Sender aus der Senderliste: merkt sich, aus welcher Liste (Favoriten / „Zuletzt gesehen“ / normal) */
+    fun playFrom(channel: NumberedChannel, group: ChannelGroup?) {
+        zapScope = when {
+            group?.isFavorites == true -> ZapScope.FAVORITES
+            group?.isRecent == true -> ZapScope.RECENT
+            else -> ZapScope.NORMAL
+        }
+        if (zapScope == ZapScope.RECENT) recentSnapshot = group?.channels?.map { it.channel.key }.orEmpty()
+        de.aze.iptv.ui.qaLog("ZAP_BEREICH $zapScope")
+        play(channel)
+    }
+
     fun play(channel: NumberedChannel) {
         waitForChoice = false
         val before = current?.channel?.key
@@ -1551,6 +1575,20 @@ class AppController(context: Context, outerScope: CoroutineScope) : de.aze.iptv.
     }
 
     fun step(delta: Int) {
+        // Aus den Favoriten bzw. „Zuletzt gesehen“ gewählt: nur darin weiter (Aziz 03.12.)
+        val cur0 = current
+        if (cur0 != null && zapScope != ZapScope.NORMAL) {
+            val list: List<NumberedChannel> = when (zapScope) {
+                ZapScope.FAVORITES -> lineup.groups.firstOrNull { it.isFavorites }?.channels.orEmpty()
+                else -> recentSnapshot.mapNotNull { lineup.byKey[it] }
+            }
+            val i = list.indexOfFirst { it.channel.key == cur0.channel.key }
+            if (i >= 0 && list.size > 1) {
+                play(list[Math.floorMod(i + delta, list.size)])
+                return
+            }
+            if (i < 0) zapScope = ZapScope.NORMAL // Sender steht dort nicht mehr (z. B. aus den Favoriten entfernt)
+        }
         // Auf Wunsch nur innerhalb der Gruppe des laufenden Senders zappen
         if (zapInGroup) {
             val cur = current
@@ -1579,6 +1617,9 @@ class AppController(context: Context, outerScope: CoroutineScope) : de.aze.iptv.
     /** Direktwahl: true, wenn es die Nummer gibt. */
     fun playNumber(number: Int): Boolean {
         val target = lineup.byNumber[number] ?: return false
+        // Favoriten-Nummer gewählt: weiter in den Favoriten zappen, sonst normal
+        val favCount = lineup.groups.firstOrNull { it.isFavorites }?.channels?.size ?: 0
+        zapScope = if (number <= favCount) ZapScope.FAVORITES else ZapScope.NORMAL
         play(target)
         return true
     }

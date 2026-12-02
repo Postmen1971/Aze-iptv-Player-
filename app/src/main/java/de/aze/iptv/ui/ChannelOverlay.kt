@@ -450,7 +450,8 @@ fun ChannelOverlay(
                                 onFocus = { focusedIdx = index; qaLog("LIST_ITEM_FOCUS $index") },
                                 qaName = "C " + nc.channel.name,
                                 onClick = {
-                                    app.play(nc)
+                                    // merkt sich die Liste fürs Zappen (Favoriten / „Zuletzt gesehen“ / normal)
+                                    app.playFrom(nc, group)
                                     onClose()
                                 },
                                 // am Handy/Tablet in „Zuletzt gesehen“: lange antippen = aus der Liste entfernen

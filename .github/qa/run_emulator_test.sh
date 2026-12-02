@@ -1195,6 +1195,24 @@ if focus_to "G Zuletzt gesehen" KEYCODE_DPAD_UP 14; then
       focus_to "Leeren" KEYCODE_DPAD_RIGHT 3; adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 2; shot "test19-geleert"
       [ "$(count "RECENT_CLEAR")" -gt "$c0" ] || fail "Zuletzt gesehen: „Liste leeren“ hat nichts getan"
     else fail "Zuletzt gesehen: „Liste leeren“ nicht erreichbar ($(qa | grep -o 'FOCUS .*' | tail -1))"; fi
+    # Zappen nur in den Favoriten (Aziz 03.12.): Sender aus „Favoriten“ gewählt → Programm +/- bleibt in den Favoriten
+    adb shell input keyevent KEYCODE_BACK; sleep 2
+    if focus_to "G Favoriten" KEYCODE_DPAD_UP 14; then
+      n0=$(qa | wc -l)
+      adb shell input keyevent KEYCODE_DPAD_RIGHT; sleep 2
+      favs=$(qa | tail -n +$((n0+1)) | grep -oE ": POS C [^|]+" | sed 's/: POS C //' | sort -u)
+      nb=$(count "ZAP_BEREICH FAVORITES")
+      adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 3
+      [ "$(count "ZAP_BEREICH FAVORITES")" -gt "$nb" ] || fail "Favoriten-Zappen: Auswahl aus den Favoriten nicht erkannt"
+      raus=""
+      for i in 1 2 3 4; do
+        adb shell input keyevent KEYCODE_CHANNEL_UP; sleep 2
+        z=$(qa | grep -o "ZAP_START .*" | tail -1 | sed 's/ZAP_START //')
+        echo "$favs" | grep -qxF "$z" || raus="$raus $z"
+      done
+      note "Favoriten-Zappen" "Favoriten: $(echo "$favs" | tr '\n' ',') · gezappt bis: $(qa | grep -o 'ZAP_START .*' | tail -4 | sed 's/ZAP_START //' | tr '\n' ',')"
+      [ -z "$raus" ] || fail "Favoriten-Zappen: Programm + verließ die Favoriten ($raus)"
+    else note "Favoriten-Zappen" "Gruppe „Favoriten“ nicht erreicht ($(qa | grep -o 'FOCUS .*' | tail -2 | tr '\n' ' ')) – nicht geprüft"; fi
   else fail "Zuletzt gesehen: Knöpfe mit ▲ nicht erreichbar ($(qa | grep -o 'FOCUS .*' | tail -2 | tr '\n' ' '))"; fi
 else fail "Zuletzt gesehen: Gruppe in der Übersicht nicht gefunden ($(qa | grep -o 'FOCUS .*' | tail -2 | tr '\n' ' '))"; fi
 alive || fail "Zuletzt gesehen: App nicht mehr da"
