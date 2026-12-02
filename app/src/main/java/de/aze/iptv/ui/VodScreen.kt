@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+
 package de.aze.iptv.ui
 
 import kotlinx.coroutines.flow.first
