@@ -322,6 +322,9 @@ fun Focusable(
     content: @Composable (focused: Boolean) -> Unit,
 ) {
     var focused by remember { mutableStateOf(false) }
+    // für die Markierungs-Rettung: ist überhaupt irgendein Knopf/eine Zeile markiert?
+    val rescueToken = remember { Any() }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { FocusRescue.released(rescueToken) } }
     val qaMod = Modifier.qaPos(qaName)
     // Test: ändert sich die Aufschrift eines markierten Knopfs (z. B. „⬇ 45 %“ → „✓ Auf dem Gerät“), neu melden –
     // sonst sucht der Test mit dem alten Namen
@@ -337,6 +340,7 @@ fun Focusable(
             .then(qaMod)
             .onFocusChanged {
                 focused = it.isFocused
+                if (it.isFocused) FocusRescue.gained(rescueToken) else FocusRescue.released(rescueToken)
                 if (it.isFocused) onFocus?.invoke()
                 if (it.isFocused && qaName != null && de.aze.iptv.BuildConfig.TEST_HOOKS) qaLog("FOCUS $qaName")
             }

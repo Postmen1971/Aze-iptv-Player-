@@ -491,6 +491,25 @@ class MainActivity : ComponentActivity() {
      * Bild-im-Bild (Handy/Tablet, Aziz 25.11.): Home-Taste oder App-Wechsel, während ein Sender oder Film läuft →
      * weiter im kleinen Fenster. Abschaltbar in den Einstellungen; am Fernseher nie.
      */
+    /**
+     * Menütaste (☰), die die App selbst nicht braucht: NICHT an Android weiterreichen. Durcheinander-Test 03.12.:
+     * nach einer solchen Menütaste kamen Pfeiltasten und Zurück eine Zeit lang gar nicht mehr in der App an
+     * (Android öffnete sein eigenes, unsichtbares Menü), erst ein Zurück löste das.
+     */
+    override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent): Boolean =
+        if (keyCode == android.view.KeyEvent.KEYCODE_MENU) true else super.onKeyDown(keyCode, event)
+
+    override fun onKeyUp(keyCode: Int, event: android.view.KeyEvent): Boolean {
+        if (keyCode == android.view.KeyEvent.KEYCODE_MENU) {
+            if (BuildConfig.TEST_HOOKS) de.aze.iptv.ui.qaLog("MENU_ABGEFANGEN")
+            return true
+        }
+        return super.onKeyUp(keyCode, event)
+    }
+
+    override fun onKeyLongPress(keyCode: Int, event: android.view.KeyEvent): Boolean =
+        if (keyCode == android.view.KeyEvent.KEYCODE_MENU) true else super.onKeyLongPress(keyCode, event)
+
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
         if (!::app.isInitialized || !app.pip || !de.aze.iptv.ui.Device.isTouch || !pipSupported()) return
