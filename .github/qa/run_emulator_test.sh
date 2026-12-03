@@ -1627,9 +1627,16 @@ adb shell am start -S -n $PKG/.MainActivity --es aze_test_device tv --es aze_tes
 sleep 3; wait_for "FIRST_FRAME" $((n+1)) 40 >/dev/null; sleep 6
 adb shell input keyevent KEYCODE_DPAD_LEFT; sleep 2    # Senderliste
 adb shell input keyevent KEYCODE_DPAD_LEFT; sleep 2    # Gruppen
-shot "test26-playlist-kopfzeilen"
-pos_visible "P Zweiter Anbieter" || fail "Playlist-Kopfzeilen: „Zweiter Anbieter“ fehlt in der Gruppenübersicht ($(qa | grep -o 'POS P .*' | tail -3 | tr '\n' ' '))"
-adb shell input keyevent KEYCODE_DPAD_RIGHT; sleep 2   # Sender der markierten Gruppe
+# die erste Playlist hat 27 Gruppen – zuklappen, dann steht die Kopfzeile des zweiten Anbieters darunter im Bild
+if focus_to "P Test" KEYCODE_DPAD_DOWN 5; then
+  adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 2
+  shot "test26-playlist-kopfzeilen"
+  pos_visible "P Zweiter Anbieter" || fail "Playlist-Kopfzeilen: „Zweiter Anbieter“ fehlt in der Gruppenübersicht ($(qa | grep -o 'POS P .*' | tail -3 | tr '\n' ' '))"
+  adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 2   # wieder aufklappen
+else fail "Playlist-Kopfzeilen: Kopfzeile „Test“ nicht erreichbar ($(qa | grep -o 'FOCUS .*' | tail -1))"; fi
+# eine normale Gruppe (in „Favoriten“ gibt es absichtlich kein „Ausblenden“)
+focus_to "G QA" KEYCODE_DPAD_DOWN 4 || fail "Gruppe QA nicht erreichbar ($(qa | grep -o 'FOCUS .*' | tail -1))"
+adb shell input keyevent KEYCODE_DPAD_RIGHT; sleep 2   # Sender der Gruppe
 adb shell input keyevent KEYCODE_DPAD_DOWN; sleep 1.5
 nm=$(count "SENDER_MENUE"); fa=$(count "FAVORIT an")
 adb shell input keyevent --longpress KEYCODE_DPAD_CENTER; sleep 2
