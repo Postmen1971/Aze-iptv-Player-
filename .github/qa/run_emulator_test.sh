@@ -859,7 +859,8 @@ fi
 alive || fail "Touch: App nach Fußball weg"
 # Schnellmenü: Infoleiste umschalten
 # (seit dem neuen Schnellmenü steht die Infoleiste unter „Mehr …“)
-bar; tap "⋯ Menü" && { tap "QM Mehr" && tap "QM Infoleiste" || fail "Touch: Schnellmenü – „Mehr …“ / „Infoleiste“ nicht antippbar"; adb shell input keyevent KEYCODE_BACK; sleep 1; adb shell input keyevent KEYCODE_BACK; sleep 1; }
+# zweimal: aus und wieder an (sonst fehlte die Infoleiste in Test 14 am Handy)
+bar; tap "⋯ Menü" && { tap "QM Mehr" && tap "QM Infoleiste" && sleep 1 && tap "QM Infoleiste" || fail "Touch: Schnellmenü – „Mehr …“ / „Infoleiste“ nicht antippbar"; adb shell input keyevent KEYCODE_BACK; sleep 1; adb shell input keyevent KEYCODE_BACK; sleep 1; }
 note "Touch-Test" "$(qa | grep -E "SET_|SORT_OPEN|SORT_CLOSE|LIST_OPEN|MV_|FIRST_FRAME" | tail -40)"
 alive || fail "Touch: App nicht mehr da"
 hang_check "Touch" "$T13"
