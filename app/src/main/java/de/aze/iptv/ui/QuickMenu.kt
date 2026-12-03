@@ -124,6 +124,7 @@ fun QuickMenu(items: List<QuickItem>, style: Int, subtitle: String?, onClose: ()
     )
     Box(
         modifier = Modifier.fillMaxSize()
+            .softAppear()
             // Zurück hier selbst auswerten: sonst nahm Compose den ersten Druck nur zum „Verlassen“ der Markierung
             // und das Menü blieb offen (Emulator-Test 30.11.). Jede Taste hält das Menü außerdem offen.
             .onPreviewKeyEvent { e ->

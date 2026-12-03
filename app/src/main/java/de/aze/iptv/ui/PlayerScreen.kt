@@ -1728,50 +1728,58 @@ internal fun ZapBar(app: AppController, cur: de.aze.iptv.data.NumberedChannel, q
     val prog = app.epg.now(cur.channel)
     val next = app.epg.next(cur.channel)
     val hm = remember { java.text.SimpleDateFormat("HH:mm", java.util.Locale.GERMANY) }
+    // Aziz 03.12.: dezenter und einen Tick kleiner – gleiche Schriftgrößen, aber weniger Innenabstand, engere Zeilen,
+    // dünnerer Balken, durchsichtiger Hintergrund mit weichem Verlauf nach oben, Schrift etwas weniger dick
+    val shape = RoundedCornerShape(Palette.barRadius)
     Row(
         modifier
             .fillMaxWidth()
-            // näher an den unteren Bildrand
-            .padding(start = 32.dp, end = 32.dp, bottom = 10.dp)
-            .background(Palette.PanelDark.copy(alpha = 0.90f), RoundedCornerShape(Palette.barRadius))
-            .border(1.dp, Color.White.copy(alpha = 0.07f), RoundedCornerShape(Palette.barRadius))
-            .padding(horizontal = 22.dp, vertical = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(18.dp),
+            .padding(start = 44.dp, end = 44.dp, bottom = 10.dp)
+            .background(
+                androidx.compose.ui.graphics.Brush.verticalGradient(
+                    listOf(Palette.PanelDark.copy(alpha = 0.58f), Palette.PanelDark.copy(alpha = 0.84f)),
+                ),
+                shape,
+            )
+            .border(1.dp, Color.White.copy(alpha = 0.05f), shape)
+            .padding(horizontal = 18.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("${cur.number}", color = Palette.Highlight, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                Text("${cur.number}", color = Palette.Highlight, fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
                 // lange Sendernamen kürzen – sonst schoben sie „LIVE“ und die Bildqualität aus der Leiste (Handy)
                 Text(
-                    cur.channel.name, color = Palette.Text, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1,
+                    cur.channel.name, color = Palette.Text, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
                 )
                 Text(
-                    "● LIVE", color = Palette.Live, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold,
-                    modifier = Modifier.background(Palette.Live.copy(alpha = 0.16f), RoundedCornerShape(7.dp)).padding(horizontal = 8.dp, vertical = 3.dp),
+                    "● LIVE", color = Palette.Live, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.background(Palette.Live.copy(alpha = 0.13f), RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 2.dp),
                 )
+                // Nebensache: Bildqualität klein und gedämpft
                 quality?.let {
                     Text(
-                        it, color = Palette.TextSoft, fontSize = 11.sp, fontWeight = FontWeight.Bold,
-                        modifier = Modifier.background(Palette.Raised, RoundedCornerShape(7.dp)).padding(horizontal = 8.dp, vertical = 3.dp),
+                        it, color = Palette.TextMuted, fontSize = 11.sp, fontWeight = FontWeight.Medium,
+                        modifier = Modifier.background(Palette.Raised.copy(alpha = 0.55f), RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 2.dp),
                     )
                 }
             }
             if (prog != null) {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     // laufende Sendung im gedämpften Gelb wie in der Senderliste (Aziz 25.11.: dezent, nicht leuchtend)
-                    Text(prog.title, color = Palette.EpgText, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.weight(1f, fill = false))
+                    Text(prog.title, color = Palette.EpgText, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, modifier = Modifier.weight(1f, fill = false))
                     Text(hm.format(java.util.Date(prog.start)) + " – " + hm.format(java.util.Date(prog.stop)), color = Palette.TextMuted, fontSize = 13.sp)
                 }
-                Box(Modifier.fillMaxWidth().height(5.dp).background(Palette.Raised, RoundedCornerShape(3.dp))) {
-                    Box(Modifier.fillMaxWidth(prog.progress(now)).height(5.dp).background(Palette.ProgressBrush, RoundedCornerShape(3.dp)))
+                Box(Modifier.padding(vertical = 2.dp).fillMaxWidth().height(3.dp).background(Palette.Raised.copy(alpha = 0.8f), RoundedCornerShape(2.dp))) {
+                    Box(Modifier.fillMaxWidth(prog.progress(now)).height(3.dp).background(Palette.ProgressBrush, RoundedCornerShape(2.dp)))
                 }
                 next?.let { Text("Danach " + hm.format(java.util.Date(it.start)) + " " + it.title, color = Palette.TextMuted, fontSize = 13.sp, maxLines = 1) }
             } else {
                 Text("Keine Programminfo", color = Palette.TextMuted, fontSize = 13.sp)
             }
         }
-        Text(hm.format(java.util.Date(now)), color = Palette.Text, fontSize = 26.sp, fontWeight = FontWeight.SemiBold)
+        Text(hm.format(java.util.Date(now)), color = Palette.Text, fontSize = 26.sp, fontWeight = FontWeight.Medium)
     }
 }

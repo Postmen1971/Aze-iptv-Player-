@@ -1306,6 +1306,17 @@ sleep 3; shot "test20-serien-details"
 nh=$(count "RAND_HALT")
 adb shell "input keyevent 19; input keyevent 19"; sleep 2
 [ "$(count "RAND_HALT")" -gt "$nh" ] || fail "Serien-Details (TV): kein kurzer Halt am Rand ($(qa | grep -o 'FOCUS .*' | tail -2 | tr '\n' ' '))"
+# Staffel-Sprung (Aziz 03.12.): ▼ auf der letzten Folge von Staffel 1 → erste Folge von Staffel 2 (nicht die nächste Serie)
+sleep 2
+if focus_to "E 1.6" KEYCODE_DPAD_DOWN 12; then
+  ns=$(count "STAFFEL_WEITER"); nw=$(count "VOD_WISCHEN")
+  adb shell input keyevent KEYCODE_DPAD_DOWN; sleep 2
+  shot "test20-staffel-2"
+  note "Staffel-Sprung" "$(qa | grep -E 'STAFFEL_WEITER|FOCUS E ' | tail -3 | sed 's/.*AzeQA[^:]*: //' | tr '\n' ' ')"
+  [ "$(count "STAFFEL_WEITER")" -gt "$ns" ] || fail "Serien-Details: ▼ auf der letzten Folge sprang nicht in Staffel 2 ($(qa | grep -o 'FOCUS .*' | tail -1))"
+  [ "$(qa | grep -o 'FOCUS .*' | tail -1)" = "FOCUS E 2.1" ] || fail "Serien-Details: nach dem Staffel-Sprung nicht auf Folge 2.1 ($(qa | grep -o 'FOCUS .*' | tail -1))"
+  [ "$(count "VOD_WISCHEN")" -eq "$nw" ] || fail "Serien-Details: ▼ auf der letzten Folge wechselte zur nächsten Serie statt zu Staffel 2"
+else fail "Serien-Details: letzte Folge von Staffel 1 nicht erreichbar ($(qa | grep -o 'FOCUS .*' | tail -2 | tr '\n' ' '))"; fi
 alive || fail "Test 20: App nicht mehr da"
 hang_check "Schnellmenü/Details" "$T20"
 adb shell wm size reset; adb shell wm density reset
@@ -1607,6 +1618,47 @@ monkey_run "tablet" "--es aze_test_device tablet" 700
 adb shell wm size reset; adb shell wm density reset
 alive || adb shell am start -n $PKG/.MainActivity >/dev/null
 hang_check "Durcheinander (Finger)" "$T25"
+
+log "== Test 26: Senderliste – farbige Playlist-Kopfzeilen (zweiter Anbieter), langes OK = Fenster „Zu Favoriten / Ausblenden“"
+T26=$(date +%H:%M:%S)
+adb shell wm size 540x960; adb shell wm density 160; sleep 2
+n=$(count "FIRST_FRAME")
+adb shell am start -S -n $PKG/.MainActivity --es aze_test_device tv --es aze_test_playlist "http://10.0.2.2:8090/demo.m3u" --es aze_test_playlist_name "Zweiter Anbieter" >/dev/null
+sleep 3; wait_for "FIRST_FRAME" $((n+1)) 40 >/dev/null; sleep 6
+adb shell input keyevent KEYCODE_DPAD_LEFT; sleep 2    # Senderliste
+adb shell input keyevent KEYCODE_DPAD_LEFT; sleep 2    # Gruppen
+shot "test26-playlist-kopfzeilen"
+pos_visible "P Zweiter Anbieter" || fail "Playlist-Kopfzeilen: „Zweiter Anbieter“ fehlt in der Gruppenübersicht ($(qa | grep -o 'POS P .*' | tail -3 | tr '\n' ' '))"
+adb shell input keyevent KEYCODE_DPAD_RIGHT; sleep 2   # Sender der markierten Gruppe
+adb shell input keyevent KEYCODE_DPAD_DOWN; sleep 1.5
+nm=$(count "SENDER_MENUE"); fa=$(count "FAVORIT an")
+adb shell input keyevent --longpress KEYCODE_DPAD_CENTER; sleep 2
+if wait_for "SENDER_MENUE" $((nm+1)) 6 >/dev/null; then
+  shot "test26-sender-fenster"
+  name=$(qa | grep -o "SENDER_MENUE .*" | tail -1 | sed 's/SENDER_MENUE //')
+  [ "$(count "FAVORIT an")" -eq "$fa" ] || fail "Langes OK: Sender kam sofort in die Favoriten (ohne Fenster)"
+  first=$(qa | grep -o "FOCUS .*" | tail -1)
+  note "Sender-Fenster" "$name · Markierung: $first"
+  case "$first" in "FOCUS A Zu Favoriten hinzufügen"|"FOCUS A Aus Favoriten entfernen") ;; *) fail "Sender-Fenster: Markierung nicht oben auf „Favoriten“ ($first)";; esac
+  if [ "$first" = "FOCUS A Zu Favoriten hinzufügen" ]; then
+    adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 3
+    [ "$(count "FAVORIT an $name")" -ge 1 ] || fail "Sender-Fenster: „Zu Favoriten hinzufügen“ hat nichts getan"
+    # der Fehler vom 03.12.: der Sender muss in seiner Kategorie bleiben
+    qa | grep -F -e "POS C $name|" -e "GONE C $name" | tail -1 | grep -qF "POS C $name|" || fail "Favorit: „$name“ verschwand aus seiner Kategorie"
+    adb shell input keyevent --longpress KEYCODE_DPAD_CENTER; sleep 2
+  fi
+  if focus_to "A Ausblenden" KEYCODE_DPAD_DOWN 4; then
+    adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 3
+    shot "test26-ausgeblendet"
+    [ "$(count "SENDER_AUSGEBLENDET $name")" -ge 1 ] || fail "Sender-Fenster: „Ausblenden“ hat nichts getan"
+    qa | grep -F -e "POS C $name|" -e "GONE C $name" | tail -1 | grep -qF "GONE C $name" || fail "Ausblenden: „$name“ steht noch in der Liste"
+    qa | grep -o "FOCUS .*" | tail -1 | grep -q "^FOCUS C " || fail "Ausblenden: danach keine Markierung in der Liste ($(qa | grep -o 'FOCUS .*' | tail -1))"
+  else fail "Sender-Fenster: „Ausblenden“ nicht erreichbar ($(qa | grep -o 'FOCUS .*' | tail -2 | tr '\n' ' '))"; fi
+else fail "Langes OK auf einem Sender öffnet kein Fenster ($(qa | grep -o 'FOCUS .*' | tail -1))"; fi
+adb shell input keyevent KEYCODE_BACK; sleep 1; adb shell input keyevent KEYCODE_BACK; sleep 1
+adb shell wm size reset; adb shell wm density reset
+alive || fail "Test 26: App nicht mehr da"
+hang_check "Senderliste-Fenster" "$T26"
 
 log "== Absturz-Prüfung"
 alive || fail "App ist am Ende nicht mehr da"

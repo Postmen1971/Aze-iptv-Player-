@@ -1,0 +1,194 @@
+package de.aze.iptv.ui
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.StartOffset
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import de.aze.iptv.data.GroupSections
+
+/**
+ * Feinschliff (Aziz 03.12.): gemeinsame Bausteine für Playlist-Kopfzeilen, Lade- und Leer-Hinweise und dezentes
+ * Einblenden. Alles nur Zeichnen – nichts lädt, nichts wartet, das Umschalten bleibt unberührt.
+ */
+
+/** Eigene ruhige Farbe je Playlist – man sieht auf einen Blick, wo die Liste eines anderen Anbieters anfängt. */
+object PlaylistTint {
+    private val tints = listOf(
+        Color(0xFF7AA6F2), // Blau
+        Color(0xFFDDB45E), // Bernstein
+        Color(0xFFA996EC), // Lavendel
+        Color(0xFFE3917F), // Koralle
+        Color(0xFF78C99C), // Salbei
+        Color(0xFF6FC4D8), // Himmel
+    )
+
+    /** [ids] = alle Playlists in ihrer Reihenfolge (auch pausierte – so bleibt die Farbe einer Playlist gleich). */
+    fun of(sourceId: String?, ids: List<String>): Color {
+        if (sourceId == null || sourceId == GroupSections.ALL) return Palette.Highlight
+        val i = ids.indexOf(sourceId)
+        return tints[if (i >= 0) i % tints.size else (sourceId.hashCode() and 0x7fffffff) % tints.size]
+    }
+}
+
+/**
+ * Kopfzeile einer Playlist (Gruppen beim Fernsehen, Kategorien bei Filmen & Serien): schmaler Farbstreifen links,
+ * zarter Hintergrund in der Farbe der Playlist, Name in normaler (nicht fetter) Schrift.
+ */
+@Composable
+internal fun PlaylistHeadRow(
+    title: String,
+    detail: String?,
+    arrow: String?,
+    tint: Color,
+    focused: Boolean,
+    active: Boolean = false,
+) {
+    val shape = RoundedCornerShape(Palette.radius)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(40.dp + Device.touchPad)
+            .background(if (focused) Palette.GroupSelect else tint.copy(alpha = if (active) 0.16f else 0.09f), shape)
+            .padding(end = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier
+                .padding(start = 6.dp, end = 10.dp)
+                .width(3.dp)
+                .height(20.dp)
+                .background(if (focused) Palette.OnAccent.copy(alpha = 0.55f) else tint, RoundedCornerShape(2.dp)),
+        )
+        Text(
+            title,
+            color = if (focused) Palette.OnAccent else Palette.Text,
+            fontSize = 15.sp, fontWeight = FontWeight.Medium,
+            maxLines = 1, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        if (detail != null) {
+            Text(detail, color = if (focused) Palette.OnAccent else Palette.TextMuted, fontSize = 12.sp, maxLines = 1, modifier = Modifier.padding(start = 6.dp))
+        }
+        if (arrow != null) {
+            GlyphText(arrow, color = if (focused) Palette.OnAccent else tint, fontSize = 13.sp, modifier = Modifier.padding(start = 8.dp))
+        }
+    }
+}
+
+/** Ruhige Ladeanzeige: drei sanft pulsierende Punkte und ein kurzer Text (statt nur „Lade …“). */
+@Composable
+internal fun LoadingHint(text: String, modifier: Modifier = Modifier) {
+    val t = rememberInfiniteTransition(label = "laden")
+    Row(
+        modifier.padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            repeat(3) { i ->
+                val a = t.animateFloat(
+                    0.25f, 1f,
+                    infiniteRepeatable(tween(520), RepeatMode.Reverse, initialStartOffset = StartOffset(i * 170)),
+                    label = "p$i",
+                )
+                Box(Modifier.size(6.dp).graphicsLayer { alpha = a.value }.background(Palette.Highlight, CircleShape))
+            }
+        }
+        Text(text, color = Palette.TextMuted, fontSize = 14.sp)
+    }
+}
+
+/** Gestalteter Hinweis für leere Listen: Symbol im Kreis, kurzer Titel, darunter eine Erklärung. */
+@Composable
+internal fun EmptyHint(
+    icon: LineIcon,
+    title: String,
+    text: String? = null,
+    modifier: Modifier = Modifier,
+    compact: Boolean = false,
+) {
+    val align = if (compact) Alignment.Start else Alignment.CenterHorizontally
+    val textAlign = if (compact) TextAlign.Start else TextAlign.Center
+    Column(
+        modifier.padding(vertical = if (compact) 8.dp else 28.dp, horizontal = if (compact) 8.dp else 0.dp).widthIn(max = 460.dp),
+        horizontalAlignment = align,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Box(
+            Modifier.size(if (compact) 36.dp else 52.dp).background(Palette.Raised.copy(alpha = 0.7f), CircleShape),
+            contentAlignment = Alignment.Center,
+        ) { LineIconView(icon, Palette.TextMuted, size = if (compact) 18.dp else 24.dp) }
+        Text(title, color = Palette.TextSoft, fontSize = 15.sp, fontWeight = FontWeight.Medium, textAlign = textAlign)
+        if (text != null) Text(text, color = Palette.TextMuted, fontSize = 13.sp, lineHeight = 18.sp, textAlign = textAlign)
+    }
+}
+
+/** Platzhalter in Covergröße, solange eine Kategorie lädt – sie füllen sich danach mit den Bildern. */
+@Composable
+internal fun PosterPlaceholders(cellWidth: Dp?, tvLook: Boolean, modifier: Modifier = Modifier) {
+    val t = rememberInfiniteTransition(label = "platz")
+    val a = t.animateFloat(0.45f, 0.85f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "a")
+    val shape = RoundedCornerShape(Palette.radius)
+    LazyVerticalGrid(
+        columns = if (cellWidth != null) GridCells.FixedSize(cellWidth) else GridCells.Adaptive(100.dp),
+        horizontalArrangement = Arrangement.spacedBy(if (tvLook) 12.dp else 8.dp),
+        verticalArrangement = Arrangement.spacedBy(if (tvLook) 14.dp else 8.dp),
+        contentPadding = if (tvLook) androidx.compose.foundation.layout.PaddingValues(top = 6.dp, start = 4.dp, end = 4.dp)
+            else androidx.compose.foundation.layout.PaddingValues(0.dp),
+        userScrollEnabled = false,
+        modifier = modifier.graphicsLayer { alpha = a.value },
+    ) {
+        items(14) {
+            Column {
+                Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).background(Palette.Panel, shape))
+                Spacer(Modifier.height(6.dp))
+                Box(Modifier.fillMaxWidth(0.7f).height(9.dp).background(Palette.Panel, RoundedCornerShape(4.dp)))
+            }
+        }
+    }
+}
+
+/**
+ * Dezentes Einblenden beim Öffnen (Senderliste, Schnellmenü, Details): 140 ms von fast unsichtbar auf voll.
+ * Nur die Zeichen-Ebene – der Inhalt ist vom ersten Bild an da und bedienbar; beim Zappen wird nichts eingeblendet.
+ */
+@Composable
+internal fun Modifier.softAppear(ms: Int = 140): Modifier {
+    val a = remember { Animatable(0.15f) }
+    LaunchedEffect(Unit) { a.animateTo(1f, tween(ms)) }
+    return this.graphicsLayer { alpha = a.value }
+}

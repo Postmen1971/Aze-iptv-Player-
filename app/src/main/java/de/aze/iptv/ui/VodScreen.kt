@@ -297,50 +297,39 @@ private class VodCatRow(
  * OK klappt – wie die Gruppen beim Fernsehen. Mit nur einer Playlist steht nur ihr Name da (nicht anwählbar).
  */
 @Composable
-private fun VodPlaylistHeader(name: String, active: Boolean, multi: Boolean, count: Int?, collapsed: Boolean, kind: String, onToggle: () -> Unit) {
+private fun VodPlaylistHeader(name: String, active: Boolean, multi: Boolean, count: Int?, collapsed: Boolean, kind: String, tint: Color, onToggle: () -> Unit) {
     if (!multi) {
-        Text(
-            name, color = Palette.Highlight, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
-            maxLines = 1, overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.fillMaxWidth().padding(start = 10.dp, top = 2.dp, bottom = 4.dp).qaPos("PL $name"),
-        )
+        // eine Playlist: nur ihr Name mit dem Farbstreifen (nicht anwählbar)
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth().padding(start = 6.dp, top = 2.dp, bottom = 4.dp).qaPos("PL $name"),
+        ) {
+            Box(Modifier.padding(end = 8.dp).width(3.dp).height(16.dp).background(tint, RoundedCornerShape(2.dp)))
+            Text(name, color = Palette.TextSoft, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
         return
     }
-    Focusable(modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 2.dp), onClick = onToggle, qaName = "PL $name") { focused ->
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(
-                    when {
-                        focused -> Palette.Accent
-                        active -> Palette.Highlight.copy(alpha = 0.22f)
-                        else -> Palette.Highlight.copy(alpha = 0.10f)
-                    },
-                    RoundedCornerShape(14.dp),
-                )
-                .padding(horizontal = 12.dp, vertical = 9.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                name,
-                color = if (focused) Palette.OnAccent else if (active) Palette.Highlight else Palette.Text,
-                fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
-                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
-            )
-            if (count != null) {
-                Text(
-                    "$count Kategorien",
-                    color = if (focused) Palette.OnAccent else Palette.TextMuted, fontSize = 12.sp,
-                    modifier = Modifier.padding(start = 6.dp),
-                )
-            }
-            GlyphText(
-                if (collapsed) "▼" else "▲",
-                color = if (focused) Palette.OnAccent else Palette.Highlight, fontSize = 13.sp,
-                modifier = Modifier.padding(start = 8.dp),
-            )
-        }
+    // wie beim Fernsehen (Aziz 03.12.): eigene ruhige Farbe je Playlist, etwas Abstand, Schrift nicht fett
+    Focusable(modifier = Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 2.dp), onClick = onToggle, qaName = "PL $name") { focused ->
+        PlaylistHeadRow(
+            title = name,
+            detail = count?.let { "$it Kategorien" },
+            arrow = if (collapsed) "▼" else "▲",
+            tint = tint,
+            focused = focused,
+            active = active,
+        )
     }
+}
+
+/**
+ * Fernseher: Cover immer gleich groß – Breite aus der vollen Bildschirmbreite (≥ 112 dp, Reihe füllt die Breite);
+ * auch für die Platzhalter beim Laden.
+ */
+private fun tvCellWidth(screenWidthDp: Int): Float {
+    val full = (screenWidthDp - 48 - 8).coerceAtLeast(124)
+    val cols = ((full + 12) / 124).coerceAtLeast(1)
+    return kotlin.math.floor((full - (cols - 1) * 12f) / cols - 0.5f).coerceAtLeast(100f)
 }
 
 /** Wo man im Katalog zuletzt war (kein Compose-Zustand: wird nur beim Wiederaufbau der Übersicht gelesen). */
@@ -795,15 +784,19 @@ private fun Browse(
                 }
                 Box(if (tvLook) Modifier.padding(horizontal = 24.dp) else Modifier) {
                 when {
-                    list == null -> Text(if (q != null) "Suche …" else "Lade …", color = Palette.TextMuted, fontSize = 15.sp)
-                    list.isEmpty() -> Text(
+                    // Laden: ruhige Platzhalter in Covergröße statt „Lade …“ (Aziz 03.12.); Suche: kurze Ladeanzeige
+                    list == null -> if (q != null) LoadingHint("Suche läuft …")
+                        else PosterPlaceholders(if (tvLook) tvCellWidth(cfg.screenWidthDp).dp else null, tvLook)
+                    list.isEmpty() -> Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
                         when {
-                            q != null -> "Nichts gefunden. Ausgeblendete Kategorien werden nicht durchsucht."
-                            selCat?.id == CAT_HISTORY -> "Noch leer. Filme und Serien, die du mindestens 10 Sekunden schaust, erscheinen hier – neueste zuerst."
-                            else -> "Keine Einträge in dieser Kategorie."
-                        },
-                        color = Palette.TextMuted, fontSize = 15.sp,
-                    )
+                            q != null -> EmptyHint(LineIcon.SEARCH, "Nichts gefunden", "Ausgeblendete Kategorien werden nicht durchsucht.")
+                            selCat?.id == CAT_HISTORY -> EmptyHint(LineIcon.RECENT, "Noch leer", "Filme und Serien, die du mindestens 10 Sekunden schaust, erscheinen hier – neueste zuerst.")
+                            selCat?.id == CAT_CONTINUE -> EmptyHint(LineIcon.PLAY, "Noch nichts angefangen", "Was du anfängst, kannst du hier später weiterschauen.")
+                            selCat?.id == CAT_WATCH -> EmptyHint(LineIcon.BOOKMARK, "Merkliste ist leer", "In den Details „Vormerken“ wählen.")
+                            selCat?.id == CAT_DL -> EmptyHint(LineIcon.DOWNLOAD, "Noch nichts heruntergeladen", "In den Details „Herunterladen“ wählen.")
+                            else -> EmptyHint(if (series) LineIcon.SERIES else LineIcon.MOVIE, "Keine Einträge", "In dieser Kategorie gibt es gerade nichts.")
+                        }
+                    }
                     else -> {
                       val gridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState(initialFirstVisibleItemIndex = restore.coerceAtLeast(0))
                       // neue Suche: gleich auf den ersten Treffer (mit der Fernbedienung direkt weiter blättern)
@@ -873,11 +866,7 @@ private fun Browse(
                       // Fernseher: Cover immer gleich groß – Breite aus der vollen Bildschirmbreite (≥ 112 dp, Reihe füllt die
                       // Breite); mit offener Kategorien-Leiste passen dann nur weniger nebeneinander, statt dass sie größer
                       // werden und die Reihe unten abgeschnitten ist (Emulator-Bild 1.0.368)
-                      val tvCellW = remember(cfg.screenWidthDp) {
-                          val full = (cfg.screenWidthDp - 48 - 8).coerceAtLeast(124)
-                          val cols = ((full + 12) / 124).coerceAtLeast(1)
-                          kotlin.math.floor((full - (cols - 1) * 12f) / cols - 0.5f).coerceAtLeast(100f)
-                      }
+                      val tvCellW = remember(cfg.screenWidthDp) { tvCellWidth(cfg.screenWidthDp) }
                       // Fernseher (Aziz 02.12., Foto): beim Blättern rückt die markierte Reihe ganz nach oben – kein Rest der
                       // Reihe darüber, die Reihe selbst ganz sichtbar (statt nur so weit scrollen, bis sie gerade hineinpasst)
                       val defaultScrollSpec = androidx.compose.foundation.gestures.LocalBringIntoViewSpec.current
@@ -1003,10 +992,10 @@ private fun Browse(
             Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.padding(start = 4.dp, bottom = 6.dp)) {
                 Text(kind, color = Palette.Text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
             }
-            if (cats == null) Text("Lade Kategorien …", color = Palette.TextMuted, fontSize = 13.sp)
+            if (cats == null) LoadingHint("Kategorien werden geladen …")
             error?.let { Text(it, color = Palette.Live, fontSize = 13.sp) }
             if (cats != null && shownCats.isEmpty() && error == null && !multiShown) {
-                Text("Keine $kind in dieser Playlist.", color = Palette.TextMuted, fontSize = 13.sp)
+                EmptyHint(if (series) LineIcon.SERIES else LineIcon.MOVIE, "Keine $kind in dieser Playlist", compact = true)
                 api.sourceInfo().takeIf { it.isNotBlank() }?.let { Text("Quelle: $it", color = Palette.TextMuted, fontSize = 11.sp) }
             }
             LazyColumn(state = catListState, verticalArrangement = Arrangement.spacedBy(1.dp)) {
@@ -1024,6 +1013,7 @@ private fun Browse(
                             name = sources[r.src].name, active = r.active, multi = multiShown, count = r.count,
                             collapsed = multiShown && app.isVodCollapsed(r.srcId, series),
                             kind = kind,
+                            tint = PlaylistTint.of(r.srcId, app.sources.map { it.id }),
                             onToggle = { app.toggleVodCollapsed(r.srcId, series); qaLog("VOD_PLAYLIST_KLAPPEN ${sources[r.src].name}") },
                         )
                         return@itemsIndexed
@@ -1073,7 +1063,7 @@ private fun Browse(
                                 // eigene Listen (Weiterschauen, Merkliste, Neu) in der Hervorhebungsfarbe
                                 color = if (focused) Palette.OnAccent else if (own) Palette.Highlight else Palette.TextSoft,
                                 fontSize = 15.sp,
-                                fontWeight = if (focused) FontWeight.SemiBold else FontWeight.Normal,
+                                fontWeight = if (focused) FontWeight.Medium else FontWeight.Normal,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f),
                             )
@@ -1608,6 +1598,9 @@ private fun DetailView(
     var info by remember(item.id) { mutableStateOf<VodDetails?>(if (series) null else HeroInfo.get("m:$sourceId:${item.id}")) }
     var sd by remember(item.id) { mutableStateOf<SeriesDetails?>(null) }
     var season by remember(item.id) { mutableIntStateOf(-1) }
+    // nach ▼ auf der letzten Folge: Markierung auf die erste Folge der nächsten Staffel
+    var toFirstEpisode by remember(item.id) { mutableStateOf(false) }
+    val firstEpisode = remember { FocusRequester() }
     var failed by remember(item.id) { mutableStateOf(false) }
     // IMDb-Bewertung (nur mit eigenem OMDb-Schlüssel in den Einstellungen)
     var imdb by remember(item.id) { mutableStateOf<de.aze.iptv.data.Omdb.Rating?>(null) }
@@ -1849,7 +1842,7 @@ private fun DetailView(
                         failed && !series && de.aze.iptv.data.Downloader.localUri("m:$sourceId:${item.id}") != null ->
                             Text("Ohne Internet – der Film läuft vom Gerät.", color = Palette.TextSoft, fontSize = 14.sp)
                         failed -> Text("Details konnten nicht geladen werden.", color = Palette.Live, fontSize = 14.sp)
-                        i == null -> Text("Lade …", color = Palette.TextMuted, fontSize = 14.sp)
+                        i == null -> LoadingHint("Details werden geladen …")
                     }
                     if (series) {
                         val s = sd
@@ -1878,8 +1871,42 @@ private fun DetailView(
                             Text(it, color = Palette.Text.copy(alpha = 0.9f), fontSize = 14.sp, lineHeight = 20.sp, maxLines = if (compact) 3 else 2, overflow = TextOverflow.Ellipsis)
                         }
                         if (s != null && s.seasons.isNotEmpty()) {
+                            // Aziz 03.12.: ▼ auf der letzten Folge einer Staffel → erste Folge der nächsten Staffel (statt
+                            // nächste Serie); die Staffel-Leiste rückt sichtbar mit. Erst nach der letzten Staffel geht es
+                            // wie bisher zur nächsten Serie.
+                            val seasonKeys = s.seasons.keys.toList()
+                            val nextSeason = seasonKeys.getOrNull(seasonKeys.indexOf(season) + 1)
+                            val seasonRow = androidx.compose.foundation.lazy.rememberLazyListState()
+                            LaunchedEffect(season) {
+                                val i = seasonKeys.indexOf(season)
+                                if (i >= 0 && seasonRow.layoutInfo.visibleItemsInfo.none { it.index == i && it.offset >= 0 && it.offset + it.size <= seasonRow.layoutInfo.viewportEndOffset }) {
+                                    seasonRow.animateScrollToItem(i)
+                                }
+                            }
+                            LaunchedEffect(season, toFirstEpisode) {
+                                if (!toFirstEpisode) return@LaunchedEffect
+                                repeat(12) {
+                                    withFrameNanos { }
+                                    if (runCatching { firstEpisode.requestFocus() }.isSuccess) { toFirstEpisode = false; return@LaunchedEffect }
+                                }
+                                toFirstEpisode = false
+                            }
+                            // letzte Folge: ▼ springt in die nächste Staffel; gehaltene Taste wechselt nicht
+                            val episodeMod: (Int, Int) -> Modifier = { idx, size ->
+                                (if (idx == 0) Modifier.focusRequester(firstEpisode) else Modifier).then(
+                                    if (idx == size - 1 && nextSeason != null) Modifier.onPreviewKeyEvent { ev ->
+                                        if (ev.type != KeyEventType.KeyDown || ev.key != Key.DirectionDown) return@onPreviewKeyEvent false
+                                        if (ev.nativeKeyEvent.repeatCount == 0) {
+                                            qaLog("STAFFEL_WEITER $nextSeason")
+                                            season = nextSeason
+                                            toFirstEpisode = true
+                                        }
+                                        true
+                                    } else Modifier,
+                                )
+                            }
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f, fill = false)) {
+                                LazyRow(state = seasonRow, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f, fill = false)) {
                                     items(s.seasons.keys.toList()) { n ->
                                         TvButton(
                                             "Staffel $n",
@@ -1901,21 +1928,25 @@ private fun DetailView(
                             val eps = s.seasons[season].orEmpty()
                             // Handy quer (wenig Höhe, Emulator-Test 30.11.): Folgen in der scrollenden Spalte, sonst blieb für sie kein Platz
                             if (compact) Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                                eps.forEach { e ->
+                                eps.forEachIndexed { idx, e ->
                                     androidx.compose.runtime.key(e.id) {
-                                        EpisodeRow(app, e, sourceId, ref) { start -> onPlay(episodePlaying(e, start, s)) }
+                                        EpisodeRow(app, e, sourceId, ref, episodeMod(idx, eps.size)) { start -> onPlay(episodePlaying(e, start, s)) }
                                     }
                                 }
-                            } else LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                                items(eps.size, key = { i -> "$i|${eps[i].id}" }) { i ->
-                                    val e = eps[i]
-                                    EpisodeRow(app, e, sourceId, ref) { start ->
-                                        onPlay(episodePlaying(e, start, s))
+                            } else {
+                                // je Staffel eine eigene Liste (beginnt oben – sonst wäre die erste Folge nach dem Wechsel nicht da)
+                                val epList = remember(season) { androidx.compose.foundation.lazy.LazyListState() }
+                                LazyColumn(state = epList, verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                                    items(eps.size, key = { i -> "$i|${eps[i].id}" }) { i ->
+                                        val e = eps[i]
+                                        EpisodeRow(app, e, sourceId, ref, episodeMod(i, eps.size)) { start ->
+                                            onPlay(episodePlaying(e, start, s))
+                                        }
                                     }
                                 }
                             }
                         } else if (s != null) {
-                            Text("Keine Folgen gefunden.", color = Palette.TextMuted, fontSize = 14.sp)
+                            EmptyHint(LineIcon.SERIES, "Keine Folgen gefunden", "Der Anbieter liefert für diese Serie gerade keine Folgen.", compact = true)
                         }
                     } else {
                         i?.plot?.takeIf { it.isNotBlank() }?.let {
@@ -2096,6 +2127,7 @@ private fun SwipeDetail(
     Box(
         Modifier
             .fillMaxSize()
+            .softAppear()
             .background(Palette.Ground)
             // Fernbedienung (Aziz 26.11.): ▼ nächster Film mit Beschreibung, ▲ voriger, ◀ zurück zur Kachel-Übersicht –
             // aber nur, wenn die Markierung in diese Richtung nicht mehr weiterkommt (Knöpfe in zwei Zeilen, Folgenliste,
@@ -2203,7 +2235,7 @@ private fun SwipeDetail(
 }
 
 @Composable
-private fun EpisodeRow(app: AppController, e: Episode, sourceId: String, ref: de.aze.iptv.data.VodRef, onPlay: (Long) -> Unit) {
+private fun EpisodeRow(app: AppController, e: Episode, sourceId: String, ref: de.aze.iptv.data.VodRef, modifier: Modifier = Modifier, onPlay: (Long) -> Unit) {
     val key = "e:$sourceId:${e.id}"
     val resume = app.resumeOf(key)
     val dl = de.aze.iptv.data.Downloader.entries.firstOrNull { it.key == key }
@@ -2224,7 +2256,7 @@ private fun EpisodeRow(app: AppController, e: Episode, sourceId: String, ref: de
     }
     val seen = resume == 0L && app.isSeen(key)
     // Entwurf 30.11.: Nummer im Kästchen, Titel, Dauer, rechts der Stand (ab …, Download, gesehen) – ohne Balken
-    Focusable(modifier = Modifier.fillMaxWidth(), onClick = { onPlay(resume) }, onLongClick = onLong, qaName = "E ${e.season}.${e.number}") { focused ->
+    Focusable(modifier = modifier.fillMaxWidth(), onClick = { onPlay(resume) }, onLongClick = onLong, qaName = "E ${e.season}.${e.number}") { focused ->
         val shape = RoundedCornerShape(10.dp)
         val soft = if (focused) Palette.OnAccent else Palette.TextMuted
         Row(

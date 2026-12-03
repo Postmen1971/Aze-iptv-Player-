@@ -1467,7 +1467,7 @@ private fun FavoritesSection(app: AppController) {
     Section("Favoriten (Nummer 1, 2, 3 …)", startOpen = true) {
         val favs = app.lineup.groups.firstOrNull { it.isFavorites }?.channels.orEmpty()
         if (favs.isEmpty()) {
-            Text("In der Senderliste OK lang drücken (Touch: lange tippen), um einen Favoriten hinzuzufügen.", color = Palette.TextMuted, fontSize = 14.sp)
+            Text("In der Senderliste auf einem Sender OK lang drücken (Touch: lange tippen) → „Zu Favoriten hinzufügen“.", color = Palette.TextMuted, fontSize = 14.sp)
         }
         favs.forEach { nc ->
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

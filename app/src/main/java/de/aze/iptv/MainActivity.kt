@@ -227,7 +227,9 @@ class MainActivity : ComponentActivity() {
             if (intent?.hasExtra("aze_test_adult_filter") == true) app.updateAdultFilter(intent.getBooleanExtra("aze_test_adult_filter", true))
             intent?.getStringExtra("aze_test_playlist")?.let { url ->
                 if (app.sources.none { it.url == url }) {
-                    app.addSource(de.aze.iptv.data.PlaylistSource(java.util.UUID.randomUUID().toString(), "Test", de.aze.iptv.data.SourceType.M3U, url))
+                    // eigener Name (Test 26: zweiter Anbieter für die farbigen Playlist-Kopfzeilen)
+                    val name = intent?.getStringExtra("aze_test_playlist_name") ?: "Test"
+                    app.addSource(de.aze.iptv.data.PlaylistSource(java.util.UUID.randomUUID().toString(), name, de.aze.iptv.data.SourceType.M3U, url))
                 }
             }
             // Fernhilfe im Test: diese App ist zugleich die Box mit Code und der Helfer (eigener Briefkasten im Test-Server)

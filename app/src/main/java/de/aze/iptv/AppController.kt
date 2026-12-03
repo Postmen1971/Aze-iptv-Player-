@@ -470,6 +470,14 @@ class AppController(context: Context, outerScope: CoroutineScope) : de.aze.iptv.
         saveLayout(layout.copy(hiddenChannels = if (channelKey in h) h - channelKey else h + channelKey))
     }
 
+    /** Senderliste: langes OK → „Ausblenden“ (Aziz 03.12.). Wieder einblenden in Einstellungen → Senderliste bearbeiten. */
+    fun hideChannel(channel: Channel) {
+        if (channel.key in layout.hiddenChannels) return
+        de.aze.iptv.ui.qaLog("SENDER_AUSGEBLENDET ${channel.name}")
+        message = "„${channel.name}“ ausgeblendet · wieder einblenden: Einstellungen → Senderliste bearbeiten"
+        toggleChannelHidden(channel.key)
+    }
+
     /** Eigene Anordnung einer Gruppe verwerfen. */
     override fun resetGroup(groupKey: String) {
         saveLayout(
@@ -1357,7 +1365,8 @@ class AppController(context: Context, outerScope: CoroutineScope) : de.aze.iptv.
             // wurde sonst auf den alten Sender zurückgeworfen.
             val before = current
             // derselbe Eintrag (z. B. der Favorit in seiner eigenen Gruppe), sonst der Sender mit seiner ersten Nummer
-            current = current?.let { c -> lu.byNumber[c.number]?.takeIf { it.channel.key == c.channel.key } ?: lu.byKey[c.channel.key] } ?: run {
+            // ein gerade ausgeblendeter Sender läuft weiter, bis man umschaltet (sonst spränge die App auf Sender 1)
+            current = current?.let { c -> lu.byNumber[c.number]?.takeIf { it.channel.key == c.channel.key } ?: lu.byKey[c.channel.key] ?: c.takeIf { it.channel.key in layout.hiddenChannels } } ?: run {
                 // ohne Sender gestartet (zuletzt Erwachsenen-Sender): nichts von selbst wählen
                 if (waitForChoice) return@run null
                 val restored = restoreKey?.let { lu.byKey[it] }
@@ -1610,7 +1619,20 @@ class AppController(context: Context, outerScope: CoroutineScope) : de.aze.iptv.
         val all = lineup.order
         if (all.isEmpty()) return
         val idx = current?.let { c -> all.indexOfFirst { it.number == c.number && it.channel.key == c.channel.key }.takeIf { it >= 0 } ?: all.indexOfFirst { it.channel.key == c.channel.key } } ?: -1
-        val next = if (idx < 0) 0 else Math.floorMod(idx + delta, all.size)
+        val cur = current
+        val next = when {
+            idx >= 0 -> Math.floorMod(idx + delta, all.size)
+            // laufender Sender steht nicht mehr in der Liste (gerade ausgeblendet): von seiner alten Stelle aus weiter
+            cur != null -> {
+                val p = all.indexOfFirst { it.number >= cur.number }
+                when {
+                    p < 0 -> if (delta > 0) 0 else all.lastIndex
+                    delta > 0 -> p
+                    else -> Math.floorMod(p - 1, all.size)
+                }
+            }
+            else -> 0
+        }
         play(all[next])
     }
 
@@ -1630,6 +1652,7 @@ class AppController(context: Context, outerScope: CoroutineScope) : de.aze.iptv.
         val adding = channel.key !in favorites
         favorites = if (adding) favorites + channel.key else favorites - channel.key
         message = if (adding) "★ „${channel.name}“ zu den Favoriten hinzugefügt" else "„${channel.name}“ aus den Favoriten entfernt"
+        de.aze.iptv.ui.qaLog("FAVORIT ${if (adding) "an" else "aus"} ${channel.name}")
         store.saveFavorites(favorites)
         rebuild(restoreKey = current?.channel?.key)
     }

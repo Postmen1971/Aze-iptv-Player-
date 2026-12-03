@@ -196,7 +196,7 @@ fun FootballGuide(
             val d = data
             if (app.showDiag || app.expertMode) d?.diag?.takeIf { it.isNotEmpty() }?.let { Text(it, color = Palette.TextMuted, fontSize = 12.sp) }
             when {
-                d == null -> Text("Lade Spiele …", color = Palette.TextMuted, fontSize = 15.sp)
+                d == null -> LoadingHint("Spiele werden geladen …")
                 d.matches.isEmpty() -> {
                     Text(d.error ?: "Heute keine Spiele in den SkorText-Ligen.", color = Palette.TextSoft, fontSize = 15.sp)
                     TvButton(if (d.error != null) "Nochmal versuchen" else "Schließen", modifier = Modifier.focusRequester(first), onClick = {

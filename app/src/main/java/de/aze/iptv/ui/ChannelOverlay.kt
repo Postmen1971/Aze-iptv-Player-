@@ -62,7 +62,7 @@ import de.aze.iptv.data.GroupSections
 /**
  * Schmale Senderliste am linken Rand – das Bild bleibt groß sichtbar.
  *  Oben: Gruppenname mit ◀ ▶, darunter die Sender der Gruppe.
- *  Hoch/Runter: Sender, Links: Gruppen, Rechts: Liste schließen (Programm läuft weiter), Spulen: Gruppe wechseln, OK: umschalten, OK lang: Favorit.
+ *  Hoch/Runter: Sender, Links: Gruppen, Rechts: Liste schließen (Programm läuft weiter), Spulen: Gruppe wechseln, OK: umschalten, OK lang: Fenster „Zu Favoriten / Ausblenden“.
  *  Links in der Gruppenübersicht: Menü mit TV, Filme, Serien, Suchen, Einstellungen.
  */
 @Composable
@@ -140,6 +140,7 @@ fun ChannelOverlay(
         GroupSections.build(groups, multi && filter == null, one, app.playlistName(one).let { if (one == null) "Meine Sender" else it })
     }
     val collapsed = app.collapsedPlaylists
+    val sourceIds = remember(app.sources) { app.sources.map { it.id } }
 
     fun switchGroup(delta: Int) {
         // Gruppen zugeklappter Playlists überspringen (außer alles ist zu)
@@ -152,6 +153,7 @@ fun ChannelOverlay(
     Row(
         modifier = Modifier
             .fillMaxSize()
+            .softAppear()
             .onFocusChanged { onFocusInside(it.hasFocus) }
             .pointerInput(Unit) {
                 var dx = 0f
@@ -240,6 +242,7 @@ fun ChannelOverlay(
                                 collapsed = r.collapsed,
                                 groupCount = r.section.groups.size,
                                 first = ri == 0,
+                                tint = PlaylistTint.of(r.section.id, sourceIds),
                                 modifier = if (ri == targetRow) Modifier.focusRequester(gFirst) else Modifier,
                                 onClick = {
                                     app.togglePlaylistCollapsed(r.section.id)
@@ -280,7 +283,7 @@ fun ChannelOverlay(
                                     GlyphText(
                                         groupLabel(g),
                                         color = if (focused) Palette.OnAccent else Palette.TextSoft,
-                                        fontSize = 15.sp, fontWeight = if (focused) FontWeight.SemiBold else FontWeight.Normal,
+                                        fontSize = 15.sp, fontWeight = if (focused) FontWeight.Medium else FontWeight.Normal,
                                         maxLines = 1, overflow = TextOverflow.Ellipsis,
                                     )
                                 }
@@ -322,7 +325,7 @@ fun ChannelOverlay(
                     Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                         GlyphText(
                             groupLabel(group),
-                            color = Palette.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                            color = Palette.Text, fontSize = 15.sp, fontWeight = FontWeight.Medium,
                             maxLines = 1, overflow = TextOverflow.Ellipsis,
                         )
                         if (multi && filter == null && group.sourceName != null) {
@@ -344,10 +347,15 @@ fun ChannelOverlay(
             }
 
             if (group.channels.isEmpty()) {
-                Text(
-                    if (group.isRecent) "Noch leer. Sender, auf denen du mindestens ${app.recentSeconds} Sekunden bleibst, erscheinen hier."
-                    else Device.hint("Noch keine Favoriten. In einer Gruppe OK lang drücken.", "Noch keine Favoriten. In einer Gruppe lange auf einen Sender tippen."),
-                    color = Palette.TextMuted, fontSize = 13.sp, modifier = Modifier.padding(8.dp),
+                if (group.isRecent) EmptyHint(
+                    LineIcon.RECENT, "Noch leer", "Sender, auf denen du mindestens ${app.recentSeconds} Sekunden bleibst, erscheinen hier.", compact = true,
+                ) else EmptyHint(
+                    LineIcon.STAR, "Noch keine Favoriten",
+                    Device.hint(
+                        "In einer Gruppe auf einem Sender OK lang drücken → „Zu Favoriten hinzufügen“.",
+                        "In einer Gruppe lange auf einen Sender tippen → „Zu Favoriten hinzufügen“.",
+                    ),
+                    compact = true,
                 )
                 LaunchedEffect(Unit) {
                     withFrameNanos { }
@@ -368,6 +376,10 @@ fun ChannelOverlay(
                     // „Zuletzt gesehen“: zwei Knöpfe über den Sendern (▲ vom ersten Sender), Rückfrage vor dem Ausführen
                     val recentBtn = remember { FocusRequester() }
                     var ask by remember { mutableStateOf(0) } // 1 = zu Favoriten, 2 = leeren
+                    // Langes OK auf einem Sender (Aziz 03.12.): erst ein kleines Fenster – Favorit oben, darunter Ausblenden
+                    var actionFor by remember { mutableStateOf<Pair<de.aze.iptv.data.NumberedChannel, Int>?>(null) }
+                    // nach Ausblenden/Entfernen verschwindet die Zeile: Markierung danach auf den Nachbarn
+                    var refocus by remember { mutableStateOf<Pair<Int, Int>?>(null) } // Stelle, Anzahl vorher
                     if (group.isRecent) {
                         RecentButtons(
                             app = app,
@@ -388,6 +400,30 @@ fun ChannelOverlay(
                                 onYes = { ask = 0; app.clearRecent() }, onNo = { ask = 0 },
                             )
                         }
+                    }
+                    actionFor?.let { (nc, index) ->
+                        ChannelActions(
+                            nc = nc,
+                            groupName = groupLabel(group),
+                            inFavoritesGroup = group.isFavorites,
+                            onFavorite = {
+                                actionFor = null
+                                app.toggleFavorite(nc.channel)
+                                // aus der Favoriten-Gruppe entfernt → Zeile weg
+                                if (group.isFavorites) refocus = index to group.channels.size
+                            },
+                            onRemoveRecent = if (group.isRecent) ({
+                                actionFor = null
+                                app.removeRecent(nc.channel)
+                                refocus = index to group.channels.size
+                            }) else null,
+                            onHide = if (group.isFavorites) null else ({
+                                actionFor = null
+                                app.hideChannel(nc.channel)
+                                refocus = index to group.channels.size
+                            }),
+                            onDismiss = { actionFor = null },
+                        )
                     }
                     fun wrap(target: Int) {
                         qaLog("LIST_WRAP $target")
@@ -454,13 +490,9 @@ fun ChannelOverlay(
                                     app.playFrom(nc, group)
                                     onClose()
                                 },
-                                // am Handy/Tablet in „Zuletzt gesehen“: lange antippen = aus der Liste entfernen
-                                onLongClick = {
-                                    if (group.isRecent && Device.isTouch) {
-                                        app.removeRecent(nc.channel)
-                                        if (lastIdx > 0) wrap(index.coerceAtMost(lastIdx - 1))
-                                    } else app.toggleFavorite(nc.channel)
-                                },
+                                // OK lang bzw. lange antippen: Fenster mit „Zu Favoriten“ / „Ausblenden“ (Aziz 03.12. –
+                                // vorher kam der Sender sofort in die Favoriten)
+                                onLongClick = { actionFor = nc to index },
                             ) { focused ->
                                 val prog = app.epg.now(nc.channel)
                                 // Fokus: leicht größer, Akzent-Rahmen, zarter Verlauf (nur Zeichnen – kostet kaum Leistung)
@@ -511,6 +543,14 @@ fun ChannelOverlay(
                                 }
                             }
                         }
+                    }
+                    LaunchedEffect(group.channels, refocus) {
+                        val (at, before) = refocus ?: return@LaunchedEffect
+                        if (group.channels.isEmpty()) { refocus = null; return@LaunchedEffect }
+                        // erst wenn die Zeile wirklich weg ist (die Liste wird im Hintergrund neu gebaut)
+                        if (group.channels.size >= before) return@LaunchedEffect
+                        refocus = null
+                        wrap(at.coerceAtMost(group.channels.size - 1))
                     }
                     LaunchedEffect(focusKick) {
                         if (focusKick > 0) {
@@ -563,41 +603,97 @@ private fun PlaylistHeader(
     collapsed: Boolean,
     groupCount: Int,
     first: Boolean,
+    tint: androidx.compose.ui.graphics.Color,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
+    // Aziz 03.12.: jede Playlist mit eigener ruhiger Farbe (Streifen links) und etwas Abstand zur vorigen –
+    // dezent, aber man sieht sofort, wo ein anderer Anbieter anfängt; Schrift nicht mehr fett
     Focusable(
-        modifier = modifier.fillMaxWidth().padding(top = if (first) 0.dp else 10.dp),
+        modifier = modifier.fillMaxWidth().padding(top = if (first) 0.dp else 14.dp),
         qaName = "P " + title,
         onClick = onClick,
     ) { focused ->
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(40.dp + Device.touchPad)
-                .background(
-                    if (focused) Palette.GroupSelect else Palette.Highlight.copy(alpha = 0.10f),
-                    RoundedCornerShape(Palette.radius),
-                )
-                .padding(horizontal = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        PlaylistHeadRow(
+            title = title,
+            detail = "$groupCount ${if (groupCount == 1) "Gruppe" else "Gruppen"}",
+            arrow = if (collapsed) "▼" else "▲",
+            tint = tint,
+            focused = focused,
+        )
+    }
+}
+
+/**
+ * Langes OK auf einem Sender (Aziz 03.12.): kleines Fenster statt sofort Favorit. Oben „Zu Favoriten hinzufügen“
+ * (bzw. „Aus Favoriten entfernen“), darunter „Ausblenden“ – der Sender verschwindet aus seiner Kategorie; wieder
+ * einblenden geht in den Einstellungen (Senderliste verwalten, mit PIN). In „Zuletzt gesehen“ zusätzlich „Entfernen“.
+ */
+@Composable
+private fun ChannelActions(
+    nc: de.aze.iptv.data.NumberedChannel,
+    groupName: String,
+    inFavoritesGroup: Boolean,
+    onFavorite: () -> Unit,
+    onRemoveRecent: (() -> Unit)?,
+    onHide: (() -> Unit)?,
+    onDismiss: () -> Unit,
+) {
+    val first = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        qaLog("SENDER_MENUE ${nc.channel.name}")
+        withFrameNanos { }
+        runCatching { first.requestFocus() }
+    }
+    val shape = RoundedCornerShape(16.dp)
+    androidx.compose.ui.window.Dialog(onDismissRequest = { qaLog("SENDER_MENUE zu"); onDismiss() }) {
+        Column(
+            Modifier
+                .widthIn(min = 300.dp, max = 420.dp)
+                .background(Palette.Panel, shape)
+                .border(1.dp, Palette.Line.copy(alpha = 0.6f), shape)
+                .padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
+            Text(nc.channel.name, color = Palette.Text, fontSize = 19.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
-                title,
-                color = if (focused) Palette.OnAccent else Palette.Highlight,
-                fontSize = 16.sp, fontWeight = FontWeight.Bold,
-                maxLines = 1, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
+                "Nr. ${nc.number} · $groupName", color = Palette.TextMuted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(bottom = 8.dp),
             )
-            if (collapsed) {
+            ActionRow(
+                if (nc.favorite || inFavoritesGroup) "Aus Favoriten entfernen" else "Zu Favoriten hinzufügen",
+                LineIcon.STAR, Modifier.focusRequester(first), onFavorite,
+            )
+            if (onRemoveRecent != null) ActionRow("Aus „Zuletzt gesehen“ entfernen", LineIcon.RECENT, onClick = onRemoveRecent)
+            if (onHide != null) ActionRow("Ausblenden", LineIcon.EYE_OFF, onClick = onHide)
+            ActionRow("Abbrechen", LineIcon.CLOSE, onClick = onDismiss)
+            if (onHide != null) {
                 Text(
-                    "$groupCount ${if (groupCount == 1) "Gruppe" else "Gruppen"}  ",
-                    color = if (focused) Palette.OnAccent else Palette.TextMuted, fontSize = 12.sp,
+                    "Ausgeblendete Sender wieder einblenden: Einstellungen → Senderliste bearbeiten",
+                    color = Palette.TextMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp),
                 )
             }
-            GlyphText(
-                if (collapsed) "▼" else "▲",
-                color = if (focused) Palette.OnAccent else Palette.Highlight, fontSize = 14.sp, fontWeight = FontWeight.Bold,
+        }
+    }
+}
+
+@Composable
+private fun ActionRow(label: String, icon: LineIcon, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Focusable(modifier = modifier.fillMaxWidth(), onClick = onClick, qaName = "A $label") { focused ->
+        val shape = RoundedCornerShape(Palette.radius)
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .height(44.dp + Device.touchPad)
+                .then(if (focused) Modifier.background(Palette.FocusBrush, shape) else Modifier)
+                .padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            LineIconView(icon, if (focused) Palette.OnAccent else Palette.Accent, size = 20.dp, weight = 1.9f)
+            Text(
+                label, color = if (focused) Palette.OnAccent else Palette.Text, fontSize = 15.sp,
+                fontWeight = if (focused) FontWeight.Medium else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
     }
