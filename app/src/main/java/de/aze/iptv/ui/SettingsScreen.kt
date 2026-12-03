@@ -180,8 +180,8 @@ fun SettingsScreen(app: AppController, onClose: () -> Unit, onOpenVod: (de.aze.i
             modifier = Modifier
                 .then(
                     if (narrow) Modifier.fillMaxWidth()
-                    // 280 statt 250: „Senderliste & Favoriten“ wurde am Fernseher abgeschnitten
-                    else Modifier.width(minOf(280, (setCfg.screenWidthDp * 0.38f).toInt()).dp),
+                    // 300 dp: „Sichern & Wiederherstellen“ passt ganz hinein (280 schnitt es am Fernseher ab)
+                    else Modifier.width(minOf(300, (setCfg.screenWidthDp * 0.38f).toInt()).dp),
                 )
                 .fillMaxHeight()
                 .background(Palette.PanelDark)
@@ -2282,7 +2282,7 @@ private fun areaValue(app: AppController, area: String): String? = when (area) {
         val favs = app.lineup.groups.firstOrNull { it.isFavorites }?.channels?.size ?: 0
         (if (favs == 1) "1 Favorit" else "$favs Favoriten") + if (app.zapInGroup) " · Zappen in der Gruppe" else ""
     }
-    "Filme & Serien" -> "Kategorien, Weiterschauen, Cover"
+    "Filme & Serien" -> "Weiterschauen ${app.vodContinue.size} · Merkliste ${app.vodWatch.size}"
     "Downloads" -> when (val n = de.aze.iptv.data.Downloader.entries.size) { 0 -> "keine"; 1 -> "1 Download"; else -> "$n Downloads" }
     "Bild & Ton" -> "${app.aspectMode.label} · Puffer ${app.bufferLevel.label}"
     "Fernbedienung" -> if (app.zapInGroup) "Zappen: nur in der Gruppe" else "Zappen: alle Sender"
