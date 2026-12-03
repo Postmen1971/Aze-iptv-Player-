@@ -85,12 +85,13 @@ fun SettingsScreen(app: AppController, onClose: () -> Unit, onOpenVod: (de.aze.i
     var editingList by remember { mutableStateOf(app.testListEditor.also { app.testListEditor = false }) }
     // Gewählter Bereich – steht VOR den Unterseiten (Senderliste bearbeiten, PIN, Hilfe-Video), damit man nach
     // der Rückkehr wieder im selben Bereich landet statt ganz oben
-    var cat by remember { mutableStateOf(1) }
+    // Selbsttest-App: der Bereich „Selbsttest“ steht ganz oben und ist gleich gewählt
+    var cat by remember { mutableStateOf(if (BuildConfig.SELFTEST) 0 else 1) }
     // Der Inhalt rechts folgt dem Fokus mit 0,1 s Verzögerung: beim schnellen Blättern durch die Bereiche wird
     // nicht jeder Bereich komplett aufgebaut (auf langsamen Sticks hakte ▲▼ dadurch). Antippen/OK zeigt sofort.
-    var shownCat by remember { mutableStateOf(1) }
+    var shownCat by remember { mutableStateOf(cat) }
     // Fokus auf „Fernsehen“: rechts statt eines Bereichs das Aze-Logo und „OK = zurück zum Fernsehen“
-    var onTv by remember { mutableStateOf(app.hasAnySource) }
+    var onTv by remember { mutableStateOf(app.hasAnySource && !(BuildConfig.SELFTEST && (de.aze.iptv.selftest.SelfTest.link != null || de.aze.iptv.selftest.SelfTest.lights.isNotEmpty()))) }
     // true = die Markierung ist in der linken Leiste. Fällt sie aus dem rechten Teil heraus (dort verschwand der
     // markierte Knopf, z. B. „Handy-Eingabe starten“ → QR-Code), landet sie von selbst links oben auf „Fernsehen“ –
     // das darf dann NICHT den Bereich schließen (sonst wurde z. B. die Handy-Eingabe sofort wieder beendet).
@@ -304,6 +305,7 @@ fun SettingsScreen(app: AppController, onClose: () -> Unit, onOpenVod: (de.aze.i
                     PrivacySection()
                 }
                 AREA_BACKUP -> BackupSection(app)
+                AREA_SELFTEST -> SelfTestSection(app)
                 AREA_SYSTEM -> {
                     UpdateSection()
                     GuideSection()
@@ -493,6 +495,62 @@ private fun WelcomeSection() {
             "Kein Konto nötig. Deine Zugangsdaten bleiben verschlüsselt auf diesem Gerät. Mehr dazu unter „PIN & Kinderschutz“ → Datenschutz.",
             color = Palette.TextMuted, fontSize = 13.sp,
         )
+    }
+}
+
+/** Selbsttest-App: starten, Fortschritt, Ampel und Link zum Bericht (mit QR-Code) */
+@kotlin.OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun SelfTestSection(app: AppController) {
+    val st = de.aze.iptv.selftest.SelfTest
+    val ctx = LocalContext.current
+    Section("Selbsttest", startOpen = true) {
+        Text(
+            "Prüft dieses Gerät mit deinen echten Playlists: Umschalten (Zeit bis zum Bild), schnelles Durchzappen, einen Dauerlauf " +
+                "(Lücken, Wächter), Bedienung mit Zufallstasten, Hänger, Speicher, Ruckeln, Ton/Dolby, Decoder, Auflösung und Hz. " +
+                "Danach wird ein Bericht mit Bildschirmfotos hochgeladen – ohne Adressen, Logins oder Passwörter. " +
+                "Während des Tests bitte nichts drücken; die Home-Taste bricht ab.",
+            color = Palette.TextMuted, fontSize = Type.Hint,
+        )
+        if (!app.hasAnySource) Text(
+            "Noch keine Playlist: erst unter „$AREA_BACKUP“ → „Wiederherstellen“ deinen Sicherungs-Code eingeben.",
+            color = Palette.Error, fontSize = Type.Label,
+        )
+        if (st.running) {
+            Text(st.phase, color = Palette.Text, fontSize = Type.Body, fontWeight = Type.Medium)
+        } else {
+            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.S), verticalArrangement = Arrangement.spacedBy(Space.S)) {
+                TvButton("Selbsttest starten – kurz (ca. 10 min)", selected = true, onClick = { st.start(app, ctx, de.aze.iptv.selftest.SelfTest.Mode.KURZ) })
+                TvButton("Lang (ca. 40 min)", onClick = { st.start(app, ctx, de.aze.iptv.selftest.SelfTest.Mode.LANG) })
+            }
+        }
+        st.status?.let { Text(it, color = Palette.Error, fontSize = Type.Label) }
+        if (st.lights.isNotEmpty()) {
+            Text("Ergebnis", color = Palette.TextSoft, fontSize = Type.Label, fontWeight = Type.Strong)
+            st.lights.forEach { l ->
+                Row(horizontalArrangement = Arrangement.spacedBy(Space.S), verticalAlignment = Alignment.Top) {
+                    Box(Modifier.padding(top = 4.dp).size(10.dp).background(
+                        when (l.color) { 0 -> androidx.compose.ui.graphics.Color(0xFF4CC38A); 1 -> androidx.compose.ui.graphics.Color(0xFFE5C04B); 2 -> Palette.Error; else -> Palette.TextMuted },
+                        androidx.compose.foundation.shape.CircleShape,
+                    ))
+                    Column {
+                        Text(l.title, color = Palette.Text, fontSize = Type.Label, fontWeight = Type.Medium)
+                        Text(l.text, color = Palette.TextMuted, fontSize = Type.Hint)
+                    }
+                }
+            }
+        }
+        st.link?.let { link ->
+            Row(horizontalArrangement = Arrangement.spacedBy(Space.L), verticalAlignment = Alignment.CenterVertically) {
+                QrCode(link, 140.dp)
+                Column(verticalArrangement = Arrangement.spacedBy(Space.XS)) {
+                    Text("Bericht hochgeladen", color = Palette.Text, fontSize = Type.Body, fontWeight = Type.Strong)
+                    Text(link, color = Palette.Highlight, fontSize = Type.Body, fontWeight = Type.Strong)
+                    Text("Diesen Link an Claude schicken (abfotografieren, abtippen oder QR-Code scannen).", color = Palette.TextMuted, fontSize = Type.Hint)
+                }
+            }
+        }
+        if (!st.running && st.status?.contains("Hochladen") == true) TvButton("Nochmal hochladen", onClick = { st.retryUpload() })
     }
 }
 
@@ -2257,6 +2315,8 @@ private fun BackupSection(app: AppController) {
 
 /** Name des Bereichs „Sichern & Wiederherstellen“ (auch in Texten verwendet) */
 internal const val AREA_BACKUP = "Sichern & Wiederherstellen"
+/** Nur in der Selbsttest-App: Bereich ganz oben */
+internal const val AREA_SELFTEST = "Selbsttest"
 /** Name des Bereichs „System & Info“ (App-Update, Hilfe, Version) */
 internal const val AREA_SYSTEM = "System & Info"
 
@@ -2264,7 +2324,7 @@ internal const val AREA_SYSTEM = "System & Info"
  * Die 12 Bereiche der Einstellungen (Aziz 03.12.): oben, was man oft braucht, unten System & Info.
  * „Fernsehen“ steht davor (zurück zum Bild), „Erweitert“ dahinter.
  */
-internal val SETTINGS_AREAS = listOf(
+internal val SETTINGS_AREAS = (if (BuildConfig.SELFTEST) listOf(AREA_SELFTEST) else emptyList()) + listOf(
     "Suchen", "Playlists", "Start", "Live-TV", "Filme & Serien", "Downloads", "Bild & Ton",
     "Fernbedienung", "Aussehen", "PIN & Kinderschutz", AREA_BACKUP, AREA_SYSTEM,
 )
@@ -2294,6 +2354,11 @@ private fun areaValue(app: AppController, area: String): String? = when (area) {
         whenSaved?.let { "Letzte Sicherung: $it" } ?: "noch keine Sicherung"
     }
     AREA_SYSTEM -> "Version ${BuildConfig.VERSION_NAME}"
+    AREA_SELFTEST -> when {
+        de.aze.iptv.selftest.SelfTest.running -> "läuft …"
+        de.aze.iptv.selftest.SelfTest.link != null -> "fertig · Bericht hochgeladen"
+        else -> "Gerät mit echten Playlists prüfen"
+    }
     else -> null
 }
 
@@ -2311,6 +2376,7 @@ private val CATEGORY_HINT = mapOf(
     "PIN & Kinderschutz" to "PIN für die Einstellungen, Erwachsenen-Filter, Datenschutz.",
     AREA_BACKUP to "Alle Einstellungen per Code sichern und auf ein anderes Gerät holen.",
     AREA_SYSTEM to "App-Update, Anleitung und Erklär-Videos, Zwischenspeicher, Hänger-Protokoll, Version.",
+    AREA_SELFTEST to "Prüft dieses Gerät mit deinen echten Playlists und lädt einen Bericht für Claude hoch.",
 )
 
 /** Stichwörter → Bereich (für „Suchen“) – nichts darf fehlen, was es in den Bereichen gibt */
@@ -2436,6 +2502,7 @@ private val CATEGORY_ICON = mapOf(
     "PIN & Kinderschutz" to LineIcon.EYE_OFF,
     AREA_BACKUP to LineIcon.SAVE,
     AREA_SYSTEM to LineIcon.SETTINGS,
+    AREA_SELFTEST to LineIcon.CHECK,
 )
 
 

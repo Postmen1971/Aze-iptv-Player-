@@ -130,6 +130,7 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) de.aze.iptv.data.CacheCleaner.onStart(applicationContext)
 
         app = AppController(applicationContext, lifecycleScope)
+        if (BuildConfig.SELFTEST) de.aze.iptv.selftest.SelfTest.activity = java.lang.ref.WeakReference(this)
         // Geräteart erkennen (Fernseher / Tablet / Handy) – oder wie in den Einstellungen festgelegt.
         // Test-Build: Geräteart per Start-Parameter; ohne Parameter bleibt das Drehen wie bisher (Emulator-Test).
         val qaDevice = if (BuildConfig.TEST_HOOKS) intent?.getStringExtra("aze_test_device") else null
@@ -334,9 +335,20 @@ class MainActivity : ComponentActivity() {
                 // Wohin PIN/Einstellungen zurückkehren: zur Startauswahl oder ins Live-TV. Live-TV läuft unter den
                 // Einstellungen nur weiter, wenn man von dort kam (aus der Startauswahl heraus startet kein Sender).
                 var base by remember { mutableStateOf(if (screen == Screen.HOME) Screen.HOME else Screen.PLAYER) }
+                // Selbsttest-App: während der Zufallstasten keine Einstellungen, kein Filme/Serien, kein App-Ende
+                val blocked = { BuildConfig.SELFTEST && de.aze.iptv.selftest.SelfTest.blockNav }
                 val openSettings = {
-                    if (screen == Screen.HOME || screen == Screen.PLAYER) base = screen
-                    screen = if (app.pinEnabled) Screen.PIN else Screen.SETTINGS
+                    if (!blocked()) {
+                        if (screen == Screen.HOME || screen == Screen.PLAYER) base = screen
+                        screen = if (app.pinEnabled) Screen.PIN else Screen.SETTINGS
+                    }
+                }
+                if (BuildConfig.SELFTEST) androidx.compose.runtime.SideEffect {
+                    de.aze.iptv.selftest.SelfTest.nav = object : de.aze.iptv.selftest.SelfTest.Nav {
+                        override fun live() { base = Screen.PLAYER; screen = Screen.PLAYER }
+                        override fun settings() { base = Screen.PLAYER; screen = Screen.SETTINGS }
+                        override fun vod(series: Boolean) { vodSeries = series; screen = Screen.VOD }
+                    }
                 }
                 // Startauswahl eingestellt: Zurück ganz hinaus (Live-TV aus den Gruppen, Filme/Serien aus dem Menü) → Auswahl
                 val goHome: (() -> Unit)? = if (app.startScreen == 1) ({ base = Screen.HOME; screen = Screen.HOME }) else null
@@ -380,8 +392,10 @@ class MainActivity : ComponentActivity() {
                             app,
                             onOpenSettings = openSettings,
                             onOpenVod = { series ->
-                                vodSeries = series
-                                screen = Screen.VOD
+                                if (!blocked()) {
+                                    vodSeries = series
+                                    screen = Screen.VOD
+                                }
                             },
                             active = screen == Screen.PLAYER && !splash,
                             onHome = goHome,
@@ -392,7 +406,7 @@ class MainActivity : ComponentActivity() {
                         Screen.HOME -> StartChooser(
                             app,
                             onLive = { base = Screen.PLAYER; screen = Screen.PLAYER },
-                            onVod = { series -> vodSeries = series; screen = Screen.VOD },
+                            onVod = { series -> if (!blocked()) { vodSeries = series; screen = Screen.VOD } },
                             onSettings = openSettings,
                             onQuit = { finish() },
                         )
@@ -462,6 +476,17 @@ class MainActivity : ComponentActivity() {
                             version = BuildConfig.VERSION_NAME,
                         )
                     }
+                    // Selbsttest-App: immer als TEST erkennbar, während des Tests oben ein Laufband
+                    if (BuildConfig.SELFTEST) de.aze.iptv.ui.SelfTestOverlay(
+                        Modifier.align(androidx.compose.ui.Alignment.TopEnd),
+                    )
+                    if (BuildConfig.TEST_HOOKS && BuildConfig.SELFTEST) androidx.compose.runtime.LaunchedEffect(Unit) {
+                        // Emulator: Selbsttest von selbst starten, sobald die Test-Playlist da ist
+                        val m = intent?.getStringExtra("aze_selftest") ?: return@LaunchedEffect
+                        while (app.lineup.all.isEmpty()) kotlinx.coroutines.delay(500)
+                        kotlinx.coroutines.delay(3_000)
+                        de.aze.iptv.selftest.SelfTest.start(app, this@MainActivity, if (m == "lang") de.aze.iptv.selftest.SelfTest.Mode.LANG else if (m == "kurz") de.aze.iptv.selftest.SelfTest.Mode.KURZ else de.aze.iptv.selftest.SelfTest.Mode.EMU)
+                    }
                 }
             }
         }
@@ -487,6 +512,14 @@ class MainActivity : ComponentActivity() {
         // Bild-im-Bild zählt als sichtbar (dort läuft ja etwas) – sonst laden Downloads jetzt mit voller Geschwindigkeit
         de.aze.iptv.data.Downloader.appVisible = ::app.isInitialized && app.inPip
         if (::app.isInitialized) { app.flushLast(); app.onBackground() }
+        // Selbsttest-App: App verlassen (Home-Taste) bricht den Test ab
+        if (BuildConfig.SELFTEST && !isChangingConfigurations) de.aze.iptv.selftest.SelfTest.cancel("App verlassen")
+    }
+
+    /** Selbsttest-App: während der Zufallstasten darf „App beenden“ den Test nicht beenden */
+    override fun finish() {
+        if (BuildConfig.SELFTEST && de.aze.iptv.selftest.SelfTest.blockNav) { de.aze.iptv.ui.qaLog("SELBSTTEST_BEENDEN_GESPERRT"); return }
+        super.finish()
     }
 
     /**
