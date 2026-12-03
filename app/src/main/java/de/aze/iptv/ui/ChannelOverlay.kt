@@ -510,7 +510,7 @@ fun ChannelOverlay(
                                     Text(
                                         "${nc.number}",
                                         color = if (focused) Palette.Accent else if (playing) Palette.Highlight else Palette.TextMuted,
-                                        fontSize = 13.sp, fontWeight = if (focused) FontWeight.Bold else FontWeight.Normal,
+                                        fontSize = 13.sp, fontWeight = if (focused) FontWeight.SemiBold else FontWeight.Normal,
                                         textAlign = TextAlign.End, modifier = Modifier.width(38.dp),
                                     )
                                     Spacer(Modifier.width(10.dp))
@@ -655,7 +655,7 @@ private fun ChannelActions(
                 .padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Text(nc.channel.name, color = Palette.Text, fontSize = 19.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(nc.channel.name, color = Palette.Text, fontSize = Type.Title, fontWeight = Type.Strong, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
                 "Nr. ${nc.number} · $groupName", color = Palette.TextMuted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(bottom = 8.dp),
@@ -669,7 +669,7 @@ private fun ChannelActions(
             ActionRow("Abbrechen", LineIcon.CLOSE, onClick = onDismiss)
             if (onHide != null) {
                 Text(
-                    "Ausgeblendete Sender wieder einblenden: Einstellungen → Senderliste bearbeiten",
+                    "Ausgeblendete Sender wieder einblenden: Einstellungen → Live-TV → Senderliste bearbeiten",
                     color = Palette.TextMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp),
                 )
             }
@@ -770,7 +770,7 @@ internal fun SideMenu(
             AzeLogo(30.dp)
             // wie in den Einstellungen und auf der Startseite: Name, darunter Uhrzeit mit Datum (einheitlich, 02.12.)
             Column {
-                Text("Aze-IPTV", color = Palette.Text, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                Text("Aze-IPTV", color = Palette.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                 AzeClock(12.sp)
             }
         }
@@ -782,7 +782,7 @@ internal fun SideMenu(
                 onClick = action,
                 qaName = "M " + label,
             ) { focused ->
-                val fg = if (focused) Palette.OnAccent else if (danger) Palette.Live.copy(alpha = 0.85f) else Palette.TextSoft
+                val fg = if (focused) Palette.OnAccent else if (danger) Palette.Error else Palette.TextSoft
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(14.dp),

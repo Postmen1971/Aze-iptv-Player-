@@ -185,7 +185,7 @@ fun FootballGuide(
                 .padding(horizontal = 20.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Text("Fußball heute", color = Palette.Text, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            Text("Fußball heute", color = Palette.Text, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
             Text(Device.hint("OK = TV-Plan mit Vorschau · OK lang = Übersicht · Zurück schließt", "Spiel antippen = TV-Plan mit Vorschau · lange tippen = Übersicht · Zurück schließt"), color = Palette.TextMuted, fontSize = 13.sp)
             if (epg.channelCount == 0) {
                 Text(
@@ -208,7 +208,7 @@ fun FootballGuide(
                         val newLeague = i == 0 || d.matches[i - 1].league != m.league
                         if (newLeague) {
                             Text(
-                                m.league, color = Palette.Highlight, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                                m.league, color = Palette.Highlight, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
                                 modifier = Modifier.padding(top = if (i == 0) 0.dp else 8.dp, start = 4.dp),
                             )
                         }
@@ -237,13 +237,13 @@ fun FootballGuide(
                                 Text(
                                     if (m.live) m.status else time.format(Date(m.kickoff)),
                                     color = if (m.live && !focused) Palette.Live else fg,
-                                    fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(52.dp),
+                                    fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(52.dp),
                                 )
                                 Text(
                                     "${m.home} – ${m.away}", color = fg, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
                                     maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
                                 )
-                                m.score?.let { Text(it, color = fg, fontSize = 15.sp, fontWeight = FontWeight.Bold) }
+                                m.score?.let { Text(it, color = fg, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
                                 Text(
                                     when {
                                         n > 0 -> "$n Sender"
@@ -319,7 +319,7 @@ private fun MatchPopup(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text("${match.home} – ${match.away}", color = Palette.Text, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 2)
+            Text("${match.home} – ${match.away}", color = Palette.Text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 2)
             Text(
                 match.league + " · " + (if (match.live) "läuft (${match.status})" else time.format(Date(match.kickoff)) + " Uhr"),
                 color = Palette.TextMuted, fontSize = 13.sp,
@@ -344,7 +344,7 @@ private fun MatchPopup(
                                         .padding(horizontal = 12.dp, vertical = 8.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    Text("${nc.number}", color = if (focused) Palette.OnAccent else Palette.Highlight, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(52.dp))
+                                    Text("${nc.number}", color = if (focused) Palette.OnAccent else Palette.Highlight, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(52.dp))
                                     Text(nc.channel.name, color = if (focused) Palette.OnAccent else Palette.Text, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                             }
@@ -389,7 +389,7 @@ private fun MatchPopup(
                                     .padding(horizontal = 12.dp, vertical = 8.dp),
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text("${mc.channel.number}", color = if (focused) fg else Palette.Highlight, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(52.dp))
+                                    Text("${mc.channel.number}", color = if (focused) fg else Palette.Highlight, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(52.dp))
                                     Text(mc.channel.channel.name, color = fg, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                                     if (!mc.sure) Text("vermutlich", color = if (focused) fg else Palette.TextMuted, fontSize = 11.sp)
                                 }
@@ -462,7 +462,7 @@ fun MatchZapPanel(
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Text(title, color = Palette.Text, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(title, color = Palette.Text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
         GlyphText(Device.hint("▲▼ Sender wechseln · Zurück schließt", "Sender antippen · Zurück schließt"), color = Palette.TextMuted, fontSize = 12.sp)
         LazyColumn(
             state = androidx.compose.foundation.lazy.rememberLazyListState(initialFirstVisibleItemIndex = (startIndex - 3).coerceAtLeast(0)),
@@ -490,7 +490,7 @@ fun MatchZapPanel(
                             .padding(horizontal = 10.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text("${nc.number}", color = if (focused) Palette.OnAccent else Palette.Highlight, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(48.dp))
+                        Text("${nc.number}", color = if (focused) Palette.OnAccent else Palette.Highlight, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(48.dp))
                         Text(nc.channel.name, color = if (focused) Palette.OnAccent else Palette.Text, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                         if (playing) LineIconView(LineIcon.PLAY, if (focused) Palette.OnAccent else Palette.Highlight, size = 14.dp, weight = 2f)
                     }
@@ -561,7 +561,7 @@ private fun ListingZap(
                 Modifier.fillMaxHeight().width(leftW).background(Palette.Panel, RoundedCornerShape(12.dp)).padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(5.dp),
             ) {
-                Text("${match.home} – ${match.away}", color = Palette.Text, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text("${match.home} – ${match.away}", color = Palette.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 GlyphText("Sender laut liveonsat · ▶ oder OK = rechts", color = Palette.TextMuted, fontSize = 12.sp)
                 LazyColumn(
                     verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -607,7 +607,7 @@ private fun ListingZap(
                 Modifier.fillMaxHeight().width(rightW).background(Palette.Panel, RoundedCornerShape(12.dp)).padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(5.dp),
             ) {
-                Text("In deiner Liste", color = Palette.Text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                Text("In deiner Liste", color = Palette.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                 GlyphText("★ gemerkt · ✓ von anderen bestätigt · ◀ zurück", color = Palette.TextMuted, fontSize = 12.sp)
                 val hint = remember(name, candidates) { name?.let { Football.otherCountryHint(it, candidates.firstOrNull()?.channel) } }
                 if (hint != null) Text(hint, color = Palette.Accent, fontSize = 12.sp)
@@ -652,7 +652,7 @@ private fun ListingZap(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 val fg = if (focused) Palette.OnAccent else Palette.Text
-                                Text("${nc.number}", color = if (focused) fg else Palette.Highlight, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(46.dp))
+                                Text("${nc.number}", color = if (focused) fg else Palette.Highlight, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(46.dp))
                                 Text(nc.channel.name, color = fg, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                                 if (nc.channel.key == learnedKey) GlyphText("★", color = if (focused) fg else Palette.Highlight, fontSize = 13.sp)
                                 else if (nc.channel.key in sharedKeys) GlyphText("✓", color = if (focused) fg else Palette.Highlight, fontSize = 13.sp)

@@ -139,7 +139,7 @@ class AppController(context: Context, outerScope: CoroutineScope) : de.aze.iptv.
         if (epgLoading) { epgAgain = true; return }
         val urls = (epgFromSources() + epgExtra).distinct()
         if (urls.isEmpty()) {
-            if (!quiet) message = "Keine EPG-Quelle gefunden. Bei M3U-Listen ohne Programmdaten unter Einstellungen → Programm (EPG) eine Quelle hinzufügen."
+            if (!quiet) message = "Keine EPG-Quelle gefunden. Bei M3U-Listen ohne Programmdaten unter Einstellungen → Live-TV → Programmzeitschrift eine Quelle hinzufügen."
             return
         }
         scope.launch {
@@ -474,7 +474,7 @@ class AppController(context: Context, outerScope: CoroutineScope) : de.aze.iptv.
     fun hideChannel(channel: Channel) {
         if (channel.key in layout.hiddenChannels) return
         de.aze.iptv.ui.qaLog("SENDER_AUSGEBLENDET ${channel.name}")
-        message = "„${channel.name}“ ausgeblendet · wieder einblenden: Einstellungen → Senderliste bearbeiten"
+        message = "„${channel.name}“ ausgeblendet · wieder einblenden: Einstellungen → Live-TV → Senderliste bearbeiten"
         toggleChannelHidden(channel.key)
     }
 

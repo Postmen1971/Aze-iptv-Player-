@@ -451,7 +451,7 @@ class MainActivity : ComponentActivity() {
                         ) {
                             de.aze.iptv.ui.AzeLogo(20.dp)
                             androidx.compose.material3.Text(
-                                "Update ${updateHint.orEmpty()} verfügbar · Einstellungen → App-Update",
+                                "Update ${updateHint.orEmpty()} verfügbar · Einstellungen → System & Info",
                                 color = Palette.TextSoft, fontSize = 13.sp,
                             )
                         }

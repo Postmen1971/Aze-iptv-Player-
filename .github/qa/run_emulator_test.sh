@@ -746,11 +746,12 @@ open_pane() {
   done
   last_is "SET_PANE" "SET_PANE $c"
 }
-for c in "Sender & Playlists" "Senderliste & Favoriten" "Filme & Serien" "Downloads" "Fußball" "Bild & Ton" "Programmzeitschrift" "Fernbedienung" "Aussehen" "Startbildschirm" "PIN & Kinderschutz" "Sichern" "System" "Hilfe" "Über" "Suchen"; do
+# die 12 Bereiche seit 1.0.380 (Aziz 03.12.)
+for c in "Playlists" "Start" "Live-TV" "Filme & Serien" "Downloads" "Bild & Ton" "Fernbedienung" "Aussehen" "PIN & Kinderschutz" "Sichern & Wiederherstellen" "System & Info" "Suchen"; do
   open_pane "$c" || { fail "Touch: Bereich „$c“ öffnet sich nicht ($(qa | grep SET_PANE | tail -1 | sed 's/.*: //'))"; shot "test13-bereich"; }
 done
 # Sichern: Code muss erscheinen (Bereich sicher öffnen, Knopf erst nach dem Aufbau antippen)
-open_pane "Sichern" || fail "Touch: Bereich „Sichern“ öffnet sich nicht"
+open_pane "Sichern & Wiederherstellen" || fail "Touch: Bereich „Sichern & Wiederherstellen“ öffnet sich nicht"
 sleep 1.5
 N=$(count "BACKUP_"); tap "Sicherung erstellen" || fail "Touch: „Sicherung erstellen“ nicht antippbar"
 for w in $(seq 1 40); do [ "$(count "BACKUP_")" -gt "$N" ] && break; sleep 1.5; done  # paste.rs/dpaste können bis ~40 s brauchen
@@ -772,13 +773,13 @@ else note "Sicherung" "nach 60 s noch keine Antwort vom Sicherungs-Dienst (Netz 
 # Links direkt antippen (öffnet den Browser) – Einstellungen frisch öffnen
 adb shell am start -S -n $PKG/.MainActivity >/dev/null; sleep 8
 bar; tap "⚙ Einstellungen"; sleep 2; for d in 0 0 0 0; do tap "PIN $d"; done; sleep 2
-open_pane "Hilfe"; N=$(count "OPEN_URL"); tap "🔗 Anleitung öffnen" || fail "Touch: Hilfe – Link „Anleitung öffnen“ nicht antippbar"
-sleep 3; [ "$(count "OPEN_URL")" -gt "$N" ] || fail "Touch: Hilfe – Anleitung-Link öffnet nichts"
+open_pane "System & Info"; N=$(count "OPEN_URL"); tap "🔗 Anleitung öffnen" || fail "Touch: System & Info – Link „Anleitung öffnen“ nicht antippbar"
+sleep 3; [ "$(count "OPEN_URL")" -gt "$N" ] || fail "Touch: System & Info – Anleitung-Link öffnet nichts"
 adb shell am start -n $PKG/.MainActivity >/dev/null; sleep 3
-open_pane "Sender & Playlists"; tap "Handy-Eingabe starten" && { sleep 2; N=$(count "OPEN_URL"); tap "🔗 Hier auf dem Gerät öffnen" || fail "Touch: Handy-Eingabe – Link nicht antippbar"
+open_pane "Playlists"; tap "Handy-Eingabe starten" && { sleep 2; N=$(count "OPEN_URL"); tap "🔗 Hier auf dem Gerät öffnen" || fail "Touch: Handy-Eingabe – Link nicht antippbar"
   sleep 3; [ "$(count "OPEN_URL")" -gt "$N" ] || fail "Touch: Handy-Eingabe – Link öffnet nichts"
   adb shell am start -n $PKG/.MainActivity >/dev/null; sleep 3; tap "Beenden"; }
-open_pane "Senderliste & Favoriten"; tap "Senderliste bearbeiten öffnen" || fail "Touch: „Senderliste bearbeiten öffnen“ nicht antippbar"
+open_pane "Live-TV"; tap "Senderliste bearbeiten öffnen" || fail "Touch: „Senderliste bearbeiten öffnen“ nicht antippbar"
 sleep 3; shot "test13-senderliste"
 [ "$(count "SORT_OPEN")" -ge 1 ] || fail "Touch: Senderliste verwalten öffnet sich nicht"
 tap "›" || fail "Touch: „›“ (Sender der Kategorie) nicht antippbar"
@@ -910,7 +911,12 @@ else fail "Handy: Film-Cover nicht antippbar"; fi
 tap "Serien" && { sleep 4; shot "test14-handy-serien"; }
 tap "📺 Live-TV" || { adb shell input keyevent KEYCODE_BACK; sleep 1; adb shell input keyevent KEYCODE_BACK; }
 sleep 4
-adb shell input keyevent KEYCODE_CHANNEL_UP; sleep 1.5; shot "test14-handy-infoleiste"; sleep 5
+# Infoleiste am Handy: mit dem Finger umschalten (nach oben wischen) und gleich fotografieren – sie steht nur ein paar
+# Sekunden (vorher Taste „Kanal hoch“ + 1,5 s: auf dem Foto war sie schon wieder weg)
+nz=$(count "ZAP_START")
+adb shell input swipe $((SW/2)) $((SH*3/4)) $((SW/2)) $((SH/4)) 200; sleep 0.9; shot "test14-handy-infoleiste"
+[ "$(count "ZAP_START")" -gt "$nz" ] || note "Handy Infoleiste" "Wischen hat nicht umgeschaltet – Foto evtl. ohne Infoleiste"
+sleep 5
 bar; sleep 1; shot "test14-handy-knopfleiste"
 pos_visible "☰ Sender" || fail "Handy: Knopf „☰ Sender“ nicht zu sehen"
 pos_visible "✕ Beenden" || pos_visible "⚙ Einstellungen" || fail "Handy: Knopfleiste passt nicht auf den Bildschirm"
@@ -925,7 +931,7 @@ if tap "⚙ Einstellungen"; then
   sleep 2; for d in 0 0 0 0; do tap "PIN $d" || break; done
   sleep 2; shot "test14-handy-einstellungen"
   open_pane "Aussehen" && { sleep 1; shot "test14-handy-aussehen"; }
-  open_pane "Sender & Playlists" && { sleep 1; shot "test14-handy-playlists"
+  open_pane "Playlists" && { sleep 1; shot "test14-handy-playlists"
     # Ablauf als Ampel: unter der Playlist – hinscrollen (langsam, ohne Schwung)
     for i in 1 2 3; do pos_visible "ZUGANG Test-VOD" && break; adb shell input swipe $((SW*3/4)) $((SH*3/4)) $((SW*3/4)) $((SH/3)) 600; sleep 1.5; done
     shot "test14-handy-ampel"; pos_visible "ZUGANG Test-VOD" || note "Ampel" "nicht ins Bild gescrollt"; }
@@ -989,14 +995,14 @@ adb shell am start -S -n $PKG/.MainActivity --es aze_test_device tv --ez aze_tes
 adb shell input keyevent KEYCODE_DPAD_DOWN; sleep 0.6; adb shell input keyevent KEYCODE_DPAD_DOWN; sleep 1.5
 adb shell input keyevent KEYCODE_DPAD_RIGHT; sleep 1
 ok=0
-for i in 1 2 3 4 5 6; do
+for i in $(seq 1 30); do   # seit 1.0.380 stehen erst die Playlists, dann die Handy-Eingabe
   [ "$(qa | grep -o "FOCUS .*" | tail -1)" = "FOCUS Handy-Eingabe starten" ] && { ok=1; break; }
   adb shell input keyevent KEYCODE_DPAD_DOWN; sleep 0.8
 done
 if [ $ok = 1 ]; then
   adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 3; shot "test15-tv-handy-eingabe"
   pane=$(qa | grep -o "SET_PANE .*" | tail -1)
-  [ "$pane" = "SET_PANE Sender & Playlists" ] || fail "Fernseher: nach „Handy-Eingabe starten“ springt die Ansicht weg ($pane)"
+  [ "$pane" = "SET_PANE Playlists" ] || fail "Fernseher: nach „Handy-Eingabe starten“ springt die Ansicht weg ($pane)"
   note "Fernseher Handy-Eingabe" "Bereich danach: $pane · Markierung danach: $(qa | grep -o 'FOCUS .*' | tail -1)"
 else
   note "Fernseher Handy-Eingabe" "Knopf mit der Fernbedienung nicht erreicht: $(qa | grep -o 'FOCUS .*' | tail -4 | tr '\n' ' ')"
@@ -1144,7 +1150,7 @@ tap "SEC $T" || true
 sleep 1.5; [ "$(count "SEC_ZU $T")" -gt "$z1" ] || fail "Touch: zweites Antippen klappt „$T“ nicht zu"
 # System: App-Update ist von selbst offen
 u0=$(count "POS Nach Update suchen|")
-tap "SET System" || fail "Touch: Bereich „System“ nicht antippbar"
+tap "SET System & Info" || fail "Touch: Bereich „System & Info“ nicht antippbar"
 sleep 2; shot "test18-system"
 [ "$(count "POS Nach Update suchen|")" -gt "$u0" ] || fail "Einstellungen: „App-Update“ ist beim Öffnen nicht offen"
 note "Einstellungen zugeklappt" "Markierung: $f1 → nach OK $f2 → nach OK $f3 → ▼ $f4 · Abschnitte auf: $(count SEC_AUF) zu: $(count SEC_ZU)"
@@ -1499,14 +1505,14 @@ else fail "Handy hochkant: Startauswahl erscheint nicht"; fi
 # Einstellungen hochkant: erst die Bereiche über die ganze Breite, Antippen öffnet den Bereich, „‹ Bereiche“ zurück
 adb shell am start -S -n $PKG/.MainActivity --es aze_test_device phone --ez aze_test_portrait true --ez aze_test_settings true >/dev/null
 sleep 6; shot "test23-hochkant-einstellungen"
-if open_pane "Startbildschirm"; then
+if open_pane "Start"; then
   sleep 1; shot "test23-hochkant-startbildschirm"
   pos_visible "START AUSWAHL" || fail "Handy hochkant: Knopf „Erst die Auswahl“ nicht zu sehen"
   nl=$(count "SET_LISTE")
   tap "‹ Bereiche" || fail "Handy hochkant: „‹ Bereiche“ nicht antippbar"
   [ "$(count "SET_LISTE")" -gt "$nl" ] || fail "Handy hochkant: „‹ Bereiche“ führt nicht zur Liste"
-  open_pane "Sender & Playlists" && { sleep 1; shot "test23-hochkant-playlists"; }
-else fail "Handy hochkant: Bereich „Startbildschirm“ öffnet nicht"; fi
+  open_pane "Playlists" && { sleep 1; shot "test23-hochkant-playlists"; }
+else fail "Handy hochkant: Bereich „Start“ öffnet nicht"; fi
 alive || fail "Test 23: App nicht mehr da"
 hang_check "Handy hochkant" "$T23"
 # wieder wie vorher: Live-TV beim Start

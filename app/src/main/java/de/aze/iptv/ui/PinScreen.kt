@@ -99,7 +99,7 @@ fun PinScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(if (low) 8.dp else 18.dp),
         ) {
-            Text(title, color = Palette.Text, fontSize = if (low) 20.sp else 26.sp, fontWeight = FontWeight.Bold)
+            Text(title, color = Palette.Text, fontSize = if (low) 20.sp else 26.sp, fontWeight = FontWeight.SemiBold)
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 repeat(4) { i ->
                     Box(
@@ -109,7 +109,7 @@ fun PinScreen(
                     )
                 }
             }
-            Text(error ?: hint ?: " ", color = if (error != null) Palette.Live else Palette.TextMuted, fontSize = 15.sp)
+            Text(error ?: hint ?: " ", color = if (error != null) Palette.Error else Palette.TextMuted, fontSize = 15.sp)
 
             val rows = listOf(listOf("1", "2", "3"), listOf("4", "5", "6"), listOf("7", "8", "9"), listOf("←", "0", "✕"))
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -137,7 +137,7 @@ fun PinScreen(
                                         label,
                                         color = if (focused) Palette.OnAccent else Palette.Text,
                                         fontSize = 22.sp,
-                                        fontWeight = FontWeight.Bold,
+                                        fontWeight = FontWeight.SemiBold,
                                     )
                                 }
                             }

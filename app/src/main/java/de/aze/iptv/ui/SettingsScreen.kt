@@ -143,14 +143,9 @@ fun SettingsScreen(app: AppController, onClose: () -> Unit, onOpenVod: (de.aze.i
         if (runCatching { catFocus.requestFocus() }.isFailure) runCatching { firstFocus.requestFocus() }
     }
     LaunchedEffect(cat) { if (shownCat != cat) { kotlinx.coroutines.delay(100); shownCat = cat } }
-    // Standard: das Wichtigste. „Erweitert“ blendet Technik (Netzwerk, Puffer, Player …) zusätzlich ein.
-    // Jeder Bereich hat genau ein Thema – so ist eindeutig, wo was steht.
-    // Wenige Bereiche mit Alltags-Namen – jeder mit einer kurzen Zeile, was drin ist (für Laien leicht zu finden)
-    val cats = listOf(
-        "Suchen", "Sender & Playlists", "Senderliste & Favoriten", "Filme & Serien", "Downloads", "Fußball",
-        "Bild & Ton", "Programmzeitschrift", "Fernbedienung", "Aussehen", "Startbildschirm", "PIN & Kinderschutz",
-        "Sichern", "System", "Hilfe", "Über",
-    )
+    // Aziz 03.12.: 12 statt 16 Bereiche, geordnet wie bei großen Apps – Häufiges oben, System & Info ganz unten.
+    // In jedem Bereich steht das Wichtige oben und offen, Seltenes zugeklappt, Technik nur bei „Erweitert“.
+    val cats = SETTINGS_AREAS
     var helpVideo by remember { mutableStateOf<HelpVideo?>(null) }
     LaunchedEffect(onTv, cat) { qaLog("SET_PANE " + if (onTv) "TV" else cats.getOrNull(cat)) }
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { qaLog("SET_CLOSE") } }
@@ -203,21 +198,22 @@ fun SettingsScreen(app: AppController, onClose: () -> Unit, onOpenVod: (de.aze.i
             ) {
                 AzeLogo(34.dp)
                 Column {
-                    Text("Aze-IPTV", color = Palette.Text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    Text("Aze-IPTV", color = Palette.Text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
                     AzeClock(13.sp)
                     Text("Version ${BuildConfig.VERSION_NAME}", color = Palette.TextMuted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
-            CategoryItem("Fernsehen", selected = false, icon = LineIcon.TV, modifier = Modifier.focusRequester(firstFocus), onFocus = { if (inLeft && app.hasAnySource) onTv = true; inLeft = true }, onClick = onClose)
+            CategoryItem("Fernsehen", selected = false, icon = LineIcon.TV, value = "zurück zum Bild", modifier = Modifier.focusRequester(firstFocus), onFocus = { if (inLeft && app.hasAnySource) onTv = true; inLeft = true }, onClick = onClose)
             cats.forEachIndexed { i, name ->
                 // gewählter Bereich nur markiert, solange nicht „Fernsehen“ den Fokus hat (sonst zwei Markierungen gleichzeitig)
-                CategoryItem(name, selected = i == cat && !onTv, icon = CATEGORY_ICON[name], modifier = if (i == cat) Modifier.focusRequester(catFocus) else Modifier, onFocus = { if (inLeft) { onTv = false; cat = i }; inLeft = true }, onClick = { onTv = false; cat = i; shownCat = i; inLeft = true; if (narrow) paneOpen = true; qaLog("SET_CAT $name") })
+                CategoryItem(name, selected = i == cat && !onTv, icon = CATEGORY_ICON[name], value = areaValue(app, name), modifier = if (i == cat) Modifier.focusRequester(catFocus) else Modifier, onFocus = { if (inLeft) { onTv = false; cat = i }; inLeft = true }, onClick = { onTv = false; cat = i; shownCat = i; inLeft = true; if (narrow) paneOpen = true; qaLog("SET_CAT $name") })
             }
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(Space.M))
             CategoryItem(
                 if (app.expertMode) "Erweitert: an" else "Erweitert: aus",
                 selected = app.expertMode, icon = LineIcon.SLIDERS, onFocus = {},
-                onClick = { app.updateExpertMode(!app.expertMode); onTv = false; cat = cats.indexOf("System") },
+                value = "Technik: Netzwerk, Messzeile",
+                onClick = { app.updateExpertMode(!app.expertMode); onTv = false; cat = cats.indexOf(AREA_SYSTEM) },
             )
         }
         if (narrow && !paneOpen) return@Row
@@ -244,98 +240,73 @@ fun SettingsScreen(app: AppController, onClose: () -> Unit, onOpenVod: (de.aze.i
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
                     AzeLogo(120.dp)
-                    Text("Aze-IPTV", color = Palette.Text, fontSize = 34.sp, fontWeight = FontWeight.Bold)
+                    Text("Aze-IPTV", color = Palette.Text, fontSize = 34.sp, fontWeight = FontWeight.SemiBold)
                     Text(Device.hint("OK = zurück zum Fernsehen", "„Fernsehen“ antippen = zurück zum Bild"), color = Palette.TextSoft, fontSize = 18.sp)
                     GlyphText(Device.hint("▼ wählt einen Bereich der Einstellungen", "Links einen Bereich antippen"), color = Palette.TextMuted, fontSize = 15.sp)
                 }
                 return@Column
             }
             // Seitentitel des gewählten Bereichs
-            cats.getOrNull(shownCat)?.let { Text(it, color = Palette.Text, fontSize = 26.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 4.dp)) }
-            CATEGORY_HINT[cats.getOrNull(shownCat)]?.let { Text(it, color = Palette.TextMuted, fontSize = 14.sp) }
+            cats.getOrNull(shownCat)?.let { Text(it, color = Palette.Text, fontSize = Type.Page, fontWeight = Type.Strong, modifier = Modifier.padding(bottom = Space.XS)) }
+            CATEGORY_HINT[cats.getOrNull(shownCat)]?.let { Text(it, color = Palette.TextMuted, fontSize = Type.Label) }
             when (cats.getOrNull(shownCat)) {
                 "Suchen" -> SettingsSearch(onGo = { name -> onTv = false; cat = cats.indexOf(name).coerceAtLeast(0); shownCat = cat; if (narrow) paneOpen = true })
-                "Sender & Playlists" -> {
-                    if (!app.hasAnySource) WelcomeSection()
-                    PhoneInputSection(app)
+                "Playlists" -> {
+                    // Neu ohne Liste: erst „Willkommen“ und der leichteste Weg (Handy-Eingabe), dann die Playlists
+                    if (!app.hasAnySource) { WelcomeSection(); PhoneInputSection(app) }
                     PlaylistSection(app)
-                    RemoteHelpSection(app, onGive = { code -> guest = app.remoteGuest(code) })
+                    if (app.hasAnySource) PhoneInputSection(app)
+                    RefreshSection(app)
                     FreeListSection(app)
                     YouTubeSection(app)
-                    RefreshSection(app)
+                    RemoteHelpSection(app, onGive = { code -> guest = app.remoteGuest(code) })
                 }
-                "Senderliste & Favoriten" -> {
+                "Start" -> {
+                    StartScreenSection(app)
+                    AutostartSection(app)
+                }
+                "Live-TV" -> {
                     ListEditSection(app, onEditList = { editingList = true })
+                    PlaybackSection(app, onEditList = { editingList = true }, part = 1)
                     FavoritesSection(app)
                     RecentSection(app)
-                    PlaybackSection(app, onEditList = { editingList = true }, part = 1)
+                    EpgSection(app)
+                    LearnedChannelsSection(app)
                 }
                 "Filme & Serien" -> {
-                    VodCoverSection(app)
-                    Section("Kategorien ausblenden") {
+                    Section("Kategorien ausblenden", startOpen = true) {
                         Text(
                             "Kategorien, die du nicht brauchst, verschwinden aus der Liste – ihre Cover werden auch nicht geladen.",
-                            color = Palette.TextMuted, fontSize = 13.sp,
+                            color = Palette.TextMuted, fontSize = Type.Hint,
                         )
                         VodHideButtons(app)
                     }
-                    PlaybackSection(app, onEditList = { editingList = true }, part = 3)
                     VodListsSection(app)
+                    VodCoverSection(app)
+                    PlaybackSection(app, onEditList = { editingList = true }, part = 3)
                 }
                 // eigener Bereich, damit man Heruntergeladenes wiederfindet (Aziz 30.11.)
                 "Downloads" -> DownloadsSection(onOpen = onOpenVod)
-                "Fußball" -> LearnedChannelsSection(app)
-                "Fernbedienung" -> ControlsSection(app)
-                "Aussehen" -> AppearanceSection(app)
-                "Startbildschirm" -> StartScreenSection(app)
                 "Bild & Ton" -> {
                     PipSection(app)
                     PlaybackSection(app, onEditList = { editingList = true }, part = 2)
                 }
-                "Programmzeitschrift" -> EpgSection(app)
+                "Fernbedienung" -> ControlsSection(app)
+                "Aussehen" -> AppearanceSection(app)
                 "PIN & Kinderschutz" -> {
-                    Section("PIN & Kinderschutz", startOpen = true) {
-                    Text(
-                        if (app.pinIsDefault) "Die PIN ist noch 0000. Bitte eine eigene PIN festlegen."
-                        else "Die Einstellungen sind mit deiner PIN geschützt.",
-                        color = if (app.pinIsDefault) Palette.Accent else Palette.TextSoft,
-                        fontSize = 14.sp,
-                    )
-                    Text(
-                        "Zugangsdaten werden verschlüsselt gespeichert, Links nur gekürzt angezeigt, " +
-                            "und eine Sicherung gibt es nur, wenn du sie unter „Sichern“ selbst erstellst (verschlüsselt).",
-                        color = Palette.TextMuted, fontSize = 13.sp,
-                    )
-                    Text("Erwachsenen-Filter", color = Palette.TextSoft, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        TvButton(if (app.adultFilter) "✓ An" else "An", selected = app.adultFilter, onClick = { app.updateAdultFilter(true) })
-                        TvButton(if (!app.adultFilter) "✓ Aus" else "Aus", selected = !app.adultFilter, onClick = { app.updateAdultFilter(false) })
-                    }
-                    Text(
-                        "Blendet Gruppen, Sender, Filme und Serien mit Erwachsenen-Inhalten aus (erkannt an Namen wie XXX, Adult, 18+, Erotik, Yetişkin).",
-                        color = Palette.TextMuted, fontSize = 13.sp,
-                    )
-                    Text("PIN-Abfrage", color = Palette.TextSoft, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        TvButton(if (app.pinEnabled) "✓ An" else "An", selected = app.pinEnabled, onClick = { app.updatePinEnabled(true) })
-                        TvButton(if (!app.pinEnabled) "✓ Aus" else "Aus", selected = !app.pinEnabled, onClick = { app.updatePinEnabled(false) })
-                    }
-                    Text(
-                        if (app.pinEnabled) "Vor den Einstellungen wird die PIN abgefragt."
-                        else "Die Einstellungen öffnen sich ohne PIN – jeder mit der Fernbedienung kommt hinein.",
-                        color = Palette.TextMuted, fontSize = 13.sp,
-                    )
-                    TvButton("PIN ändern", onClick = { pinStep = 1 })
-                }
+                    PinSection(app, onChangePin = { pinStep = 1 })
                     PrivacySection()
                 }
-                "Sichern" -> BackupSection(app)
-                "System" -> {
+                AREA_BACKUP -> BackupSection(app)
+                AREA_SYSTEM -> {
                     UpdateSection()
+                    GuideSection()
+                    HelpVideosSection(onPlay = { helpVideo = it })
+                    AboutSection(app, help = true)
                     Section("Tempo ausprobieren") {
                         Text(
                             "Zum Vergleichen: einschalten, eine Weile fernsehen, bei Problemen wieder ausschalten. Wirkt sofort beim nächsten Umschalten.",
-                            color = Palette.TextMuted, fontSize = 13.sp,
+                            color = Palette.TextMuted, fontSize = Type.Hint,
                         )
                         TvSwitch(
                             "Schnelles Umschalten",
@@ -353,13 +324,9 @@ fun SettingsScreen(app: AppController, onClose: () -> Unit, onOpenVod: (de.aze.i
                             app.freezeFast,
                         ) { app.updateFreezeFast(!app.freezeFast) }
                     }
-                    AutostartSection(app)
                     if (app.expertMode) NetworkSection(app)
-                }
-                "Hilfe" -> {
-                    GuideSection()
-                    HelpVideosSection(onPlay = { helpVideo = it })
-                    AboutSection(app, help = true)
+                    // Version und Hinweise ganz unten
+                    AboutSection(app)
                 }
                 else -> AboutSection(app)
             }
@@ -373,6 +340,8 @@ private fun CategoryItem(
     selected: Boolean,
     modifier: Modifier = Modifier,
     icon: LineIcon? = null,
+    /** aktueller Wert in kleiner Schrift unter dem Namen (z. B. „Live-TV · Autostart“) */
+    value: String? = null,
     onFocus: () -> Unit,
     onClick: () -> Unit,
 ) {
@@ -387,16 +356,22 @@ private fun CategoryItem(
                     if (focused) Palette.Accent else if (selected) Palette.Highlight.copy(alpha = 0.14f) else Palette.PanelDark.copy(alpha = 0f),
                     RoundedCornerShape(14.dp),
                 )
-                .padding(horizontal = 14.dp, vertical = 11.dp),
+                .padding(horizontal = 14.dp, vertical = if (value != null) 7.dp else 11.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(Space.M),
         ) {
             if (icon != null) LineIconView(icon, fg, 20.dp)
             else Box(Modifier.size(8.dp).background(if (focused) Palette.OnAccent else if (selected) Palette.Highlight else Palette.Line, androidx.compose.foundation.shape.CircleShape))
-            Text(
-                label, color = fg, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1,
-                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-            )
+            Column {
+                Text(
+                    label, color = fg, fontSize = Type.Body, fontWeight = if (focused || selected) Type.Strong else Type.Medium, maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                )
+                if (!value.isNullOrBlank()) Text(
+                    value, color = if (focused) Palette.OnAccent.copy(alpha = 0.75f) else Palette.TextMuted,
+                    fontSize = Type.Small, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }
@@ -417,10 +392,10 @@ private fun Section(title: String, startOpen: Boolean = false, keepOpen: Boolean
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(Palette.Panel, RoundedCornerShape(20.dp))
-            .border(1.dp, Palette.Line.copy(alpha = 0.5f), RoundedCornerShape(20.dp))
-            .padding(horizontal = 20.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+            .background(Palette.Panel, RoundedCornerShape(Palette.barRadius.coerceAtMost(20.dp)))
+            .border(1.dp, Palette.Line.copy(alpha = 0.5f), RoundedCornerShape(Palette.barRadius.coerceAtMost(20.dp)))
+            .padding(horizontal = if (Device.isPhone) Space.L else Space.XL, vertical = Space.L),
+        verticalArrangement = Arrangement.spacedBy(Space.M),
     ) {
         Focusable(modifier = Modifier.fillMaxWidth(), qaName = "SEC $title", onClick = { open = !shown; qaLog("SEC_${if (open) "AUF" else "ZU"} $title") }) { focused ->
             Row(
@@ -429,7 +404,7 @@ private fun Section(title: String, startOpen: Boolean = false, keepOpen: Boolean
                     .heightIn(min = if (Device.isTouch) 48.dp else 0.dp).padding(horizontal = 6.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(title, color = if (focused) Palette.OnAccent else Palette.Text, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
+                Text(title, color = if (focused) Palette.OnAccent else Palette.Text, fontSize = Type.Heading, fontWeight = Type.Strong, modifier = Modifier.weight(1f))
                 Text(if (shown) "▾" else "▸", color = if (focused) Palette.OnAccent else Palette.TextMuted, fontSize = 18.sp)
             }
         }
@@ -465,7 +440,7 @@ private fun ControlsSection(app: AppController) {
             Text("Anzeigedauer", color = Palette.TextSoft, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 TvButton("  −  ", onClick = { app.updateInfoSeconds(app.infoSeconds - 1) })
-                Text("${app.infoSeconds} Sekunde${if (app.infoSeconds == 1) "" else "n"}", color = Palette.Highlight, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Text("${app.infoSeconds} Sekunde${if (app.infoSeconds == 1) "" else "n"}", color = Palette.Highlight, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
                 TvButton("  +  ", onClick = { app.updateInfoSeconds(app.infoSeconds + 1) })
             }
             Text("1 bis 7 Sekunden", color = Palette.TextMuted, fontSize = 12.sp)
@@ -495,7 +470,7 @@ private fun ControlsSection(app: AppController) {
 @Composable
 private fun WelcomeSection() {
     Section("Willkommen", startOpen = true) {
-        Text("Dein Player für deine eigenen Listen", color = Palette.Text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        Text("Dein Player für deine eigenen Listen", color = Palette.Text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
         Text(
             "Aze ist ein reiner Player. Die App enthält keine Sender, Filme oder Serien. Du spielst nur Inhalte ab, " +
                 "für die du selbst die Rechte oder ein gültiges Abo hast.",
@@ -504,6 +479,44 @@ private fun WelcomeSection() {
         Text(
             "Kein Konto nötig. Deine Zugangsdaten bleiben verschlüsselt auf diesem Gerät. Mehr dazu unter „PIN & Kinderschutz“ → Datenschutz.",
             color = Palette.TextMuted, fontSize = 13.sp,
+        )
+    }
+}
+
+/** PIN & Kinderschutz: PIN-Abfrage, PIN ändern, Erwachsenen-Filter. */
+@Composable
+private fun PinSection(app: AppController, onChangePin: () -> Unit) {
+    Section("PIN & Kinderschutz", startOpen = true) {
+        Text(
+            if (app.pinIsDefault) "Die PIN ist noch 0000. Bitte eine eigene PIN festlegen."
+            else "Die Einstellungen sind mit deiner PIN geschützt.",
+            color = if (app.pinIsDefault) Palette.Accent else Palette.TextSoft,
+            fontSize = Type.Label,
+        )
+        Text("PIN-Abfrage", color = Palette.TextSoft, fontSize = Type.Label, fontWeight = Type.Strong)
+        Row(horizontalArrangement = Arrangement.spacedBy(Space.S)) {
+            TvButton(if (app.pinEnabled) "✓ An" else "An", selected = app.pinEnabled, onClick = { app.updatePinEnabled(true) })
+            TvButton(if (!app.pinEnabled) "✓ Aus" else "Aus", selected = !app.pinEnabled, onClick = { app.updatePinEnabled(false) })
+            TvButton("PIN ändern", onClick = onChangePin)
+        }
+        Text(
+            if (app.pinEnabled) "Vor den Einstellungen wird die PIN abgefragt."
+            else "Die Einstellungen öffnen sich ohne PIN – jeder mit der Fernbedienung kommt hinein.",
+            color = Palette.TextMuted, fontSize = Type.Hint,
+        )
+        Text("Erwachsenen-Filter", color = Palette.TextSoft, fontSize = Type.Label, fontWeight = Type.Strong)
+        Row(horizontalArrangement = Arrangement.spacedBy(Space.S)) {
+            TvButton(if (app.adultFilter) "✓ An" else "An", selected = app.adultFilter, onClick = { app.updateAdultFilter(true) })
+            TvButton(if (!app.adultFilter) "✓ Aus" else "Aus", selected = !app.adultFilter, onClick = { app.updateAdultFilter(false) })
+        }
+        Text(
+            "Blendet Gruppen, Sender, Filme und Serien mit Erwachsenen-Inhalten aus (erkannt an Namen wie XXX, Adult, 18+, Erotik, Yetişkin).",
+            color = Palette.TextMuted, fontSize = Type.Hint,
+        )
+        Text(
+            "Zugangsdaten werden verschlüsselt gespeichert, Links nur gekürzt angezeigt, " +
+                "und eine Sicherung gibt es nur, wenn du sie unter „$AREA_BACKUP“ selbst erstellst (verschlüsselt).",
+            color = Palette.TextMuted, fontSize = Type.Hint,
         )
     }
 }
@@ -586,7 +599,7 @@ internal fun PlaylistSection(app: PlaylistTarget, title: String = "Playlists") {
                         fontSize = 14.sp,
                     )
                     app.sourceStatus[src.id]?.let { st ->
-                        Text(st, color = if (st.startsWith("Fehler") || st.contains("keine")) Palette.Live else Palette.Accent, fontSize = 14.sp)
+                        Text(st, color = if (st.startsWith("Fehler") || st.contains("keine")) Palette.Error else Palette.Accent, fontSize = 14.sp)
                     }
                     // Zugang laut Anbieter als Ampel (Aziz 25.11.): grün über 30 Tage, gelb unter 30, rot unter 7 oder abgelaufen
                     app.accountInfo[src.id]?.let { acc -> AccountLight(acc, Modifier.qaPos("ZUGANG ${src.name}")) }
@@ -691,7 +704,7 @@ private fun EditSourceDialog(src: PlaylistSource, onSave: (PlaylistSource) -> Un
                 .verticalScroll(rememberScrollState()).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text("Playlist ändern", color = Palette.Text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Text("Playlist ändern", color = Palette.Text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
             InputRow("Name", name) { name = it }
             when (src.type) {
                 SourceType.M3U -> InputRow("M3U-Link (komplett)", url, placeholder = "http://…", keyboard = KeyboardType.Uri) { url = it }
@@ -749,7 +762,7 @@ private fun RemoteHelpSection(app: AppController, onGive: (String) -> Unit) {
             Text("Code für deinen Helfer:", color = Palette.TextSoft, fontSize = 14.sp)
             Text(
                 de.aze.iptv.data.RemoteCrypto.pretty(host.code.orEmpty()),
-                color = Palette.Text, fontSize = 44.sp, fontWeight = FontWeight.Bold, letterSpacing = 4.sp,
+                color = Palette.Text, fontSize = 44.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 4.sp,
             )
             Text(
                 "Per WhatsApp oder Telefon weitergeben. Noch ${left / 60}:${"%02d".format(left % 60)} min – " +
@@ -826,7 +839,7 @@ private val epgPresets = listOf(
 @Composable
 private fun EpgSection(app: AppController) {
     var adding by remember { mutableStateOf(false) }
-    Section("Programmzeitschrift (EPG)", startOpen = true) {
+    Section("Programmzeitschrift (EPG)") {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             TvButton("EPG an", selected = app.epgEnabled, onClick = { app.updateEpgEnabled(true) })
             TvButton("EPG aus", selected = !app.epgEnabled, onClick = { app.updateEpgEnabled(false) })
@@ -986,10 +999,10 @@ private fun PhoneInputSection(app: AppController) {
                 QrCode("${address ?: ""}/?c=${s.code}")
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("QR-Code mit der Handy-Kamera scannen – oder im Browser öffnen:", color = Palette.TextSoft, fontSize = 14.sp)
-                    Text(address ?: "", color = Palette.Accent, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                    Text(address ?: "", color = Palette.Accent, fontSize = 26.sp, fontWeight = FontWeight.SemiBold)
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text("Code:", color = Palette.TextSoft, fontSize = 18.sp)
-                        Text(s.code, color = Palette.Accent, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+                        Text(s.code, color = Palette.Accent, fontSize = 30.sp, fontWeight = FontWeight.SemiBold)
                     }
                     LinkOpenButton(address?.let { "$it/?c=${s.code}" } ?: "", "🔗 Hier auf dem Gerät öffnen")
                 }
@@ -1047,10 +1060,10 @@ private fun WebEditSection(app: AppController) {
                 QrCode("${address ?: ""}/?c=${s.code}")
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("QR-Code mit der Handy-Kamera scannen – oder im Browser öffnen:", color = Palette.TextSoft, fontSize = 14.sp)
-                    Text(address ?: "", color = Palette.Accent, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                    Text(address ?: "", color = Palette.Accent, fontSize = 26.sp, fontWeight = FontWeight.SemiBold)
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text("Code:", color = Palette.TextSoft, fontSize = 18.sp)
-                        Text(s.code, color = Palette.Accent, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+                        Text(s.code, color = Palette.Accent, fontSize = 30.sp, fontWeight = FontWeight.SemiBold)
                     }
                     LinkOpenButton(address?.let { "$it/?c=${s.code}" } ?: "", "🔗 Hier auf dem Gerät öffnen")
                 }
@@ -1212,7 +1225,7 @@ private fun AccountLight(acc: de.aze.iptv.data.AccountInfo, modifier: Modifier =
         }
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             val days = acc.daysLine(now)
-            Text(days ?: acc.dateLine(now), color = fg, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            Text(days ?: acc.dateLine(now), color = fg, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
             if (days != null) Text(acc.dateLine(now), color = fg, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
             acc.extraLine()?.let { Text(it, color = fg.copy(alpha = 0.85f), fontSize = 13.sp) }
         }
@@ -1287,6 +1300,71 @@ private fun PlaybackSection(app: AppController, onEditList: () -> Unit, part: In
         )
         InputRow("OMDb-Schlüssel", app.omdbKey, placeholder = "z. B. a1b2c3d4") { app.updateOmdbKey(it) }
     }
+    if (part == 0 || part == 2) Section("Wiedergabe", startOpen = true) {
+        // Reihenfolge (Aziz 03.12.): was man im Alltag ändert zuerst – Bildformat, Untertitel –, dann Bildqualität,
+        // Bildwiederholrate, Puffer und Player (bleiben immer sichtbar, Wunsch von Aziz), Technik ganz unten.
+        Text("Bildformat", color = Palette.TextSoft, fontSize = Type.Label, fontWeight = Type.Strong)
+        Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(Space.S)) {
+            AspectMode.entries.forEach { m ->
+                TvButton(m.label, selected = app.aspectMode == m, onClick = { app.updateAspect(m) })
+            }
+        }
+        Text(
+            "Gilt für alle Sender. Im Schnellmenü (OK lang) unter „Bild“ geänderte Formate gelten nur für den jeweiligen Sender." +
+                if (app.channelAspects.isNotEmpty()) " Eigene Formate: ${app.channelAspects.size} Sender." else "",
+            color = Palette.TextMuted, fontSize = Type.Hint,
+        )
+        if (app.channelAspects.isNotEmpty()) TvButton("Eigene Formate der Sender zurücksetzen", onClick = { app.clearChannelAspects() })
+        Text("Untertitel", color = Palette.TextSoft, fontSize = Type.Label, fontWeight = Type.Strong)
+        Row(horizontalArrangement = Arrangement.spacedBy(Space.S)) {
+            TvButton("Aus", selected = !app.subtitlesOn, onClick = { app.updateSubtitles(false) })
+            TvButton("An (wenn vorhanden)", selected = app.subtitlesOn, onClick = { app.updateSubtitles(true) })
+        }
+        Text("Bildqualität", color = Palette.TextSoft, fontSize = Type.Label, fontWeight = Type.Strong)
+        Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(Space.S)) {
+            TvButton("Immer beste Stufe", selected = app.forceHighest, onClick = { app.updateForceHighest(true) })
+            TvButton("Automatisch", selected = !app.forceHighest, onClick = { app.updateForceHighest(false) })
+        }
+        Text("Bildwiederholrate", color = Palette.TextSoft, fontSize = Type.Label, fontWeight = Type.Strong)
+        Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(Space.S)) {
+            TvButton("Nie umschalten", selected = !app.afr && !app.afr50, onClick = { app.updateAfr(false); app.updateAfr50(false) })
+            TvButton("50 Hz in der App", selected = app.afr50, onClick = { app.updateAfr50(true) })
+            TvButton("Je Sender", selected = app.afr, onClick = { app.updateAfr(true) })
+        }
+        Text(
+            "Am ruhigsten ohne jedes Umschalten: „Nie umschalten“ wählen und die Frequenz einmal fest im Gerät einstellen – " +
+                "SHIELD: Einstellungen → Gerät → Display & Ton → Auflösung → z. B. „4K 50 Hz“ bzw. „1080p 50 Hz“; " +
+                "Fire TV: Einstellungen → Display & Töne → Display → Videoauflösung → „… 50 Hz“. " +
+                "„50 Hz in der App“ stellt beim Öffnen der App um (beim Verlassen schaltet das Gerät zurück). " +
+                "„Je Sender“ stellt bei jedem Sender passend um.",
+            color = Palette.TextMuted, fontSize = Type.Hint,
+        )
+        Text("Puffer", color = Palette.TextSoft, fontSize = Type.Label, fontWeight = Type.Strong)
+        Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(Space.S)) {
+            BufferLevel.entries.forEach { lvl ->
+                TvButton(lvl.label, selected = app.bufferLevel == lvl, onClick = { app.updateBuffer(lvl) })
+            }
+        }
+        Text(app.bufferLevel.hint, color = Palette.TextMuted, fontSize = Type.Hint)
+        Text("Player", color = Palette.TextSoft, fontSize = Type.Label, fontWeight = Type.Strong)
+        Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(Space.S)) {
+            de.aze.iptv.player.PlayerEngine.entries.forEach { e ->
+                TvButton(e.label, selected = app.playerEngine == e, onClick = { app.updateEngine(e) })
+            }
+        }
+        Text(
+            "Automatisch: Media3 spielt ab; kann es einen Sender nicht abspielen, übernimmt VLC für diesen Sender. " +
+                "Im Schnellmenü lässt sich das je Sender auch von Hand umschalten.",
+            color = Palette.TextMuted, fontSize = Type.Hint,
+        )
+        TvSwitch("Multi-View (Beta)", "2 Sender gleichzeitig – jedes Bild ist eine eigene Verbindung; aus = nicht im Schnellmenü", app.multiViewOn) { app.updateMultiViewOn(!app.multiViewOn) }
+        if (app.expertMode || app.showDiag) TvSwitch("Fehlersuche-Anzeige", "Messzeile oben links (Bilder/s, Vorrat, Zustand) – nur bei „Erweitert“ zu sehen", app.showDiag) { app.updateShowDiag(!app.showDiag) }
+        Text(
+            "Schnell im Bild ändern: OK lang drücken oder Menütaste (Touch: lange tippen). " +
+                "Dort gibt es Bild, Ton, Fußball-Videotext, Player und Puffer.",
+            color = Palette.TextMuted, fontSize = Type.Hint,
+        )
+    }
     if (part == 0 || part == 2) Section("Ton-Bild-Synchron (alle Sender)") {
         Text(
             "Ist der Ton bei allen Sendern versetzt (z. B. durch Soundbar oder AV-Receiver), hier einstellen. " +
@@ -1294,7 +1372,7 @@ private fun PlaybackSection(app: AppController, onEditList: () -> Unit, part: In
             color = Palette.TextMuted, fontSize = 13.sp,
         )
         Row(modifier = Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(msLabel(app.audioDelay), color = Palette.Highlight, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Text(msLabel(app.audioDelay), color = Palette.Highlight, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
             TvButton("− 100", onClick = { app.updateAudioDelay(app.audioDelay - 100) })
             TvButton("− 20", onClick = { app.updateAudioDelay(app.audioDelay - 20) })
             TvButton("+ 20", onClick = { app.updateAudioDelay(app.audioDelay + 20) })
@@ -1308,72 +1386,6 @@ private fun PlaybackSection(app: AppController, onEditList: () -> Unit, part: In
                 TvButton("Alle Senderwerte löschen", onClick = { app.clearChannelDelays() })
             }
         }
-    }
-    if (part == 0 || part == 2) Section("Wiedergabe", startOpen = true) {
-      // Puffer, Player, Bildqualität und Bildwiederholrate immer sichtbar (auf Wunsch von Aziz)
-      run {
-        Text("Puffer", color = Palette.TextSoft, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-        Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            BufferLevel.entries.forEach { lvl ->
-                TvButton(lvl.label, selected = app.bufferLevel == lvl, onClick = { app.updateBuffer(lvl) })
-            }
-        }
-        Text(app.bufferLevel.hint, color = Palette.TextMuted, fontSize = 13.sp)
-        Text("Player", color = Palette.TextSoft, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-        Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            de.aze.iptv.player.PlayerEngine.entries.forEach { e ->
-                TvButton(e.label, selected = app.playerEngine == e, onClick = { app.updateEngine(e) })
-            }
-        }
-        Text(
-            "Automatisch: Media3 spielt ab; kann es einen Sender nicht abspielen, übernimmt VLC für diesen Sender. " +
-                "Im Schnellmenü lässt sich das je Sender auch von Hand umschalten.",
-            color = Palette.TextMuted, fontSize = 13.sp,
-        )
-        Text("Bildqualität", color = Palette.TextSoft, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-        Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            TvButton("Immer beste Stufe", selected = app.forceHighest, onClick = { app.updateForceHighest(true) })
-            TvButton("Automatisch", selected = !app.forceHighest, onClick = { app.updateForceHighest(false) })
-        }
-        Text("Bildwiederholrate", color = Palette.TextSoft, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-        Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            TvButton("Nie umschalten", selected = !app.afr && !app.afr50, onClick = { app.updateAfr(false); app.updateAfr50(false) })
-            TvButton("50 Hz in der App", selected = app.afr50, onClick = { app.updateAfr50(true) })
-            TvButton("Je Sender", selected = app.afr, onClick = { app.updateAfr(true) })
-        }
-        Text(
-            "Am ruhigsten ohne jedes Umschalten: „Nie umschalten“ wählen und die Frequenz einmal fest im Gerät einstellen – " +
-                "SHIELD: Einstellungen → Gerät → Display & Ton → Auflösung → z. B. „4K 50 Hz“ bzw. „1080p 50 Hz“; " +
-                "Fire TV: Einstellungen → Display & Töne → Display → Videoauflösung → „… 50 Hz“. " +
-                "„50 Hz in der App“ stellt beim Öffnen der App um (beim Verlassen schaltet das Gerät zurück). " +
-                "„Je Sender“ stellt bei jedem Sender passend um.",
-            color = Palette.TextMuted, fontSize = 13.sp,
-        )
-        TvSwitch("Fehlersuche-Anzeige", "Messzeile oben links (Bilder/s, Vorrat, Zustand)", app.showDiag) { app.updateShowDiag(!app.showDiag) }
-        TvSwitch("Multi-View (Beta)", "2 Sender gleichzeitig – jedes Bild ist eine eigene Verbindung; aus = nicht im Schnellmenü", app.multiViewOn) { app.updateMultiViewOn(!app.multiViewOn) }
-      }
-        Text("Untertitel", color = Palette.TextSoft, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            TvButton("Aus", selected = !app.subtitlesOn, onClick = { app.updateSubtitles(false) })
-            TvButton("An (wenn vorhanden)", selected = app.subtitlesOn, onClick = { app.updateSubtitles(true) })
-        }
-        Text("Bildformat", color = Palette.TextSoft, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-        Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            AspectMode.entries.forEach { m ->
-                TvButton(m.label, selected = app.aspectMode == m, onClick = { app.updateAspect(m) })
-            }
-        }
-        Text(
-            "Gilt für alle Sender. Im Schnellmenü (OK lang) unter „Bild“ geänderte Formate gelten nur für den jeweiligen Sender." +
-                if (app.channelAspects.isNotEmpty()) " Eigene Formate: ${app.channelAspects.size} Sender." else "",
-            color = Palette.TextMuted, fontSize = 13.sp,
-        )
-        if (app.channelAspects.isNotEmpty()) TvButton("Eigene Formate der Sender zurücksetzen", onClick = { app.clearChannelAspects() })
-        Text(
-            "Schnell im Bild ändern: OK lang drücken oder Menütaste (Touch: lange tippen). " +
-                "Dort gibt es Bild, Ton, Fußball-Videotext, Player und Puffer.",
-            color = Palette.TextMuted, fontSize = 13.sp,
-        )
     }
 }
 
@@ -1471,7 +1483,7 @@ private fun FavoritesSection(app: AppController) {
         }
         favs.forEach { nc ->
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("${nc.number}", color = Palette.Accent, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.widthIn(min = 40.dp))
+                Text("${nc.number}", color = Palette.Accent, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.widthIn(min = 40.dp))
                 Text(nc.channel.name, color = Palette.Text, fontSize = 18.sp, modifier = Modifier.weight(1f))
                 TvButton("▲", onClick = { app.moveFavorite(nc.channel, -1) })
                 TvButton("▼", onClick = { app.moveFavorite(nc.channel, +1) })
@@ -1591,7 +1603,7 @@ private fun AboutSection(app: AppController, help: Boolean = false) {
     var size by remember { mutableStateOf<Long?>(null) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     var clearing by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { size = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { de.aze.iptv.data.CacheCleaner.sizeMb(context) } }
+    if (help) LaunchedEffect(Unit) { size = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { de.aze.iptv.data.CacheCleaner.sizeMb(context) } }
     if (help) Section("Zwischenspeicher") {
         Text(
             "Wird bei jedem Start automatisch aufgeräumt (Reste von YouTube, Videotext, Updates). " +
@@ -1617,7 +1629,7 @@ private fun AboutSection(app: AppController, help: Boolean = false) {
         }
     }
     if (help) { HangLogSection(app); return }
-    Section("Über", startOpen = true) {
+    Section("Über · Version ${BuildConfig.VERSION_NAME}") {
         Text(
             "Aze-IPTV-Player ist ein Player und liefert selbst keine Sender oder Inhalte. " +
                 "Bitte nur Playlists verwenden, für die du die Nutzungsrechte hast.",
@@ -1710,7 +1722,7 @@ internal fun InputDialog(
                 .padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Text(label, color = Palette.Text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Text(label, color = Palette.Text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
             OutlinedTextField(
                 value = text,
                 onValueChange = { text = it },
@@ -1787,7 +1799,7 @@ private fun HangLogSection(app: AppController) {
             })
         }
         link?.let {
-            Text("Link: $it", color = Palette.Highlight, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+            Text("Link: $it", color = Palette.Highlight, fontSize = 26.sp, fontWeight = FontWeight.SemiBold)
         }
         if (show) {
             Text(
@@ -1812,7 +1824,7 @@ private fun LearnedChannelsSection(app: AppController) {
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     var link by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
-    Section("Gelernte Sender", startOpen = true) {
+    Section("Fußball: gelernte Sender") {
         Text(
             "Was du bei „Fußball heute → TV-Plan durchgehen“ mit OK bestätigst, merkt sich die App. " +
                 "„Teilen“ legt deine Zuordnungen als Text ab (nur liveonsat-Sendernamen und deine Sendernamen) und zeigt einen Link – " +
@@ -1844,7 +1856,7 @@ private fun LearnedChannelsSection(app: AppController) {
             })
             TvButton("Alle vergessen", onClick = { app.forgetLos(); link = null })
         }
-        link?.let { Text("Link: $it", color = Palette.Highlight, fontSize = 26.sp, fontWeight = FontWeight.Bold) }
+        link?.let { Text("Link: $it", color = Palette.Highlight, fontSize = 26.sp, fontWeight = FontWeight.SemiBold) }
     }
 }
 
@@ -1904,7 +1916,7 @@ internal fun TvSwitch(title: String, hint: String?, on: Boolean, onToggle: () ->
             horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(title, color = Palette.Text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                Text(title, color = Palette.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                 hint?.let { Text(it, color = Palette.TextMuted, fontSize = 12.5.sp) }
             }
             val track = if (on) Palette.Highlight else Palette.Line
@@ -2071,7 +2083,7 @@ private fun DownloadsSection(onOpen: (de.aze.iptv.data.VodRef) -> Unit) {
                         de.aze.iptv.data.DlState.PAUSE -> "angehalten · $sz"
                         de.aze.iptv.data.DlState.FAIL -> "Fehler: ${e.error ?: "unbekannt"}"
                     }
-                    Text(st, color = if (e.state == de.aze.iptv.data.DlState.FAIL) Palette.Live else Palette.TextMuted, fontSize = 12.sp)
+                    Text(st, color = if (e.state == de.aze.iptv.data.DlState.FAIL) Palette.Error else Palette.TextMuted, fontSize = 12.sp)
                 }
                 when (e.state) {
                     de.aze.iptv.data.DlState.RUN, de.aze.iptv.data.DlState.WAIT -> TvButton("Anhalten", onClick = { dl.pause(e.key) })
@@ -2128,7 +2140,7 @@ private fun BackupSection(app: AppController) {
     var entering by remember { mutableStateOf(false) }
     var done by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
-    Section("Sichern & Wiederherstellen", startOpen = true) {
+    Section("Sicherung per Code", startOpen = true) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             TvButton(if (busy == "save") "Wird gesichert …" else "Sicherung erstellen", selected = true, onClick = {
                 if (busy != null) return@TvButton
@@ -2151,13 +2163,13 @@ private fun BackupSection(app: AppController) {
             })
             TvButton(if (busy == "load") "Wird eingespielt …" else "Wiederherstellen", onClick = { if (busy == null) entering = true })
         }
-        status?.let { GlyphText(it, color = if (it.startsWith("✗")) Palette.Live else Palette.Highlight, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
+        status?.let { GlyphText(it, color = if (it.startsWith("✗")) Palette.Error else Palette.Highlight, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
         code?.let {
             Row(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
                 QrCode(it, 130.dp)
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("Dein Sicherungs-Code" + (codeWhen?.let { w -> " (vom $w)" } ?: "") + ":", color = Palette.TextSoft, fontSize = 14.sp)
-                    Text(it, color = Palette.Highlight, fontSize = 30.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+                    Text(it, color = Palette.Highlight, fontSize = 30.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 2.sp)
                     Text("Abfotografieren oder aufschreiben – den brauchst du zum Wiederherstellen.", color = Palette.TextMuted, fontSize = 13.sp)
                     TvButton(if (busy == "del") "Wird gelöscht …" else "Sicherung löschen", danger = true,
                         onClick = { if (busy == null) confirmDelete = true })
@@ -2230,60 +2242,111 @@ private fun BackupSection(app: AppController) {
 }
 
 
+/** Name des Bereichs „Sichern & Wiederherstellen“ (auch in Texten verwendet) */
+internal const val AREA_BACKUP = "Sichern & Wiederherstellen"
+/** Name des Bereichs „System & Info“ (App-Update, Hilfe, Version) */
+internal const val AREA_SYSTEM = "System & Info"
+
+/**
+ * Die 12 Bereiche der Einstellungen (Aziz 03.12.): oben, was man oft braucht, unten System & Info.
+ * „Fernsehen“ steht davor (zurück zum Bild), „Erweitert“ dahinter.
+ */
+internal val SETTINGS_AREAS = listOf(
+    "Suchen", "Playlists", "Start", "Live-TV", "Filme & Serien", "Downloads", "Bild & Ton",
+    "Fernbedienung", "Aussehen", "PIN & Kinderschutz", AREA_BACKUP, AREA_SYSTEM,
+)
+
+/** Aktueller Wert unter dem Bereichsnamen links (z. B. „Live-TV · Autostart an“) – nur Lesen, nichts wird geladen */
+@Composable
+private fun areaValue(app: AppController, area: String): String? = when (area) {
+    "Playlists" -> when (val n = app.sources.count { it.enabled }) {
+        0 -> if (app.hasAnySource) "nur YouTube" else "noch keine Playlist"
+        1 -> "1 Playlist"
+        else -> "$n Playlists"
+    }
+    "Start" -> (if (app.startScreen == 0) "Gleich Live-TV" else "Erst die Auswahl") + if (app.autostart) " · Autostart an" else ""
+    "Live-TV" -> {
+        val favs = app.lineup.groups.firstOrNull { it.isFavorites }?.channels?.size ?: 0
+        (if (favs == 1) "1 Favorit" else "$favs Favoriten") + if (app.zapInGroup) " · Zappen in der Gruppe" else ""
+    }
+    "Filme & Serien" -> "Kategorien, Weiterschauen, Cover"
+    "Downloads" -> when (val n = de.aze.iptv.data.Downloader.entries.size) { 0 -> "keine"; 1 -> "1 Download"; else -> "$n Downloads" }
+    "Bild & Ton" -> "${app.aspectMode.label} · Puffer ${app.bufferLevel.label}"
+    "Fernbedienung" -> if (app.zapInGroup) "Zappen: nur in der Gruppe" else "Zappen: alle Sender"
+    "Aussehen" -> app.appStyle.title + " · " + Palette.scheme.name
+    "PIN & Kinderschutz" -> (if (app.pinEnabled) "PIN an" else "PIN aus") + if (app.adultFilter) " · Filter an" else " · Filter aus"
+    AREA_BACKUP -> {
+        val ctx = LocalContext.current
+        val whenSaved = remember(app.sources) { ctx.getSharedPreferences("aze_backup", android.content.Context.MODE_PRIVATE).getString("last_when", null) }
+        whenSaved?.let { "Letzte Sicherung: $it" } ?: "noch keine Sicherung"
+    }
+    AREA_SYSTEM -> "Version ${BuildConfig.VERSION_NAME}"
+    else -> null
+}
+
 /** Was in welchem Bereich steht – eine Zeile unter dem Titel */
 private val CATEGORY_HINT = mapOf(
     "Suchen" to "Tippe ein Stichwort – die App zeigt dir, wo die Einstellung ist.",
-    "Sender & Playlists" to "Playlist hinzufügen (auch vom Handy), freie Sender, YouTube, Senderliste neu laden.",
-    "Senderliste & Favoriten" to "Gruppen und Sender sortieren, ausblenden, umbenennen – und deine Favoriten.",
-    "Filme & Serien" to "Cover, Kategorien ausblenden, IMDb, Weiterschauen und Merkliste.",
+    "Playlists" to "Playlist hinzufügen (auch vom Handy), neu laden, freie Sender, YouTube, Fernhilfe.",
+    "Start" to "Womit die App beim Öffnen beginnt, und ob sie beim Einschalten von selbst startet.",
+    "Live-TV" to "Senderliste bearbeiten, Favoriten, Zuletzt gesehen, Programmzeitschrift (EPG), Fußball-Sender.",
+    "Filme & Serien" to "Kategorien ausblenden, Weiterschauen und Merkliste, Cover, IMDb.",
     "Downloads" to "Heruntergeladene Filme und Folgen: wo sie gespeichert sind, ansehen, löschen.",
-    "Fußball" to "Sender, die die App für „Fußball heute“ gelernt hat.",
-    "Bild & Ton" to "Ton-Bild-Synchron (Lippensynchron), Bildformat, Wiedergabe, Bild-im-Bild.",
-    "Programmzeitschrift" to "EPG: was gerade läuft und was danach kommt.",
-    "Fernbedienung" to "Tasten belegen, Umschalten, Infoleiste beim Umschalten.",
-    "Aussehen" to "Farben und Design der App.",
-    "Startbildschirm" to "Womit die App beim Öffnen beginnt: gleich Live-TV oder erst die Auswahl Live-TV, Filme, Serien.",
-    "PIN & Kinderschutz" to "PIN für die Einstellungen, Erwachsenen-Filter.",
-    "Sichern" to "Alle Einstellungen per Code sichern und auf ein anderes Gerät holen.",
-    "System" to "App-Update, Autostart beim Einschalten" + " und (bei „Erweitert“) Netzwerk.",
-    "Hilfe" to "Erklär-Videos, Zwischenspeicher leeren, Hänger-Protokoll.",
-    "Über" to "Version und Hinweise.",
+    "Bild & Ton" to "Bildformat, Untertitel, Bildqualität, 50 Hz, Puffer, Player, Lippensynchron.",
+    "Fernbedienung" to "Zappen, Infoleiste beim Umschalten, Tasten belegen.",
+    "Aussehen" to "Stil, Farben und Schnellmenü.",
+    "PIN & Kinderschutz" to "PIN für die Einstellungen, Erwachsenen-Filter, Datenschutz.",
+    AREA_BACKUP to "Alle Einstellungen per Code sichern und auf ein anderes Gerät holen.",
+    AREA_SYSTEM to "App-Update, Anleitung und Erklär-Videos, Zwischenspeicher, Hänger-Protokoll, Version.",
 )
 
-/** Stichwörter → Bereich (für „Suchen“) */
+/** Stichwörter → Bereich (für „Suchen“) – nichts darf fehlen, was es in den Bereichen gibt */
 private val SETTINGS_INDEX = listOf(
-    Triple("Playlist hinzufügen", "playlist m3u xtream anbieter link zugang hinzufügen", "Sender & Playlists"),
-    Triple("Playlist vom Handy eingeben", "handy telefon qr code eingeben tippen", "Sender & Playlists"),
-    Triple("Freie Sender", "frei iptv-org kostenlos", "Sender & Playlists"),
-    Triple("YouTube Live", "youtube live kanal", "Sender & Playlists"),
-    Triple("Senderliste neu laden", "aktualisieren neu laden refresh", "Sender & Playlists"),
-    Triple("Sender sortieren / ausblenden / umbenennen", "sortieren reihenfolge verschieben ausblenden verstecken umbenennen gruppe kategorie", "Senderliste & Favoriten"),
-    Triple("Favoriten", "favorit stern nummer", "Senderliste & Favoriten"),
-    Triple("Zuletzt gesehen", "zuletzt gesehen verlauf letzte sender geschaut favoriten übernehmen", "Senderliste & Favoriten"),
-    Triple("Senderliste am Handy/PC bearbeiten", "pc computer browser handy bearbeiten", "Senderliste & Favoriten"),
-    Triple("Cover schneller laden", "cover bild poster tmdb schnell langsam", "Filme & Serien"),
+    Triple("Playlist hinzufügen", "playlist m3u xtream anbieter link zugang hinzufügen", "Playlists"),
+    Triple("Playlist vom Handy eingeben", "handy telefon qr code eingeben tippen", "Playlists"),
+    Triple("Senderliste neu laden", "aktualisieren neu laden refresh", "Playlists"),
+    Triple("Freie Sender", "frei iptv-org kostenlos", "Playlists"),
+    Triple("YouTube Live", "youtube live kanal", "Playlists"),
+    Triple("Fernhilfe", "fernhilfe hilfe helfen andere box code", "Playlists"),
+    Triple("Startbildschirm", "start startbildschirm startseite auswahl öffnen beginnen live-tv filme serien home", "Start"),
+    Triple("Autostart", "autostart start einschalten", "Start"),
+    Triple("Sender sortieren / ausblenden / umbenennen", "sortieren reihenfolge verschieben ausblenden verstecken umbenennen gruppe kategorie senderliste", "Live-TV"),
+    Triple("Senderliste am Handy/PC bearbeiten", "pc computer browser handy bearbeiten", "Live-TV"),
+    Triple("Favoriten", "favorit stern nummer", "Live-TV"),
+    Triple("Zuletzt gesehen", "zuletzt gesehen verlauf letzte sender geschaut favoriten übernehmen", "Live-TV"),
+    Triple("Programmzeitschrift (EPG)", "epg programm sendung zeitschrift", "Live-TV"),
+    Triple("Gelernte Fußball-Sender", "fußball fussball liveonsat gelernt tv-plan", "Live-TV"),
     Triple("Film-Kategorien ausblenden", "kategorie land ausblenden filme serien", "Filme & Serien"),
-    Triple("IMDb-Bewertung", "imdb bewertung sterne", "Filme & Serien"),
+    Triple("Weiterschauen, Verlauf & Merkliste leeren", "weiterschauen merkliste vormerken leeren löschen angefangen verlauf", "Filme & Serien"),
+    Triple("Cover schneller laden", "cover bild poster tmdb schnell langsam", "Filme & Serien"),
+    Triple("IMDb-Bewertung", "imdb bewertung sterne omdb", "Filme & Serien"),
     Triple("Downloads (Filme & Serien aufs Gerät)", "download herunterladen aufnehmen offline speicher usb stick gerät laden ordner wo gespeichert", "Downloads"),
-    Triple("Weiterschauen, Verlauf & Merkliste leeren", "weiterschauen merkliste vormerken leeren löschen angefangen verlauf zuletzt gesehen", "Filme & Serien"),
-    Triple("Bild-im-Bild", "bild im bild pip kleines fenster handy tablet verlassen", "Bild & Ton"),
-    Triple("Gelernte Fußball-Sender", "fußball fussball liveonsat gelernt tv-plan", "Fußball"),
+    Triple("Bildformat", "bild format zoom strecken 16:9 4:3", "Bild & Ton"),
+    Triple("Untertitel", "untertitel subtitle", "Bild & Ton"),
+    Triple("Bildqualität", "qualität beste stufe auflösung 4k", "Bild & Ton"),
+    Triple("Bildwiederholrate (50 Hz)", "hz 50 bildwiederholrate frequenz ruckeln", "Bild & Ton"),
+    Triple("Puffer / Player", "puffer player vlc media3 wiedergabe", "Bild & Ton"),
+    Triple("Multi-View", "multi view zwei sender gleichzeitig", "Bild & Ton"),
     Triple("Lippensynchron (Ton-Bild)", "ton bild synchron lippen verzögerung versatz audio", "Bild & Ton"),
-    Triple("Bildformat / Wiedergabe", "bild format zoom wiedergabe puffer 4k", "Bild & Ton"),
-    Triple("Programmzeitschrift (EPG)", "epg programm sendung zeitschrift", "Programmzeitschrift"),
-    Triple("Tastenbelegung", "taste fernbedienung belegen rot grün gelb blau lang", "Fernbedienung"),
+    Triple("Bild-im-Bild", "bild im bild pip kleines fenster handy tablet verlassen", "Bild & Ton"),
+    Triple("Zappen in der Gruppe", "zappen umschalten gruppe hoch runter", "Fernbedienung"),
     Triple("Infoleiste beim Umschalten", "infoleiste info leiste sendername anzeigen dauer sekunden", "Fernbedienung"),
-    Triple("Farben / Design", "farbe design aussehen aurora thema stil kino glas", "Aussehen"),
+    Triple("Tastenbelegung", "taste fernbedienung belegen rot grün gelb blau lang", "Fernbedienung"),
+    Triple("Stil / Farben", "farbe design aussehen aurora thema stil kino glas klar", "Aussehen"),
     Triple("Schnellmenü", "schnellmenü menü kacheln leiste seitenleiste ok lang", "Aussehen"),
-    Triple("Startbildschirm", "start startbildschirm startseite auswahl öffnen beginnen live-tv filme serien home", "Startbildschirm"),
     Triple("PIN ändern", "pin passwort sperre", "PIN & Kinderschutz"),
     Triple("Erwachsenen-Filter", "erwachsene kinder filter schutz", "PIN & Kinderschutz"),
-    Triple("Einstellungen sichern / wiederherstellen", "sichern backup code wiederherstellen neues gerät", "Sichern"),
-    Triple("App-Update", "update aktualisieren version neu", "System"),
-    Triple("Autostart", "autostart start einschalten", "System"),
-    Triple("Erklär-Videos", "hilfe video anleitung erklärung", "Hilfe"),
-    Triple("Zwischenspeicher leeren", "speicher cache leeren platz", "Hilfe"),
-    Triple("Hänger-Protokoll", "hänger protokoll fehler log absturz", "Hilfe"),
+    Triple("Datenschutz", "datenschutz daten privat internet", "PIN & Kinderschutz"),
+    Triple("Einstellungen sichern / wiederherstellen", "sichern backup code wiederherstellen neues gerät", AREA_BACKUP),
+    Triple("App-Update", "update aktualisieren version neu", AREA_SYSTEM),
+    Triple("Anleitung mit Bildern", "anleitung hilfe qr webseite", AREA_SYSTEM),
+    Triple("Erklär-Videos", "hilfe video anleitung erklärung", AREA_SYSTEM),
+    Triple("Zwischenspeicher leeren", "speicher cache leeren platz", AREA_SYSTEM),
+    Triple("Hänger-Protokoll", "hänger protokoll fehler log absturz", AREA_SYSTEM),
+    Triple("Tempo ausprobieren", "tempo schnell umschalten schwarz standbild", AREA_SYSTEM),
+    Triple("Netzwerk / Proxy (Erweitert)", "netzwerk proxy vpn erweitert", AREA_SYSTEM),
+    Triple("Fehlersuche-Anzeige (Erweitert)", "fehlersuche messzeile diagnose erweitert", "Bild & Ton"),
+    Triple("Version / Über", "version über lizenz", AREA_SYSTEM),
 )
 
 @Composable
@@ -2338,7 +2401,7 @@ private fun GuideSection() {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("Schritt für Schritt erklärt – mit Bildern aus der App.", color = Palette.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                 Text("QR-Code mit der Handy-Kamera scannen oder im Browser öffnen:", color = Palette.TextMuted, fontSize = 13.sp)
-                Text(GUIDE_URL, color = Palette.Highlight, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                Text(GUIDE_URL, color = Palette.Highlight, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                 LinkOpenButton(GUIDE_URL, "🔗 Anleitung öffnen")
             }
         }
@@ -2346,24 +2409,20 @@ private fun GuideSection() {
 }
 
 
-/** Symbole links wie bei TiviMate (wo es ein passendes gibt) */
+/** Symbole links neben den Bereichen */
 private val CATEGORY_ICON = mapOf(
     "Suchen" to LineIcon.SEARCH,
-    "Sender & Playlists" to LineIcon.PLAYLIST,
-    "Senderliste & Favoriten" to LineIcon.TV,
+    "Playlists" to LineIcon.PLAYLIST,
+    "Start" to LineIcon.HOME,
+    "Live-TV" to LineIcon.GUIDE,
     "Filme & Serien" to LineIcon.MOVIE,
     "Downloads" to LineIcon.DOWNLOAD,
-    "Fußball" to LineIcon.FOOTBALL,
-    "PIN & Kinderschutz" to LineIcon.EYE_OFF,
-    "System" to LineIcon.SETTINGS,
     "Bild & Ton" to LineIcon.PICTURE,
-    "Programmzeitschrift" to LineIcon.GUIDE,
     "Fernbedienung" to LineIcon.REMOTE,
     "Aussehen" to LineIcon.LOOK,
-    "Startbildschirm" to LineIcon.HOME,
-    "Sichern" to LineIcon.SAVE,
-    "Hilfe" to LineIcon.HELP,
-    "Über" to LineIcon.INFO,
+    "PIN & Kinderschutz" to LineIcon.EYE_OFF,
+    AREA_BACKUP to LineIcon.SAVE,
+    AREA_SYSTEM to LineIcon.SETTINGS,
 )
 
 
@@ -2376,7 +2435,7 @@ internal fun ConfirmDialog(question: String, detail: String, yes: String, onYes:
             Modifier.background(Palette.Panel, RoundedCornerShape(16.dp)).padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Text(question, color = Palette.Text, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            Text(question, color = Palette.Text, fontSize = Type.Title, fontWeight = Type.Strong)
             Text(detail, color = Palette.TextSoft, fontSize = 15.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 TvButton("Abbrechen", modifier = Modifier.focusRequester(noFocus), onClick = onNo)

@@ -100,7 +100,7 @@ fun HideListDialog(
                 Text(title, color = Palette.Text, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
                 Text(
                     if (warn) "Mindestens ein Eintrag muss sichtbar bleiben." else hint,
-                    color = if (warn) Palette.Live else Palette.TextMuted, fontSize = 13.sp,
+                    color = if (warn) Palette.Error else Palette.TextMuted, fontSize = 13.sp,
                 )
             }
             // „Alle auswählen“ auch oben – unten steht es zusätzlich neben OK
@@ -151,7 +151,7 @@ fun HideListDialog(
                                     .border(1.5.dp, if (on) Palette.Highlight else Palette.TextMuted, RoundedCornerShape(5.dp)),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                if (on) GlyphText("✓", color = Palette.Ground, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                if (on) GlyphText("✓", color = Palette.Ground, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                             }
                         }
                     }

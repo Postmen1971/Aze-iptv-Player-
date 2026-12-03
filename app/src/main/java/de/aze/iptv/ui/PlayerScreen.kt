@@ -1419,26 +1419,26 @@ fun PlayerScreen(
         // Kleine Anzeige oben rechts: getippte Ziffern, sonst Nummer + Name nur bei schwarzem Bild.
         val cur = app.current
         val corner: (@Composable () -> Unit)? = when {
-            digits.isNotEmpty() -> { { Text(digits, color = Palette.Highlight, fontSize = 30.sp, fontWeight = FontWeight.Bold) } }
-            notFound != null -> { { Text(notFound ?: "", color = Palette.Live, fontSize = 30.sp, fontWeight = FontWeight.Bold) } }
+            digits.isNotEmpty() -> { { Text(digits, color = Palette.Highlight, fontSize = 30.sp, fontWeight = FontWeight.SemiBold) } }
+            notFound != null -> { { Text(notFound ?: "", color = Palette.Error, fontSize = 30.sp, fontWeight = FontWeight.SemiBold) } }
             rejectHint != null && cur != null && !overlay && !search && !teletext && !football && matchZap == null && tool == 0 -> {
                 {
                     Column {
                         Row {
-                            Text("${cur.number}", color = Palette.Highlight, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                            Text("${cur.number}", color = Palette.Highlight, fontSize = 26.sp, fontWeight = FontWeight.SemiBold)
                             Text("  ${cur.channel.name}", color = Palette.Text, fontSize = 26.sp, fontWeight = FontWeight.SemiBold)
                         }
-                        Text(rejectHint ?: "", color = Palette.Live, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                        Text(rejectHint ?: "", color = Palette.Error, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
-            ytError != null && !overlay && !search -> { { Text(ytError ?: "", color = Palette.Live, fontSize = 22.sp, fontWeight = FontWeight.Bold) } }
+            ytError != null && !overlay && !search -> { { Text(ytError ?: "", color = Palette.Error, fontSize = 22.sp, fontWeight = FontWeight.SemiBold) } }
             cur != null && !overlay && !search && !teletext && !football && matchZap == null && tool == 0 &&
                 when (app.nameDisplay) { 0 -> noPicture; 1 -> zapInfo || noPicture; 3 -> noPicture && !zapInfo; else -> false } -> {
                 {
                     Column {
                         Row {
-                            Text("${cur.number}", color = Palette.Highlight, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                            Text("${cur.number}", color = Palette.Highlight, fontSize = 26.sp, fontWeight = FontWeight.SemiBold)
                             Text("  ${cur.channel.name}", color = Palette.Text, fontSize = 26.sp, fontWeight = FontWeight.SemiBold)
                         }
                         if (app.nameDisplay == 1) {
@@ -1580,7 +1580,7 @@ fun PlayerScreen(
                         Modifier.background(Palette.PanelDark.copy(alpha = 0.92f), RoundedCornerShape(18.dp)).padding(horizontal = 34.dp, vertical = 22.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        Text("SkorText startet …", color = Palette.Text, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                        Text("SkorText startet …", color = Palette.Text, fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
                         Text("einen Moment bitte – Zurück bricht ab", color = Palette.TextMuted, fontSize = 14.sp)
                     }
                 }
