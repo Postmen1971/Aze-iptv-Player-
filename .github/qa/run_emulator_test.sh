@@ -1549,20 +1549,23 @@ durcheinander() {
   if probe; then DX_OK=$((DX_OK+1)); else
     # Ausweg suchen: bis zu 6× Zurück, danach muss eine Taste wieder ankommen (oder die App ist regulär zu)
     shot "durcheinander-$name-keine-reaktion"
+    # Eingabefeld (z. B. Suche über OK lang) offen? Dann gehen die Tasten an die Bildschirm-Tastatur – das ist normal.
+    local eingabe; eingabe=$(qa | grep -E ': (POS|GONE) EINGABE KNOEPFE' | tail -1 | grep -c ': POS ' || true)
     local i ok=0
     for i in 1 2 3 4 5 6; do
       adb shell input keyevent KEYCODE_BACK; sleep 1.5
       in_front || { ok=1; break; }
       probe && { ok=1; break; }
     done
-    if [ "$ok" -eq 1 ]; then DX_BACK=$((DX_BACK+1)); note "Durcheinander „$name“" "Tasten kamen erst nach ${i}× Zurück wieder an – Stelle: $(qa | grep -o 'FOCUS .*' | tail -1) · Tasten davor: $(qa | grep -E ': KEY |FOKUS_RETTUNG' | tail -14 | sed 's/.*AzeQA[^:]*: //' | tr '\n' ' ')"
+    if [ "$ok" -eq 1 ] && [ "$eingabe" -eq 1 ]; then DX_INPUT=$((DX_INPUT+1)); log "Durcheinander „$name“: Eingabefeld mit Bildschirm-Tastatur war offen (Tasten gehen dort an die Tastatur, normal) – ${i}× Zurück schloss es"
+    elif [ "$ok" -eq 1 ]; then DX_BACK=$((DX_BACK+1)); note "Durcheinander „$name“" "Tasten kamen erst nach ${i}× Zurück wieder an – Stelle: $(qa | grep -o 'FOCUS .*' | tail -1) · Tasten davor: $(qa | grep -E ': KEY |FOKUS_RETTUNG' | tail -14 | sed 's/.*AzeQA[^:]*: //' | tr '\n' ' ')"
     else fail "Durcheinander „$name“: hängt fest – keine Taste kommt mehr an, auch nicht nach 6× Zurück ($(qa | grep -E "$REACT" | tail -3 | sed 's/.*AzeQA[^:]*: //' | tr '\n' ' '))"; fi
   fi
   shot "durcheinander-$name"
 }
 
 log "== Test 24: Durcheinander mit der Fernbedienung (zufällige und falsche Tasten in allen Bereichen)"
-T24=$(date +%H:%M:%S); DX_OK=0; DX_BACK=0; DX_OUT=0
+T24=$(date +%H:%M:%S); DX_OK=0; DX_BACK=0; DX_OUT=0; DX_INPUT=0
 adb shell wm size 540x960; adb shell wm density 160; sleep 2
 durcheinander "live" "" 70
 durcheinander "startauswahl" "--ei aze_test_start_screen 1" 70
@@ -1570,7 +1573,7 @@ durcheinander "filme" "--es aze_test_xtream http://10.0.2.2:8090 --ez aze_test_v
 durcheinander "serien" "--es aze_test_xtream http://10.0.2.2:8090 --ez aze_test_vod true --ez aze_test_series true" 80
 durcheinander "live-2" "" 90
 durcheinander "einstellungen" "--ez aze_test_settings true" 70
-note "Durcheinander (Fernbedienung)" "6 Durchgänge · danach Tasten sofort angekommen: $DX_OK · erst nach Zurück: $DX_BACK · App per Zurück verlassen und neu geöffnet: $DX_OUT"
+note "Durcheinander (Fernbedienung)" "6 Durchgänge · danach Tasten sofort angekommen: $DX_OK · erst nach Zurück: $DX_BACK · Eingabefeld/Tastatur offen (normal): $DX_INPUT · App per Zurück verlassen und neu geöffnet: $DX_OUT"
 alive || fail "Durcheinander: App am Ende nicht mehr da"
 hang_check "Durcheinander (Fernbedienung)" "$T24"
 adb shell wm size reset; adb shell wm density reset
