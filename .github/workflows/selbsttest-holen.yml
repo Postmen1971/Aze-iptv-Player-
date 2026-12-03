@@ -1,0 +1,40 @@
+name: Selbsttest-Bericht holen
+
+# Aziz schickt den dpaste-Link vom Gerät → dieser Lauf holt Bericht + Fotos (Base64) und legt sie als
+# Release „selbsttest-bericht“ / bericht.zip ab (für Claude lesbar).
+on:
+  workflow_dispatch:
+    inputs:
+      link:
+        description: "dpaste.org-Link des Berichts"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  holen:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Bericht und Fotos laden
+        env:
+          LINK: ${{ inputs.link }}
+        run: |
+          set -u
+          mkdir -p b
+          id=$(printf '%s' "$LINK" | grep -oE 'dpaste\.org/[A-Za-z0-9]+' | head -1 | cut -d/ -f2)
+          [ -n "$id" ] || { echo "::error::kein dpaste.org-Link"; exit 1; }
+          curl -sSfL --retry 3 "https://dpaste.org/$id/raw" -o b/bericht.txt
+          sed -n '/^FOTO-LINKS/,$p' b/bericht.txt | grep -oE '^[a-z0-9-]+: https://dpaste\.org/[A-Za-z0-9]+' | while IFS= read -r l; do
+            n=${l%%:*}; fid=${l##*/}
+            curl -sSfL --retry 3 "https://dpaste.org/$fid/raw" | tail -n +2 | base64 -d > "b/$n.jpg" || echo "Foto $n fehlt"
+          done
+          ls -la b
+          sed -n '/^AMPEL/,/^$/p' b/bericht.txt
+      - name: In Release „selbsttest-bericht“
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          (cd b && zip -q ../bericht.zip *)
+          gh release view selbsttest-bericht -R ${{ github.repository }} >/dev/null 2>&1 || gh release create selbsttest-bericht -R ${{ github.repository }} --title "Selbsttest-Berichte" --notes "Berichte und Fotos vom Selbsttest" --prerelease --latest=false
+          gh release upload selbsttest-bericht bericht.zip -R ${{ github.repository }} --clobber

@@ -10,6 +10,9 @@ val keystoreFile = System.getenv("KEYSTORE_FILE")
 // Vergleichs-App „Aze-IPTV-46“: gleicher Code, aber alter Abspiel-Baustein (Media3 1.5.1), eigene App neben der normalen.
 // Bauen mit:  gradle :app:assembleRelease -Palt=true
 val alt = (findProperty("alt") as String?) == "true"
+// Selbsttest-App „Aze-Selbsttest“ (Aziz 03.12.): gleicher Code + Knopf „Selbsttest starten“, eigene App-Kennung
+// (.selbsttest) neben der normalen App, holt nie Updates. Bauen mit:  gradle :app:assembleRelease -Pselbsttest=true
+val selbsttest = (findProperty("selbsttest") as String?) == "true"
 
 android {
     namespace = "de.aze.iptv"
@@ -25,8 +28,13 @@ android {
         buildConfigField("String", "UPDATE_REPO", "\"Postmen1971/Aze-iptv-Player-\"")
         // Vergleichs-App: eigener Name und eigene Kennung (läuft neben der normalen), holt nur „alt“-Updates
         buildConfigField("boolean", "ALT", alt.toString())
-        manifestPlaceholders["appLabel"] = if (alt) "Aze-IPTV-46" else "@string/app_name"
+        manifestPlaceholders["appLabel"] = if (selbsttest) "Aze-Selbsttest" else if (alt) "Aze-IPTV-46" else "@string/app_name"
         if (alt) applicationIdSuffix = ".alt"
+        buildConfigField("boolean", "SELFTEST", selbsttest.toString())
+        if (selbsttest) {
+            applicationIdSuffix = ".selbsttest"
+            versionNameSuffix = "-TEST"
+        }
         // TMDB-Schlüssel für Ersatz-Cover: kommt aus dem GitHub-Secret TMDB_KEY (leer = aus)
         buildConfigField("String", "TMDB_KEY", "\"${(System.getenv("TMDB_KEY") ?: "").filter { it.isLetterOrDigit() }}\"")
         // Test-Zugänge (Start-Parameter für die Test-Playlist) – nur im Test-Build "qa" an

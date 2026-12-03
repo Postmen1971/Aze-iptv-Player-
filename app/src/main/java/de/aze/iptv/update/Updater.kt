@@ -35,6 +35,8 @@ object Updater {
 
     /** Gibt ein neueres Release zurück oder null, wenn die App aktuell ist. */
     suspend fun check(): Release? = withContext(Dispatchers.IO) {
+        // Selbsttest-App: nie aktualisieren – sie würde sonst die normale App über sich installieren
+        if (BuildConfig.SELFTEST) return@withContext null
         val json = JSONObject(Http.text(api, accept = "application/vnd.github+json"))
         val tag = json.optString("tag_name")
         val code = tag.substringAfterLast('.').toIntOrNull() ?: return@withContext null

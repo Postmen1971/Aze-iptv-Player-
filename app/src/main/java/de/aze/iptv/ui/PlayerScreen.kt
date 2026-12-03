@@ -1703,6 +1703,8 @@ private val qaUiNoise = arrayOf("LIST_", "ROOT_KEY", "SORT_", "SET_", "SEC_", "A
 internal fun qaLog(msg: String) {
     // Reine Bedien-Meldungen (jeder Tastendruck in der Senderliste …) braucht nur der automatische Test:
     // im normalen Build weglassen – spart bei jedem ▲▼ Arbeit und hält das Hänger-Protokoll frei für echte Hänger.
+    // Selbsttest-App: jede Meldung mitzählen (Umschaltzeiten, Lücken, Wächter …)
+    de.aze.iptv.selftest.SelfTest.events?.invoke(msg)
     if (!de.aze.iptv.BuildConfig.TEST_HOOKS && qaUiNoise.any { msg.startsWith(it) }) return
     android.util.Log.i("AzeQA", msg)
     // auch ins Hänger-Protokoll auf dem Gerät (ohne die sekündlichen Messzeilen)
