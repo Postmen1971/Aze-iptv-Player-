@@ -1623,7 +1623,8 @@ log "== Test 26: Senderliste – farbige Playlist-Kopfzeilen (zweiter Anbieter),
 T26=$(date +%H:%M:%S)
 adb shell wm size 540x960; adb shell wm density 160; sleep 2
 n=$(count "FIRST_FRAME")
-adb shell am start -S -n $PKG/.MainActivity --es aze_test_device tv --es aze_test_playlist "http://10.0.2.2:8090/demo.m3u" --es aze_test_playlist_name "Zweiter Anbieter" >/dev/null
+# Name mit Leerzeichen: adb shell setzt die Wörter neu zusammen – deshalb zusätzlich in einfache Anführungszeichen
+adb shell am start -S -n $PKG/.MainActivity --es aze_test_device tv --es aze_test_playlist "http://10.0.2.2:8090/demo.m3u" --es aze_test_playlist_name "'Zweiter Anbieter'" >/dev/null
 sleep 3; wait_for "FIRST_FRAME" $((n+1)) 40 >/dev/null; sleep 6
 adb shell input keyevent KEYCODE_DPAD_LEFT; sleep 2    # Senderliste
 adb shell input keyevent KEYCODE_DPAD_LEFT; sleep 2    # Gruppen
