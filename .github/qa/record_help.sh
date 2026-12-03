@@ -72,9 +72,9 @@ adb logcat -c
 adb shell am start -W -n $PKG/.MainActivity >/dev/null
 sleep 6
 rec hilfe-playlist
-cap "Beim ersten Start öffnen sich die Einstellungen: „Sender & Playlists“"
+cap "Beim ersten Start öffnen sich die Einstellungen: „Playlists“"
 sleep 4
-# erster Tastendruck holt den Fokus auf „Fernsehen“, dann 2× ▼ = „Sender & Playlists“
+# erster Tastendruck holt den Fokus auf „Fernsehen“, dann 2× ▼ = „Playlists“
 k KEYCODE_DPAD_DOWN; k KEYCODE_DPAD_DOWN; k KEYCODE_DPAD_DOWN 1.5
 k KEYCODE_DPAD_RIGHT 2   # ▶ landet direkt auf „Handy-Eingabe starten“
 cap "„Handy-Eingabe starten“ mit OK drücken"
@@ -105,8 +105,8 @@ cap "Einstellungen öffnen (blaue Taste oder Menü) – Standard-PIN 0000"
 k KEYCODE_PROG_BLUE 2
 for d in 0 0 0 0; do k KEYCODE_$d 0.6; done
 sleep 2
-cap "Links „Senderliste & Favoriten“ wählen"
-k KEYCODE_DPAD_DOWN; k KEYCODE_DPAD_DOWN; k KEYCODE_DPAD_DOWN 2
+cap "Links „Live-TV“ wählen"
+k KEYCODE_DPAD_DOWN; k KEYCODE_DPAD_DOWN; k KEYCODE_DPAD_DOWN; k KEYCODE_DPAD_DOWN 2   # Suchen, Playlists, Start, Live-TV
 cap "„Senderliste bearbeiten öffnen“ mit OK"
 k KEYCODE_DPAD_RIGHT 2; k KEYCODE_DPAD_CENTER 3   # ▶ landet direkt auf „Senderliste bearbeiten öffnen“
 cap "Links die Kategorien, rechts ihre Sender"

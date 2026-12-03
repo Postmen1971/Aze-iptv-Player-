@@ -131,7 +131,7 @@ fun ListEditor(app: ListEditTarget, onClose: () -> Unit, title: String = "Sender
             TvButton("Fertig", onClick = onClose)
         }
         val title: @Composable () -> Unit = {
-            Text(title, color = Palette.Text, fontSize = if (narrow) 20.sp else 24.sp, fontWeight = FontWeight.Bold)
+            Text(title, color = Palette.Text, fontSize = if (narrow) 20.sp else 24.sp, fontWeight = FontWeight.SemiBold)
             note?.let { Text(it, color = Palette.Accent, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis) }
             GlyphText(
                 if (sorting) "SORTIEREN: OK = Kategorie bzw. Sender aufnehmen · ▲▼ verschieben · OK = ablegen · ▶ zu den Sendern · fertig: „Sortieren beenden“"
@@ -344,7 +344,7 @@ private fun ManageRow(
                 Text(
                     if (moving) "⇅" else if (visible) "☑" else "☐",
                     color = if (focused && !moving) Palette.OnAccent else if (visible) Palette.Highlight else Palette.TextMuted,
-                    fontSize = 20.sp, fontWeight = FontWeight.Bold,
+                    fontSize = 20.sp, fontWeight = FontWeight.SemiBold,
                 )
                 Column(Modifier.weight(1f)) {
                     Text(title, color = fg, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)

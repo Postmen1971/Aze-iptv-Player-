@@ -51,7 +51,8 @@ import de.aze.iptv.AppController
 
 /** Farbe je Bereich – ruhig, nur als Schimmer im Verlauf und im Symbol-Kreis */
 private val LiveTint = Color(0xFFE5484D)
-private val FilmTint = Color(0xFFF2B84B)
+// Gold steht nur für Bewertungen (Farbrollen in Design.kt) – Filme deshalb in ruhigem Blau
+private val FilmTint = Color(0xFF5AA9E6)
 private val SeriesTint = Color(0xFF8E7CF8)
 
 /**
@@ -132,7 +133,7 @@ fun StartChooser(
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 AzeLogo(42.dp)
                 Column(Modifier.weight(1f)) {
-                    Text("Aze-IPTV", color = Palette.Text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    Text("Aze-IPTV", color = Palette.Text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
                     Text("Startseite", color = Palette.TextMuted, fontSize = 13.sp)
                 }
                 Column(horizontalAlignment = Alignment.End) {
@@ -144,7 +145,7 @@ fun StartChooser(
                 Text(greeting, color = Palette.TextSoft, fontSize = if (portrait) 16.sp else 18.sp)
                 Text(
                     "Was möchtest du schauen?", color = Palette.Text, fontSize = if (portrait) 26.sp else 32.sp,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.SemiBold,
                 )
             }
             val cards = listOf(
@@ -195,12 +196,12 @@ fun StartChooser(
                 TvButton("Einstellungen", icon = LineIcon.SETTINGS, onClick = onSettings)
                 if (!portrait) {
                     Text(
-                        "Startbildschirm ändern: Einstellungen → Startbildschirm",
+                        "Startbildschirm ändern: Einstellungen → Start",
                         color = Palette.TextMuted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
-            if (portrait) Text("Startbildschirm ändern: Einstellungen → Startbildschirm", color = Palette.TextMuted, fontSize = 13.sp)
+            if (portrait) Text("Startbildschirm ändern: Einstellungen → Start", color = Palette.TextMuted, fontSize = 13.sp)
         }
     }
 }
@@ -261,7 +262,7 @@ private fun StartCard(c: StartCardInfo, wide: Boolean, modifier: Modifier, onCli
                     IconDisc(c, 52.dp)
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(c.title, color = Palette.Text, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                            Text(c.title, color = Palette.Text, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
                             if (c.live) LiveBadge()
                         }
                         Text(c.sub, color = Palette.TextSoft, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -277,7 +278,7 @@ private fun StartCard(c: StartCardInfo, wide: Boolean, modifier: Modifier, onCli
                         if (c.live) LiveBadge()
                     }
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(c.title, color = Palette.Text, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+                        Text(c.title, color = Palette.Text, fontSize = 28.sp, fontWeight = FontWeight.SemiBold)
                         Text(c.sub, color = Palette.TextSoft, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         c.extra?.let {
                             Text("Jetzt: $it", color = Palette.EpgText, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)

@@ -62,12 +62,12 @@ fun RemoteHelpGuestScreen(guest: RemoteHelpGuest, onClose: () -> Unit) {
     ) {
         Text(
             "Fernhilfe" + guest.device.takeIf { it.isNotBlank() }?.let { " für $it" }.orEmpty(),
-            color = Palette.Text, fontSize = 26.sp, fontWeight = FontWeight.Bold,
+            color = Palette.Text, fontSize = 26.sp, fontWeight = FontWeight.SemiBold,
         )
         val closed = guest.closed
         Text(
             closed ?: guest.status,
-            color = if (closed != null) Palette.Live else if (guest.connected) Palette.Accent else Palette.TextSoft,
+            color = if (closed != null) Palette.Error else if (guest.connected) Palette.Accent else Palette.TextSoft,
             fontSize = 15.sp,
         )
         if (guest.connected && closed == null) {

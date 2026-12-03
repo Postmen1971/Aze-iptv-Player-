@@ -19,7 +19,7 @@ adb shell wm density 240 || true   # wie ein Fernseher (1280 × 720 dp)
 adb install -r "$APK" >/dev/null 2>&1 || true
 adb forward tcp:8080 tcp:8080
 
-# ── Erster Start: Einstellungen „Sender & Playlists“, Handy-Eingabe
+# ── Erster Start: Einstellungen „Playlists“, Handy-Eingabe
 adb shell pm clear $PKG >/dev/null; adb logcat -c
 adb shell am start -W -n $PKG/.MainActivity >/dev/null; sleep 6
 shot erster-start
@@ -49,7 +49,7 @@ k KEYCODE_PROG_BLUE 2; shot pin
 for d in 0 0 0 0; do k KEYCODE_$d 0.5; done
 sleep 2; shot einst-start
 i=0
-for n in suchen sender-playlists senderliste-favoriten filme-serien fussball bild-ton programm fernbedienung aussehen pin-kinderschutz sichern system hilfe ueber; do
+for n in suchen playlists startbereich live-tv filme-serien downloads bild-ton fernbedienung aussehen pin-kinderschutz sichern system; do
   k KEYCODE_DPAD_DOWN 1.8; shot "einst-$n"
 done
 k KEYCODE_BACK 2

@@ -106,7 +106,7 @@ fun SearchOverlay(app: AppController, onClose: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Sender suchen", color = Palette.Text, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                Text("Sender suchen", color = Palette.Text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                 TvButton("Schließen", onClick = onClose)
             }
             OutlinedTextField(
@@ -157,7 +157,7 @@ fun SearchOverlay(app: AppController, onClose: () -> Unit) {
                             Text(
                                 "${nc.number}",
                                 color = if (focused) Palette.OnAccent else if (playing) Palette.Accent else Palette.TextSoft,
-                                fontSize = 16.sp, fontWeight = FontWeight.Bold,
+                                fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
                                 textAlign = TextAlign.End, modifier = Modifier.width(40.dp),
                             )
                             Spacer(Modifier.width(14.dp))

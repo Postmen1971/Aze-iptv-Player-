@@ -748,7 +748,7 @@ private fun Browse(
                     Row(Modifier.fillMaxWidth().padding(start = 28.dp, end = 26.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                         GlyphText(
                             title.ifBlank { kind },
-                            color = Palette.Text, fontSize = 16.sp, fontWeight = FontWeight.Bold,
+                            color = Palette.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
                             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
                         )
                         if (!list.isNullOrEmpty() && (removable || (!catsOpen && !menu))) GlyphText(
@@ -773,7 +773,7 @@ private fun Browse(
                             color = Palette.TextSoft, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
                             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
                         )
-                        if (list != null) Text("${list.size} $kind", color = Palette.Highlight, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                        if (list != null) Text("${list.size} $kind", color = Palette.Highlight, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                     }
                     if (removable && !list.isNullOrEmpty()) {
                         GlyphText(
@@ -990,10 +990,10 @@ private fun Browse(
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.padding(start = 4.dp, bottom = 6.dp)) {
-                Text(kind, color = Palette.Text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Text(kind, color = Palette.Text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
             }
             if (cats == null) LoadingHint("Kategorien werden geladen …")
-            error?.let { Text(it, color = Palette.Live, fontSize = 13.sp) }
+            error?.let { Text(it, color = Palette.Error, fontSize = 13.sp) }
             if (cats != null && shownCats.isEmpty() && error == null && !multiShown) {
                 EmptyHint(if (series) LineIcon.SERIES else LineIcon.MOVIE, "Keine $kind in dieser Playlist", compact = true)
                 api.sourceInfo().takeIf { it.isNotBlank() }?.let { Text("Quelle: $it", color = Palette.TextMuted, fontSize = 11.sp) }
@@ -1338,7 +1338,7 @@ private fun VodHeroBig(item: VodItem, series: Boolean, resumeLine: String?, deta
             verticalArrangement = Arrangement.spacedBy(7.dp),
         ) {
             Text(
-                item.name, color = Palette.Text, fontSize = 28.sp, lineHeight = 31.sp, fontWeight = FontWeight.ExtraBold,
+                item.name, color = Palette.Text, fontSize = 28.sp, lineHeight = 31.sp, fontWeight = FontWeight.SemiBold,
                 maxLines = 2, overflow = TextOverflow.Ellipsis,
             )
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
@@ -1348,7 +1348,7 @@ private fun VodHeroBig(item: VodItem, series: Boolean, resumeLine: String?, deta
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         LineIconView(LineIcon.STAR, Palette.Ground, size = 13.dp, weight = 2.2f)
-                        Text(r, color = Palette.Ground, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        Text(r, color = Palette.Ground, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
                 val meta = listOfNotNull(
@@ -1425,11 +1425,11 @@ private fun VodHero(item: VodItem, series: Boolean, resumeMs: Long, category: St
         ) {
             Text(
                 (if (resumeMs > 0) "WEITERSCHAUEN" else category.uppercase()),
-                color = Palette.Highlight, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp,
+                color = Palette.Highlight, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.5.sp,
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
             Text(
-                item.name, color = Palette.Text, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold,
+                item.name, color = Palette.Text, fontSize = 24.sp, fontWeight = FontWeight.SemiBold,
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
             val meta = listOfNotNull(
@@ -1442,7 +1442,7 @@ private fun VodHero(item: VodItem, series: Boolean, resumeMs: Long, category: St
                 if (resumeMs > 0) {
                     GlyphText(
                         "▶ Weiter ab ${fmtTime(resumeMs)}",
-                        color = Palette.OnAccent, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                        color = Palette.OnAccent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.background(Palette.Accent, RoundedCornerShape(Palette.radius)).padding(horizontal = 10.dp, vertical = 3.dp),
                     )
                 }
@@ -1493,9 +1493,9 @@ private fun PosterCard(
                     }
                     ratingDe(item.rating)?.let { r ->
                         Text(
-                            r, color = Color(0xFF1A1400), fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                            r, color = Palette.OnRating, fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.align(Alignment.BottomStart).padding(6.dp)
-                                .background(Color(0xFFF2C94C), RoundedCornerShape(4.dp))
+                                .background(Palette.Rating, RoundedCornerShape(4.dp))
                                 .padding(horizontal = 5.dp, vertical = 1.dp),
                         )
                     }
@@ -1553,7 +1553,7 @@ private fun PosterCard(
                 // Laufende Nummer oben links
                 Text(
                     "$number",
-                    color = Palette.Text, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                    color = Palette.Text, fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.align(Alignment.TopStart).padding(5.dp)
                         .background(Palette.Ground.copy(alpha = 0.8f), RoundedCornerShape(4.dp))
                         .padding(horizontal = 5.dp, vertical = 1.dp),
@@ -1561,7 +1561,7 @@ private fun PosterCard(
                 item.rating?.toDoubleOrNull()?.takeIf { it > 0 }?.let { r ->
                     GlyphText(
                         "★ ${"%.1f".format(r)}",
-                        color = Palette.Text, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                        color = Palette.Text, fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.align(Alignment.TopEnd).padding(5.dp)
                             .background(Palette.Ground.copy(alpha = 0.8f), RoundedCornerShape(4.dp))
                             .padding(horizontal = 5.dp, vertical = 1.dp),
@@ -1574,7 +1574,7 @@ private fun PosterCard(
             Text(
                 item.name,
                 color = if (focused) Palette.Accent else Palette.Text,
-                fontSize = 12.sp, fontWeight = if (focused) FontWeight.Bold else FontWeight.Normal,
+                fontSize = 12.sp, fontWeight = if (focused) FontWeight.SemiBold else FontWeight.Normal,
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
@@ -1788,7 +1788,7 @@ private fun DetailView(
                 Column(colMod, verticalArrangement = Arrangement.spacedBy(if (compact) 7.dp else 10.dp)) {
                     Text(
                         item.name, color = Palette.Text, fontSize = if (compact) 20.sp else if (series) 28.sp else 30.sp,
-                        fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                        fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis,
                         lineHeight = if (compact) 24.sp else if (series) 32.sp else 34.sp,
                     )
                     // Bewertungen (IMDb falls Schlüssel, die des Anbieters – meist TMDB) und Eckdaten in einer Zeile
@@ -1798,16 +1798,16 @@ private fun DetailView(
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         imdb?.let { r ->
-                            Box(Modifier.height(26.dp).background(Color(0xFFF5C518), RoundedCornerShape(6.dp)).padding(horizontal = 9.dp), contentAlignment = Alignment.Center) {
+                            Box(Modifier.height(26.dp).background(Palette.Rating, RoundedCornerShape(6.dp)).padding(horizontal = 9.dp), contentAlignment = Alignment.Center) {
                                 Text(
                                     "IMDb ${r.imdb}/10" + (r.votes?.let { "  ($it Stimmen)" } ?: ""),
-                                    color = Color(0xFF111111), fontSize = 14.sp, fontWeight = FontWeight.Bold,
+                                    color = Palette.OnRating, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
                                 )
                             }
                         }
                         (i?.rating ?: item.rating)?.toDoubleOrNull()?.takeIf { it > 0 }?.let { r ->
                             Box(Modifier.height(26.dp).background(Palette.Raised, RoundedCornerShape(6.dp)).padding(horizontal = 9.dp), contentAlignment = Alignment.Center) {
-                                GlyphText("★ ${String.format(java.util.Locale.GERMANY, "%.1f", r)}/10", color = Palette.Text, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                GlyphText("★ ${String.format(java.util.Locale.GERMANY, "%.1f", r)}/10", color = Palette.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                             }
                         }
                         if (meta.isNotEmpty()) Box(Modifier.height(26.dp), contentAlignment = Alignment.CenterStart) {
@@ -1841,7 +1841,7 @@ private fun DetailView(
                     when {
                         failed && !series && de.aze.iptv.data.Downloader.localUri("m:$sourceId:${item.id}") != null ->
                             Text("Ohne Internet – der Film läuft vom Gerät.", color = Palette.TextSoft, fontSize = 14.sp)
-                        failed -> Text("Details konnten nicht geladen werden.", color = Palette.Live, fontSize = 14.sp)
+                        failed -> Text("Details konnten nicht geladen werden.", color = Palette.Error, fontSize = 14.sp)
                         i == null -> LoadingHint("Details werden geladen …")
                     }
                     if (series) {
@@ -2063,7 +2063,7 @@ private fun TrailerView(app: AppController, ids: List<String>, onClose: () -> Un
                     playing -> "Trailer · Zurück schließt ihn · " + Device.hint("OK = YouTube-App", "YouTube-App möglich")
                     else -> "Trailer lädt … · Zurück schließt ihn"
                 },
-                color = if (error != null || slow) Palette.Live else Palette.TextSoft, fontSize = 14.sp,
+                color = if (error != null || slow) Palette.Error else Palette.TextSoft, fontSize = 14.sp,
                 modifier = Modifier.align(Alignment.TopStart).padding(16.dp)
                     .background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(8.dp)).padding(horizontal = 10.dp, vertical = 5.dp)
                     .qaPos("TRAILER HINWEIS"),
@@ -2277,7 +2277,7 @@ private fun EpisodeRow(app: AppController, e: Episode, sourceId: String, ref: de
             ) {
                 Text(
                     "E${e.number}", color = if (focused) Palette.OnAccent else if (seen) Palette.TextMuted else Palette.TextSoft,
-                    fontSize = 13.sp, fontWeight = if (resume > 0) FontWeight.Bold else FontWeight.Normal,
+                    fontSize = 13.sp, fontWeight = if (resume > 0) FontWeight.SemiBold else FontWeight.Normal,
                 )
             }
             Text(
@@ -2290,7 +2290,7 @@ private fun EpisodeRow(app: AppController, e: Episode, sourceId: String, ref: de
                 LineIconView(LineIcon.PLAY, if (focused) Palette.OnAccent else Palette.Text, size = 14.dp, weight = 2f)
                 Text("ab ${fmtTime(resume)}", color = if (focused) Palette.OnAccent else Palette.Text, fontSize = 12.sp)
             }
-            if (dl != null) GlyphText(dlShort(dl), color = if (focused) Palette.OnAccent else if (dl.state == de.aze.iptv.data.DlState.FAIL) Palette.Live else Palette.Highlight, fontSize = 12.sp)
+            if (dl != null) GlyphText(dlShort(dl), color = if (focused) Palette.OnAccent else if (dl.state == de.aze.iptv.data.DlState.FAIL) Palette.Error else Palette.Highlight, fontSize = 12.sp)
             else if (seen) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 LineIconView(LineIcon.CHECK, soft, size = 14.dp, weight = 2f)
                 Text("gesehen", color = soft, fontSize = 12.sp)
@@ -2861,7 +2861,7 @@ private fun VodPlayer(
                     .padding(horizontal = 22.dp, vertical = 12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Text(fmtTime(target), color = Palette.Text, fontSize = 34.sp, fontWeight = FontWeight.Bold)
+                Text(fmtTime(target), color = Palette.Text, fontSize = 34.sp, fontWeight = FontWeight.SemiBold)
                 Text(
                     (if (diff >= 0) "+" else "−") + fmtTime(kotlin.math.abs(diff)),
                     color = Palette.Highlight, fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
@@ -2880,8 +2880,8 @@ private fun VodPlayer(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(p.title, color = Palette.Text, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                    if (!isPlaying && target == null) Text("Pause", color = Palette.Highlight, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    Text(p.title, color = Palette.Text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    if (!isPlaying && target == null) Text("Pause", color = Palette.Highlight, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                 }
                 // Zeitleiste: antippen oder ziehen springt an die Stelle (Tablet/Handy)
                 Box(
@@ -3016,7 +3016,7 @@ private fun VodPlayer(
             ) {
                 Text(
                     "Nächste Folge in $countdown " + if (countdown == 1) "Sekunde" else "Sekunden",
-                    color = Palette.Highlight, fontSize = 18.sp, fontWeight = FontWeight.Bold,
+                    color = Palette.Highlight, fontSize = 18.sp, fontWeight = FontWeight.SemiBold,
                 )
                 p.nextLabel?.let { Text(it, color = Palette.Text, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis) }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

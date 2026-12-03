@@ -71,9 +71,9 @@ fun AudioSyncPanel(app: AppController, channel: Channel, onClose: () -> Unit) {
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text("Ton-Bild-Synchron · ${channel.name}", color = Palette.Text, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("Ton-Bild-Synchron · ${channel.name}", color = Palette.Text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                Text(msLabel(own), color = Palette.Highlight, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+                Text(msLabel(own), color = Palette.Highlight, fontSize = 30.sp, fontWeight = FontWeight.SemiBold)
                 Text(
                     "nur dieser Sender · allgemein ${msLabel(app.audioDelay)} · wirksam ${msLabel(app.effectiveDelay(channel.key))}",
                     color = Palette.TextSoft, fontSize = 13.sp, modifier = Modifier.padding(bottom = 6.dp),
@@ -170,13 +170,13 @@ fun EpgMapDialog(app: AppController, channel: Channel, onClose: () -> Unit) {
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text("Programm zuordnen · ${channel.name}", color = Palette.Text, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("Programm zuordnen · ${channel.name}", color = Palette.Text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
                 when {
                     current != null -> "Eigene Zuordnung: $current"
                     autoId != null -> "Automatisch gefunden: $autoId"
                     else -> "Noch kein Programm gefunden."
-                } + " · ${app.epgReport.ifEmpty { "EPG-Quellen unter Einstellungen → Programm (EPG)" }}",
+                } + " · ${app.epgReport.ifEmpty { "EPG-Quellen unter Einstellungen → Live-TV → Programmzeitschrift" }}",
                 color = Palette.TextSoft, fontSize = 13.sp,
             )
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -192,7 +192,7 @@ fun EpgMapDialog(app: AppController, channel: Channel, onClose: () -> Unit) {
                 catalog == null || (loading && catalog.isNullOrEmpty()) ->
                     Text("EPG-Sender werden geladen …", color = Palette.TextMuted, fontSize = 14.sp)
                 catalog.isNullOrEmpty() ->
-                    Text("Keine EPG-Quelle geladen. Unter Einstellungen → Programm (EPG) eine Quelle hinzufügen.", color = Palette.TextMuted, fontSize = 14.sp)
+                    Text("Keine EPG-Quelle geladen. Unter Einstellungen → Live-TV → Programmzeitschrift eine Quelle hinzufügen.", color = Palette.TextMuted, fontSize = 14.sp)
                 shown.isEmpty() ->
                     Text(if (filter.isBlank()) "Kein ähnlicher Name gefunden – über „Suchen …“ den Sender suchen." else "Nichts gefunden.", color = Palette.TextMuted, fontSize = 14.sp)
                 else -> LazyColumn(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {

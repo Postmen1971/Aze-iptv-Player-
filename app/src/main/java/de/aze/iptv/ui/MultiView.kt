@@ -258,7 +258,7 @@ fun MultiViewScreen(
         if (msg != null) {
             GlyphText(
                 msg, color = Palette.Text, fontSize = if (digits.isNotEmpty()) 26.sp else 14.sp,
-                fontWeight = if (digits.isNotEmpty()) FontWeight.Bold else FontWeight.Normal,
+                fontWeight = if (digits.isNotEmpty()) FontWeight.SemiBold else FontWeight.Normal,
                 modifier = Modifier.align(Alignment.TopCenter).padding(top = 18.dp)
                     .background(Palette.Ground.copy(alpha = 0.85f), RoundedCornerShape(10.dp))
                     .padding(horizontal = 14.dp, vertical = 6.dp),

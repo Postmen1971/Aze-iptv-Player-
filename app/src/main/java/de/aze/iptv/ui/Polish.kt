@@ -48,12 +48,13 @@ import de.aze.iptv.data.GroupSections
 /** Eigene ruhige Farbe je Playlist – man sieht auf einen Blick, wo die Liste eines anderen Anbieters anfängt. */
 object PlaylistTint {
     private val tints = listOf(
+        // kein Gold (nur für Bewertungen) und kein Rot (nur für LIVE) – siehe Farbrollen in Design.kt
         Color(0xFF7AA6F2), // Blau
-        Color(0xFFDDB45E), // Bernstein
+        Color(0xFF78C99C), // Salbei
         Color(0xFFA996EC), // Lavendel
         Color(0xFFE3917F), // Koralle
-        Color(0xFF78C99C), // Salbei
         Color(0xFF6FC4D8), // Himmel
+        Color(0xFFCF96C4), // Rosé
     )
 
     /** [ids] = alle Playlists in ihrer Reihenfolge (auch pausierte – so bleibt die Farbe einer Playlist gleich). */

@@ -240,6 +240,14 @@ object Palette {
     var textOverride by mutableStateOf<Color?>(null)
     /** Laufende Sendung (EPG): dezentes Gelb, hebt sich vom Sendernamen ab */
     val EpgText = Color(0xFFDCC27A)
+    /** Farbrolle „läuft gerade“ (siehe Design.kt) */
+    val Running get() = EpgText
+    /** Farbrolle Bewertung (★, IMDb): Gold nur dafür */
+    val Rating = Color(0xFFF2C94C)
+    /** Text auf Gold */
+    val OnRating = Color(0xFF1A1400)
+    /** Farbrolle Fehler/Löschen: weicheres Korallrot – Rot ([Live]) bleibt allein für LIVE */
+    val Error = Color(0xFFEE7B6E)
     val Text get() = textOverride ?: scheme.text
     val TextSoft get() = scheme.textSoft
     val TextMuted get() = scheme.textMuted
@@ -387,7 +395,7 @@ fun TvButton(
         val shape = RoundedCornerShape(Palette.radius + 2.dp)
         val fg = when {
             focused -> Palette.OnAccent
-            danger -> Palette.Live
+            danger -> Palette.Error
             else -> Palette.Text
         }
         Box(
@@ -407,10 +415,10 @@ fun TvButton(
                 .padding(PaddingValues(horizontal = 14.dp, vertical = 7.dp)),
             contentAlignment = Alignment.Center,
         ) {
-            if (icon == null) GlyphText(label, color = fg, fontSize = 14.sp, fontWeight = if (focused || selected) FontWeight.Bold else FontWeight.Medium)
+            if (icon == null) GlyphText(label, color = fg, fontSize = 14.sp, fontWeight = if (focused || selected) FontWeight.SemiBold else FontWeight.Medium)
             else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                LineIconView(icon, if (focused) fg else if (danger) Palette.Live else Palette.Accent, size = 18.dp, weight = 1.9f)
-                GlyphText(label, color = fg, fontSize = 14.sp, fontWeight = if (focused || selected) FontWeight.Bold else FontWeight.Medium)
+                LineIconView(icon, if (focused) fg else if (danger) Palette.Error else Palette.Accent, size = 18.dp, weight = 1.9f)
+                GlyphText(label, color = fg, fontSize = 14.sp, fontWeight = if (focused || selected) FontWeight.SemiBold else FontWeight.Medium)
             }
         }
     }

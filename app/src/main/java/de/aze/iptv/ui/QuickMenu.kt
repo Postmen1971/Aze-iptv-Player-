@@ -177,7 +177,7 @@ private fun BoxScope.QuickBar(c: QuickCtx) {
     ) {
         if (c.moreOpen && c.more.isNotEmpty()) MorePanel(c)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Schnellmenü", color = Palette.Text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            Text("Schnellmenü", color = Palette.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
             if (c.subtitle != null) Text(c.subtitle, color = Palette.TextSoft, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
             Box(Modifier.weight(1f))
             GlyphText(
@@ -257,7 +257,7 @@ private fun QuickTile(
             Column {
                 Text(
                     title, color = if (focused) Palette.OnAccent else Palette.Text, fontSize = 14.sp,
-                    fontWeight = if (focused) FontWeight.Bold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    fontWeight = if (focused) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     value, color = if (focused) Palette.OnAccent.copy(alpha = 0.8f) else Palette.TextSoft, fontSize = 12.sp,
@@ -285,7 +285,7 @@ private fun QuickPill(item: QuickItem, modifier: Modifier, onFocus: () -> Unit) 
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             LineIconView(item.icon, if (focused) Palette.OnAccent else Palette.TextSoft, size = 18.dp)
-            Text(item.title, color = if (focused) Palette.OnAccent else Palette.Text, fontSize = 14.sp, fontWeight = if (focused) FontWeight.Bold else FontWeight.Normal)
+            Text(item.title, color = if (focused) Palette.OnAccent else Palette.Text, fontSize = 14.sp, fontWeight = if (focused) FontWeight.SemiBold else FontWeight.Normal)
         }
     }
 }
@@ -328,7 +328,7 @@ private fun QuickRow(item: QuickItem, modifier: Modifier, onFocus: () -> Unit, v
             LineIconView(item.icon, if (focused) Palette.OnAccent else Palette.Accent, size = 20.dp)
             Text(
                 item.title, color = if (focused) Palette.OnAccent else Palette.Text, fontSize = 15.sp,
-                fontWeight = if (focused) FontWeight.Bold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                fontWeight = if (focused) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
             Text(
@@ -365,7 +365,7 @@ private fun BoxScope.QuickSide(c: QuickCtx) {
         verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
         Column(Modifier.padding(start = 8.dp, bottom = 6.dp)) {
-            Text("Schnellmenü", color = Palette.Text, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            Text("Schnellmenü", color = Palette.Text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
             if (c.subtitle != null) Text(c.subtitle, color = Palette.TextSoft, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -431,7 +431,7 @@ private fun SideNavButton(item: QuickItem, modifier: Modifier, onFocus: () -> Un
             LineIconView(item.icon, if (focused) Palette.OnAccent else Palette.TextSoft, size = 20.dp)
             Text(
                 item.title, color = if (focused) Palette.OnAccent else Palette.Text, fontSize = 12.sp,
-                fontWeight = if (focused) FontWeight.Bold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                fontWeight = if (focused) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
     }
