@@ -914,7 +914,7 @@ sleep 4
 # Infoleiste am Handy: mit dem Finger umschalten (nach oben wischen) und gleich fotografieren – sie steht nur ein paar
 # Sekunden (vorher Taste „Kanal hoch“ + 1,5 s: auf dem Foto war sie schon wieder weg)
 nz=$(count "ZAP_START")
-adb shell input swipe $((SW/2)) $((SH*3/4)) $((SW/2)) $((SH/4)) 200; sleep 0.9; shot "test14-handy-infoleiste"
+adb shell input swipe $((SW/2)) $((SH*3/4)) $((SW/2)) $((SH/4)) 200; sleep 0.3; shot "test14-handy-infoleiste"
 [ "$(count "ZAP_START")" -gt "$nz" ] || note "Handy Infoleiste" "Wischen hat nicht umgeschaltet – Foto evtl. ohne Infoleiste"
 sleep 5
 bar; sleep 1; shot "test14-handy-knopfleiste"

@@ -1731,10 +1731,13 @@ internal fun ZapBar(app: AppController, cur: de.aze.iptv.data.NumberedChannel, q
     // Aziz 03.12.: dezenter und einen Tick kleiner – gleiche Schriftgrößen, aber weniger Innenabstand, engere Zeilen,
     // dünnerer Balken, durchsichtiger Hintergrund mit weichem Verlauf nach oben, Schrift etwas weniger dick
     val shape = RoundedCornerShape(Palette.barRadius)
+    // Schmaler Bildschirm (Handy hochkant): weniger Rand, Bildqualität weg, Uhr kleiner – sonst wurde der
+    // Sendername auf null gedrückt und „360p“ Buchstabe für Buchstabe untereinander geschrieben
+    val narrow = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 600
     Row(
         modifier
             .fillMaxWidth()
-            .padding(start = 44.dp, end = 44.dp, bottom = 10.dp)
+            .padding(start = if (narrow) 12.dp else 44.dp, end = if (narrow) 12.dp else 44.dp, bottom = 10.dp)
             .background(
                 androidx.compose.ui.graphics.Brush.verticalGradient(
                     listOf(Palette.PanelDark.copy(alpha = 0.58f), Palette.PanelDark.copy(alpha = 0.84f)),
@@ -1742,8 +1745,8 @@ internal fun ZapBar(app: AppController, cur: de.aze.iptv.data.NumberedChannel, q
                 shape,
             )
             .border(1.dp, Color.White.copy(alpha = 0.05f), shape)
-            .padding(horizontal = 18.dp, vertical = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
+            .padding(horizontal = if (narrow) 14.dp else 18.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(if (narrow) 12.dp else 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -1755,13 +1758,13 @@ internal fun ZapBar(app: AppController, cur: de.aze.iptv.data.NumberedChannel, q
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
                 )
                 Text(
-                    "● LIVE", color = Palette.Live, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                    "● LIVE", color = Palette.Live, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
                     modifier = Modifier.background(Palette.Live.copy(alpha = 0.13f), RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 2.dp),
                 )
                 // Nebensache: Bildqualität klein und gedämpft
-                quality?.let {
+                if (!narrow) quality?.let {
                     Text(
-                        it, color = Palette.TextMuted, fontSize = 11.sp, fontWeight = FontWeight.Medium,
+                        it, color = Palette.TextMuted, fontSize = 11.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false,
                         modifier = Modifier.background(Palette.Raised.copy(alpha = 0.55f), RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 2.dp),
                     )
                 }
@@ -1769,17 +1772,17 @@ internal fun ZapBar(app: AppController, cur: de.aze.iptv.data.NumberedChannel, q
             if (prog != null) {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     // laufende Sendung im gedämpften Gelb wie in der Senderliste (Aziz 25.11.: dezent, nicht leuchtend)
-                    Text(prog.title, color = Palette.EpgText, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, modifier = Modifier.weight(1f, fill = false))
-                    Text(hm.format(java.util.Date(prog.start)) + " – " + hm.format(java.util.Date(prog.stop)), color = Palette.TextMuted, fontSize = 13.sp)
+                    Text(prog.title, color = Palette.EpgText, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    Text(hm.format(java.util.Date(prog.start)) + " – " + hm.format(java.util.Date(prog.stop)), color = Palette.TextMuted, fontSize = 13.sp, maxLines = 1, softWrap = false)
                 }
                 Box(Modifier.padding(vertical = 2.dp).fillMaxWidth().height(3.dp).background(Palette.Raised.copy(alpha = 0.8f), RoundedCornerShape(2.dp))) {
                     Box(Modifier.fillMaxWidth(prog.progress(now)).height(3.dp).background(Palette.ProgressBrush, RoundedCornerShape(2.dp)))
                 }
-                next?.let { Text("Danach " + hm.format(java.util.Date(it.start)) + " " + it.title, color = Palette.TextMuted, fontSize = 13.sp, maxLines = 1) }
+                next?.let { Text("Danach " + hm.format(java.util.Date(it.start)) + " " + it.title, color = Palette.TextMuted, fontSize = 13.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }
             } else {
-                Text("Keine Programminfo", color = Palette.TextMuted, fontSize = 13.sp)
+                Text("Keine Programminfo", color = Palette.TextMuted, fontSize = 13.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             }
         }
-        Text(hm.format(java.util.Date(now)), color = Palette.Text, fontSize = 26.sp, fontWeight = FontWeight.Medium)
+        Text(hm.format(java.util.Date(now)), color = Palette.Text, fontSize = if (narrow) 20.sp else 26.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false)
     }
 }

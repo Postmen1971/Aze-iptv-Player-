@@ -180,7 +180,8 @@ private fun BoxScope.QuickBar(c: QuickCtx) {
             Text("Schnellmenü", color = Palette.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
             if (c.subtitle != null) Text(c.subtitle, color = Palette.TextSoft, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
             Box(Modifier.weight(1f))
-            GlyphText(
+            // Handy hochkant: kein Platz für den Bedien-Hinweis (lief rechts aus dem Bild)
+            if (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 600) GlyphText(
                 Device.hint("◀ ▶ wählen · OK ändert · Zurück schließt", "Antippen = ändern · daneben tippen schließt"),
                 color = Palette.TextMuted, fontSize = 11.sp, maxLines = 1,
             )
