@@ -171,6 +171,9 @@ fun SettingsScreen(app: AppController, onClose: () -> Unit, onOpenVod: (de.aze.i
     var paneOpen by remember { mutableStateOf(false) }
     BackHandler(enabled = narrow && paneOpen) { paneOpen = false; qaLog("SET_LISTE (Zurück)") }
     // Kompakt: links die Bereiche, rechts nur der gewählte Bereich.
+    // ▶ aus der linken Leiste landet immer auf der ersten Überschrift oben im Bereich (wie bei großen Apps) –
+    // nicht auf irgendeinem Knopf, der zufällig auf gleicher Höhe steht
+    val firstSection = remember(shownCat, onTv) { FirstSection(FocusRequester()) }
     Row(modifier = Modifier.fillMaxSize().background(Palette.ScreenBrush)) {
         // Linke Leiste scrollt mit (auf manchen Fernsehern passten nicht alle Bereiche auf den Bildschirm)
         if (!narrow || !paneOpen) Column(
@@ -185,7 +188,9 @@ fun SettingsScreen(app: AppController, onClose: () -> Unit, onOpenVod: (de.aze.i
                 .verticalScroll(rememberScrollState())
                 // ▶ direkt nach ▼ (Inhalt noch vom vorigen Bereich): erst den richtigen Bereich zeigen
                 .onPreviewKeyEvent { e ->
-                    if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionRight && shownCat != cat) { shownCat = cat; true } else false
+                    if (e.type != KeyEventType.KeyDown || e.key != Key.DirectionRight) false
+                    else if (shownCat != cat) { shownCat = cat; true }
+                    else runCatching { firstSection.req.requestFocus() }.isSuccess
                 }
                 .padding(start = 16.dp, end = 14.dp, top = 26.dp, bottom = 18.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -249,6 +254,7 @@ fun SettingsScreen(app: AppController, onClose: () -> Unit, onOpenVod: (de.aze.i
             // Seitentitel des gewählten Bereichs
             cats.getOrNull(shownCat)?.let { Text(it, color = Palette.Text, fontSize = Type.Page, fontWeight = Type.Strong, modifier = Modifier.padding(bottom = Space.XS)) }
             CATEGORY_HINT[cats.getOrNull(shownCat)]?.let { Text(it, color = Palette.TextMuted, fontSize = Type.Label) }
+            androidx.compose.runtime.CompositionLocalProvider(LocalFirstSection provides firstSection) {
             when (cats.getOrNull(shownCat)) {
                 "Suchen" -> SettingsSearch(onGo = { name -> onTv = false; cat = cats.indexOf(name).coerceAtLeast(0); shownCat = cat; if (narrow) paneOpen = true })
                 "Playlists" -> {
@@ -330,6 +336,7 @@ fun SettingsScreen(app: AppController, onClose: () -> Unit, onOpenVod: (de.aze.i
                 }
                 else -> AboutSection(app)
             }
+            }
         }
     }
 }
@@ -385,9 +392,15 @@ internal var testSectionsOpen = false
  * nur ab und zu braucht (Hilfe, YouTube, Handy-Eingabe, Fernhilfe, Tempo, Netzwerk …), ist beim Öffnen zu –
  * sonst eine ewig lange, für Laien unübersichtliche Liste. [keepOpen]: gerade läuft etwas darin (QR-Code, Code).
  */
+/** Platz für die erste Abschnitts-Überschrift eines Bereichs: der zuerst aufgebaute Abschnitt nimmt ihn sich */
+private class FirstSection(val req: FocusRequester) { var taken = false }
+private val LocalFirstSection = androidx.compose.runtime.staticCompositionLocalOf<FirstSection?> { null }
+
 @Composable
 private fun Section(title: String, startOpen: Boolean = false, keepOpen: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
     var open by remember(title) { mutableStateOf(startOpen || testSectionsOpen) }
+    val slot = LocalFirstSection.current
+    val firstReq = remember(slot) { slot?.takeIf { !it.taken }?.let { it.taken = true; it.req } }
     val shown = open || keepOpen
     Column(
         modifier = Modifier
@@ -397,7 +410,7 @@ private fun Section(title: String, startOpen: Boolean = false, keepOpen: Boolean
             .padding(horizontal = if (Device.isPhone) Space.L else Space.XL, vertical = Space.L),
         verticalArrangement = Arrangement.spacedBy(Space.M),
     ) {
-        Focusable(modifier = Modifier.fillMaxWidth(), qaName = "SEC $title", onClick = { open = !shown; qaLog("SEC_${if (open) "AUF" else "ZU"} $title") }) { focused ->
+        Focusable(modifier = Modifier.fillMaxWidth().then(if (firstReq != null) Modifier.focusRequester(firstReq) else Modifier), qaName = "SEC $title", onClick = { open = !shown; qaLog("SEC_${if (open) "AUF" else "ZU"} $title") }) { focused ->
             Row(
                 Modifier.fillMaxWidth()
                     .then(if (focused) Modifier.background(Palette.FocusBrush, RoundedCornerShape(10.dp)) else Modifier)
