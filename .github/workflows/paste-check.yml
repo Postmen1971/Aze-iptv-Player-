@@ -1,59 +1,32 @@
-name: paste.rs prüfen
-# Nur von Hand: welche Texte nimmt paste.rs an (Hänger-Protokoll meldete „Fehler 400“)?
+name: Ablage prüfen
+# Nur von Hand: was nehmen dpaste.org und paste.c-net.org an? (Selbsttest-Fotos als Base64 bekamen HTTP 403)
 on: workflow_dispatch
 jobs:
   check:
     runs-on: ubuntu-latest
     steps:
-      - name: Proben hochladen
-        run: |
-          try() { # $1 = Name, $2 = Datei
-            code=$(curl -sS -m 30 -o r.txt -w '%{http_code}' -H 'Content-Type: text/plain; charset=utf-8' --data-binary @"$2" https://paste.rs/)
-            echo "::notice title=$1::Größe $(stat -c%s "$2") Byte → HTTP $code · $(sed 's/<[^>]*>//g' r.txt | tr -s ' \n' ' ' | head -c 300)"
-            sleep 6
-          }
-          set +e
-          printf 'Aze test einfach\n' > a.txt; try "klein ASCII" a.txt
-          code=$(curl -sS -m 30 -o r.txt -w '%{http_code}' --data-binary @a.txt https://paste.rs/); echo "::notice title=ohne Content-Type::HTTP $code · $(sed 's/<[^>]*>//g' r.txt | tr -s ' \n' ' ' | head -c 400)"; sleep 6
-          code=$(curl -sS -m 30 -o r.txt -w '%{http_code}' -F 'content=Aze test' https://paste.rs/); echo "::notice title=Formular::HTTP $code · $(sed 's/<[^>]*>//g' r.txt | tr -s ' \n' ' ' | head -c 400)"; sleep 6
-          code=$(curl -sS -m 30 -o r.txt -w '%{http_code}' -X PUT --data-binary @a.txt https://paste.rs/); echo "::notice title=PUT::HTTP $code · $(sed 's/<[^>]*>//g' r.txt | tr -s ' \n' ' ' | head -c 400)"; sleep 6
-          curl -sS -m 30 https://paste.rs/ | sed 's/<[^>]*>//g' | tr -s ' \n' ' ' | head -c 1500 > home.txt; echo "::notice title=Startseite::$(cat home.txt)"
-          curl -sS -m 30 -o r.txt -w '%{http_code}' -H 'Content-Type: text/plain; charset=utf-8' --data-binary @a.txt https://paste.rs/; echo; sed 's/<[^>]*>//g' r.txt | tr -s ' \n' ' ' | head -c 600; echo
-          printf '27.11. 10:00:01  LUECKE 2 s · DE: Das Erste HD → Übergang „gut“ ✓ ★\n' > b.txt; try "klein Umlaute/Zeichen" b.txt
-          python3 -c "
-          import random
-          l='27.11. 10:00:01  LUECKE 2 s · DE: Das Erste HD Vorrat 12 s Ü→ö\n'
-          open('c.txt','w').write(l*1500)" ; try "120 KB" c.txt
-          python3 -c "
-          l='27.11. 10:00:01  LUECKE 2 s · DE: Das Erste HD Vorrat 12 s Ü→ö\n'
-          open('d.txt','w').write(l*700)" ; try "55 KB" d.txt
-          python3 -c "
-          l='27.11. 10:00:01  LUECKE 2 s · DE: Das Erste HD Vorrat 12 s\n'
-          open('e.txt','w').write(l*350)" ; try "25 KB" e.txt
-          printf 'TRAILER_FEHLER abcdefghijk · Der Uploader stellt dieses Video in deinem Land nicht zur Verfügung\nhttps://www.youtube.com/watch?v=abc\n' > f.txt; try "mit Link" f.txt
-      - name: Ersatzdienste
+      - name: dpaste.org – Größen und schnelle Folge
         run: |
           set +e
-          printf 'Aze test Umlaute ÄÖÜ · → ✓\n' > a.txt
-          t() { echo "::notice title=$1::HTTP $2 · $(sed 's/<[^>]*>//g' r.txt 2>/dev/null | tr -s ' \n' ' ' | head -c 250)"; rm -f r.txt; }
-          code=$(curl -sS -m 30 -o r.txt -w '%{http_code}' -A 'Aze-IPTV' --data-urlencode "content@a.txt" -d syntax=text -d expiry_days=30 https://dpaste.com/api/v2/ 2>&1); t dpaste.com "$code"
-          code=$(curl -sS -m 30 -o r.txt -w '%{http_code}' -F 'file=@a.txt' -A 'Aze-IPTV/1.0' https://0x0.st 2>&1); t 0x0.st "$code"
-          code=$(curl -sS -m 30 -o r.txt -w '%{http_code}' --data-binary @a.txt https://bpa.st/curl 2>&1); t bpa.st "$code"
-          code=$(curl -sS -m 30 -o r.txt -w '%{http_code}' -F 'content=<a.txt' https://dpaste.org/api/ 2>&1); t dpaste.org "$code"
-          code=$(curl -sS -m 30 -o r.txt -w '%{http_code}' --data-binary @a.txt https://paste.c-net.org/ 2>&1); t paste.c-net.org "$code"
-          code=$(curl -sS -m 30 -o r.txt -w '%{http_code}' -F 'clbin=<a.txt' https://clbin.com 2>&1); t clbin.com "$code"
-          code=$(curl -sS -m 30 -o r.txt -w '%{http_code}' --data-binary @a.txt https://termbin.com 2>&1); t termbin "$code"
-          curl -sS -m 30 https://paste.rs/web -o r.txt; echo "::notice title=paste.rs Formular::$(grep -io '<form[^>]*>' r.txt | head -3) $(grep -io '<textarea[^>]*>\|<input[^>]*>' r.txt | head -5 | tr '\n' ' ')"
-      - name: Feinheiten
+          mk() { python3 -c "import os,base64;print('AZE-BILD test.jpg');print(base64.b64encode(os.urandom($1)).decode())" > p.txt; }
+          up() { code=$(curl -sS -m 40 -o r.txt -w '%{http_code}' -A 'Aze-IPTV' --data-urlencode "content@p.txt" -d expires=2592000 -d format=url -d lexer=_text https://dpaste.org/api/)
+            echo "::notice title=dpaste.org $1::Größe $(stat -c%s p.txt) → HTTP $code · $(sed 's/<[^>]*>//g' r.txt | tr -s ' \n' ' ' | head -c 300)"; }
+          printf 'AZE-SELBSTTEST Bericht\n🟢 Umschalten: Median 120 ms\n' > p.txt; up "Text klein"
+          sleep 5; mk 3000; up "Base64 4 KB"
+          sleep 5; mk 22000; up "Base64 30 KB"
+          sleep 5; mk 75000; up "Base64 100 KB"
+          sleep 5; mk 150000; up "Base64 200 KB"
+          sleep 5; mk 300000; up "Base64 400 KB"
+          for i in 1 2 3 4 5 6; do mk 3000; up "schnell $i"; done
+      - name: paste.c-net.org – Größen und Zurückholen
         run: |
           set +e
-          printf 'AZE2:testinhalt-ascii-nur\n' > a.txt
-          curl -sS -m 30 https://paste.rs/web -o w.html; echo "::notice title=paste.rs web::$(grep -o '<textarea[^>]*>' w.html | head -2) $(grep -o 'name=\"[^\"]*\"' w.html | sort -u | tr '\n' ' ')"
-          for ex in never 2592000 604800; do
-            code=$(curl -sS -m 30 -o r.txt -w '%{http_code}' -F 'content=<a.txt' -F "expires=$ex" https://dpaste.org/api/ 2>&1)
-            echo "::notice title=dpaste.org expires=$ex::HTTP $code · $(head -c 200 r.txt)"
+          mk() { python3 -c "import os,base64;print('AZE-BILD test.jpg');print(base64.b64encode(os.urandom($1)).decode())" > p.txt; }
+          for n in 3000 75000 300000; do
+            mk $n
+            code=$(curl -sS -m 40 -o r.txt -w '%{http_code}' -A 'Aze-IPTV' --data-binary @p.txt https://paste.c-net.org/)
+            u=$(tr -d '\n ' < r.txt)
+            echo "::notice title=c-net $n::Größe $(stat -c%s p.txt) → HTTP $code · $(head -c 200 r.txt)"
+            case "$u" in https://*) c2=$(curl -sS -m 40 -o back.txt -w '%{http_code}' "$u"); cmp -s p.txt back.txt && same=gleich || same="anders ($(stat -c%s back.txt) Byte, $(head -c 80 back.txt | tr '\n' ' '))"; echo "::notice title=c-net $n zurück::HTTP $c2 · $same";; esac
+            sleep 4
           done
-          u=$(curl -sS -m 30 -F 'content=<a.txt' -F 'expires=2592000' -F 'format=url' https://dpaste.org/api/ | tr -d '"\n '); echo "::notice title=dpaste.org format=url::$u"
-          code=$(curl -sS -m 30 -o r.txt -w '%{http_code}' "$u/raw"); echo "::notice title=dpaste.org raw::HTTP $code · $(head -c 100 r.txt)"
-          code=$(curl -sS -m 30 -o r.txt -w '%{http_code}' -L "$u/raw"); echo "::notice title=dpaste.org raw -L::HTTP $code · $(head -c 100 r.txt)"
-          curl -sS -m 30 https://paste.c-net.org/ | sed 's/<[^>]*>//g' | tr -s ' \n' ' ' | head -c 700 > c.txt; echo "::notice title=paste.c-net.org Seite::$(cat c.txt)"
