@@ -223,6 +223,8 @@ internal fun TvSlider(
     qaName: String,
     onChange: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    /** wird beim Markieren aufgerufen (z. B. Vorschau darunter ins Bild holen) */
+    onFocus: (() -> Unit)? = null,
 ) {
     var focused by remember { mutableStateOf(false) }
     val cur by rememberUpdatedState(value)
@@ -243,6 +245,7 @@ internal fun TvSlider(
             .qaPos(qaName)
             .onFocusChanged {
                 focused = it.isFocused
+                if (it.isFocused) onFocus?.invoke()
                 if (it.isFocused && de.aze.iptv.BuildConfig.TEST_HOOKS) qaLog("FOCUS $qaName")
             }
             .onPreviewKeyEvent { e ->

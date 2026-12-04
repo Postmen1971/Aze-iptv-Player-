@@ -463,6 +463,8 @@ private fun ControlsSection(app: AppController) {
         if (app.nameDisplay == 3) {
             // Aziz 04.12.: Durchsichtigkeit der Infoleiste mit Schieber, darunter gleich die Vorschau
             Text("Durchsichtigkeit der Infoleiste", color = Palette.TextSoft, fontSize = Type.Label, fontWeight = Type.Strong)
+            // Vorschau ÜBER dem Schieber: wer mit ▼ zum Schieber kommt, hat sie dabei im Bild
+            InfoBarPreview(app)
             TvSlider(
                 value = app.infoTransparency, range = 0..80, step = 5,
                 valueText = "${app.infoTransparency} %", qaName = "SCHIEBER Infoleiste",
@@ -472,7 +474,6 @@ private fun ControlsSection(app: AppController) {
                 Device.hint("◀ deckender · ▶ durchsichtiger (0 % = ganz deckend, Standard 15 %)", "Nach links = deckender, nach rechts = durchsichtiger (Standard 15 %)"),
                 color = Palette.TextMuted, fontSize = Type.Small,
             )
-            InfoBarPreview(app)
             if (app.infoTransparency != 15) TvButton("Zurück auf Standard (15 %)", onClick = { app.updateInfoTransparency(15) })
         }
     }
