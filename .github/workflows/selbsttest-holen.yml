@@ -16,6 +16,7 @@ jobs:
   holen:
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
       - name: Bericht und Fotos laden
         env:
           LINK: ${{ inputs.link }}
@@ -26,10 +27,7 @@ jobs:
                   *paste.c-net.org/*) printf '%s' "$1" | grep -oE 'https://paste\.c-net\.org/[A-Za-z0-9]+';; esac; }
           u=$(raw "$LINK"); [ -n "$u" ] || { echo "::error::kein bekannter Link"; exit 1; }
           curl -sSfL --retry 3 "$u" -o b/bericht.txt
-          sed -n '/^FOTO-LINKS/,$p' b/bericht.txt | grep -oE '^[a-z0-9-]+: https://[^ ]+' | while IFS= read -r l; do
-            n=${l%%:*}; fu=$(raw "${l#*: }")
-            curl -sSfL --retry 3 "$fu" | tail -n +2 | base64 -d > "b/$n.jpg" || echo "Foto $n fehlt"
-          done
+          python3 .github/qa/selbsttest_fotos.py b/bericht.txt b || echo "::warning::Fotos nicht geladen"
           ls -la b
           sed -n '/^AMPEL/,/^$/p' b/bericht.txt
       - name: In Release „selbsttest-bericht“

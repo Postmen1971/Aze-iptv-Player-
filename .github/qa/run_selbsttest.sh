@@ -41,12 +41,7 @@ if [ ! -f "$OUT/geraet/bericht.txt" ] && grep -q "SELBSTTEST_BERICHT|" "$OUT/log
 fi
 # Fotos über die Links holen (prüft gleich, ob das Hochladen wirklich klappt)
 if [ -f "$OUT/geraet/bericht.txt" ]; then
-  mkdir -p "$OUT/fotos"
-  sed -n '/^FOTO-LINKS/,$p' "$OUT/geraet/bericht.txt" | grep -oE '^[a-z0-9-]+: https://[^ ]+' | while IFS= read -r l; do
-    n=${l%%:*}; u=${l#*: }
-    case "$u" in *dpaste.org*) u="${u%/}/raw";; esac
-    curl -sSfL --retry 2 -m 40 "$u" | tail -n +2 | base64 -d > "$OUT/fotos/$n.jpg" 2>/dev/null && log "Foto $n: $(stat -c%s "$OUT/fotos/$n.jpg") Byte" || log "Foto $n nicht geladen"
-  done
+  python3 "$(dirname "$0")/selbsttest_fotos.py" "$OUT/geraet/bericht.txt" "$OUT/fotos" || log "Fotos nicht geladen"
 fi
 grep -q "FATAL EXCEPTION" "$OUT/logcat.txt" && { grep -A12 "FATAL EXCEPTION" "$OUT/logcat.txt" | head -30; fail "Absturz während des Selbsttests"; }
 grep -q "ANR in $PKG" "$OUT/logcat.txt" && fail "App reagierte nicht (ANR)"

@@ -65,6 +65,7 @@ object SelfTest {
     private var job: Job? = null
     private var lastReport: String? = null
     private var lastShots: List<Pair<String, ByteArray>> = emptyList()
+    private var lastPhotosLink: String? = null
 
     // ---------------- Aufzeichnung ----------------
     private class Ev(val t: Long, val msg: String)
@@ -179,8 +180,8 @@ object SelfTest {
             // ---- 3 Schnell durchzappen ----
             step("Schnell durchzappen …", 0.32f)
             val m3 = mark()
-            repeat(12) { key(KeyEvent.KEYCODE_CHANNEL_UP); delay(700) }
-            val lastKey = SystemClock.elapsedRealtime()
+            var lastKey = 0L
+            repeat(12) { lastKey = SystemClock.elapsedRealtime(); key(KeyEvent.KEYCODE_CHANNEL_UP); delay(700) }
             val pic = waitFor("FIRST_FRAME", m3, 12_000, after = lastKey)
             val fastMs = pic?.let { it - lastKey } ?: -1L
             lights += Light(
@@ -227,6 +228,8 @@ object SelfTest {
             nav?.vod(false); delay(5_000); shot(act, "filme", shots)
             key(KeyEvent.KEYCODE_DPAD_RIGHT); delay(1_500); shot(act, "filme-cover", shots)
             key(KeyEvent.KEYCODE_DPAD_CENTER); delay(3_500); shot(act, "film-details", shots)
+            key(KeyEvent.KEYCODE_BACK); delay(800)
+            nav?.live(); delay(1_500)
             nav?.vod(true); delay(5_000); shot(act, "serien", shots)
             nav?.live(); delay(4_000)
 
@@ -245,18 +248,29 @@ object SelfTest {
                 key(pool[rnd.nextInt(pool.size)])
                 delay(250L + rnd.nextInt(350))
             }
-            blockNav = false
             delay(1_500)
             nav?.live(); delay(2_500)
-            val m6 = mark()
-            val t6 = SystemClock.elapsedRealtime()
-            key(KeyEvent.KEYCODE_CHANNEL_UP)
-            val back = waitFor("FIRST_FRAME", m6, 12_000)
+            var back: Long? = null
+            var t6 = 0L
+            var tries = 0
+            while (back == null && tries < 3) {
+                tries++
+                if (tries > 1) {
+                    // offenes Menü/Liste/Suche schließen: Zurück, dann ▶ ▶ (schließt Senderliste bzw. Gruppen)
+                    key(KeyEvent.KEYCODE_BACK); delay(700)
+                    key(KeyEvent.KEYCODE_DPAD_RIGHT); delay(500); key(KeyEvent.KEYCODE_DPAD_RIGHT); delay(900)
+                }
+                val m6 = mark()
+                t6 = SystemClock.elapsedRealtime()
+                key(KeyEvent.KEYCODE_CHANNEL_UP)
+                back = waitFor("FIRST_FRAME", m6, 8_000)
+            }
+            blockNav = false
             val uiStall = maxOf(dog.maxStallMs, stallBefore)
             lights += Light(
                 when { back == null || uiStall >= 5_000 -> 2; uiStall >= 2_000 -> 1; else -> 0 },
                 "Bedienung",
-                "${mode.keys} Zufallstasten · danach Umschalten ${if (back != null) "nach ${back - t6} ms" else "NICHT möglich"} · " +
+                "${mode.keys} Zufallstasten · danach Umschalten ${if (back != null) "nach ${back - t6} ms" + (if (tries > 1) " (vorher Menü geschlossen)" else "") else "NICHT möglich"} · " +
                     "längster Hänger der Oberfläche ${uiStall / 100 / 10.0} s",
             )
 
@@ -315,18 +329,26 @@ object SelfTest {
         return null
     }
 
-    /** Taste wie von der Fernbedienung (geht durch MainActivity.dispatchKeyEvent → Compose) */
-    private suspend fun key(code: Int, long: Boolean = false) = withContext(Dispatchers.Main) {
-        val a = activity?.get() ?: return@withContext
+    /**
+     * Taste wie von der Fernbedienung: über Androids Eingabeweg (Instrumentation, nur ins eigene Fenster erlaubt) –
+     * so verlässt die App auch den Touch-Modus und die Markierung wandert wie mit der echten Fernbedienung.
+     * Geht das auf einem Gerät nicht, direkt an die Activity.
+     */
+    private val inst by lazy { android.app.Instrumentation() }
+    private suspend fun send(e: KeyEvent) {
+        val ok = withContext(Dispatchers.IO) { runCatching { inst.sendKeySync(e) }.isSuccess }
+        if (!ok) withContext(Dispatchers.Main) { activity?.get()?.dispatchKeyEvent(e) }
+    }
+
+    private suspend fun key(code: Int, long: Boolean = false) {
         val t = SystemClock.uptimeMillis()
-        a.dispatchKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_DOWN, code, 0))
+        send(KeyEvent(t, t, KeyEvent.ACTION_DOWN, code, 0))
         if (long) {
             delay(550)
-            val t2 = SystemClock.uptimeMillis()
-            a.dispatchKeyEvent(KeyEvent(t, t2, KeyEvent.ACTION_DOWN, code, 1, 0, android.view.KeyCharacterMap.VIRTUAL_KEYBOARD, 0, KeyEvent.FLAG_LONG_PRESS))
+            send(KeyEvent(t, SystemClock.uptimeMillis(), KeyEvent.ACTION_DOWN, code, 1, 0, android.view.KeyCharacterMap.VIRTUAL_KEYBOARD, 0, KeyEvent.FLAG_LONG_PRESS))
             delay(120)
         } else delay(60)
-        a.dispatchKeyEvent(KeyEvent(t, SystemClock.uptimeMillis(), KeyEvent.ACTION_UP, code, 0))
+        send(KeyEvent(t, SystemClock.uptimeMillis(), KeyEvent.ACTION_UP, code, 0))
     }
 
     /** Bildschirmfoto der App-Oberfläche (das Videobild selbst bleibt dabei schwarz), verkleinert als JPEG */
@@ -390,25 +412,31 @@ object SelfTest {
             .joinToString("\n", postfix = "\n") { "  +${(it.t - t0) / 1000}s ${it.msg.take(160)}" }
     }
 
-    /** Text ablegen: erst paste.c-net.org (nimmt auch große Texte), sonst dpaste.org */
-    private fun put(text: String): String =
-        runCatching { de.aze.iptv.data.HangLog.cnet(text) }.getOrElse { first ->
-            runCatching { de.aze.iptv.data.HangLog.dpasteOrg(text, "2592000") }.getOrElse { error("${first.message} / dpaste.org: ${it.message}") }
+    /** Text ablegen: erst paste.c-net.org (nimmt auch große Texte; bei „zu viele Anfragen“ warten), sonst dpaste.org */
+    private suspend fun put(text: String): String {
+        var last: Throwable? = null
+        for (wait in longArrayOf(0, 15_000, 30_000)) {
+            if (wait > 0) delay(wait)
+            runCatching { return de.aze.iptv.data.HangLog.cnet(text) }.onFailure { last = it }
+            if (last?.message?.contains("429") != true) break
         }
+        return runCatching { de.aze.iptv.data.HangLog.dpasteOrg(text, "2592000") }
+            .getOrElse { error("paste.c-net.org: ${last?.message} / dpaste.org: ${it.message}") }
+    }
 
     private suspend fun upload(report: String, shots: List<Pair<String, ByteArray>>) {
         status = "Wird hochgeladen …"
-        val links = ArrayList<String>()
-        val err = StringBuilder()
         withContext(Dispatchers.IO) {
-            // Fotos einzeln (die Ablage nimmt nur Text: Bild als Base64), danach der Bericht mit allen Links
-            for ((name, jpg) in shots) {
-                val body = "AZE-BILD $name.jpg\n" + android.util.Base64.encodeToString(jpg, android.util.Base64.NO_WRAP)
-                runCatching { links += "$name: " + put(body) }.onFailure { err.append("Foto $name: ${it.message}\n") }
-                delay(1_500)
+            // alle Fotos in einem Text (die Ablage nimmt nur Text: je Bild „### name.jpg“ + Base64) – nur 2 Anfragen
+            var photos: String? = null
+            var photoErr: String? = null
+            if (shots.isNotEmpty()) {
+                val body = StringBuilder("AZE-BILDER\n")
+                shots.forEach { (n, b) -> body.append("### ").append(n).append(".jpg\n").append(android.util.Base64.encodeToString(b, android.util.Base64.NO_WRAP)).append('\n') }
+                runCatching { photos = put(body.toString()) }.onFailure { photoErr = it.message }
+                delay(5_000)
             }
-            val full = report + (if (links.isNotEmpty()) "\nFOTO-LINKS\n" + links.joinToString("\n") + "\n" else "") +
-                (if (err.isNotEmpty()) "\nNICHT HOCHGELADEN\n$err" else "")
+            val full = report + (photos?.let { "\nFOTOS: $it\n" } ?: "") + (photoErr?.let { "\nFOTOS NICHT HOCHGELADEN: $it\n" } ?: "")
             // Kopie auf dem Gerät und Zeile für Zeile im Protokoll (der Emulator-Test liest sie dort)
             runCatching {
                 activity?.get()?.getExternalFilesDir("selbsttest")?.let { dir ->
@@ -417,6 +445,7 @@ object SelfTest {
                 }
             }.onFailure { android.util.Log.i("AzeQA", "SELBSTTEST_DATEI_FEHLER ${it.message}") }
             full.lines().forEach { android.util.Log.i("AzeQA", "SELBSTTEST_BERICHT|$it") }
+            lastPhotosLink = photos
             runCatching { put(full) }
                 .onSuccess { l -> link = l; status = null; de.aze.iptv.ui.qaLog("SELBSTTEST_LINK $l") }
                 .onFailure { status = "Hochladen hat nicht geklappt (${it.message}) – „Nochmal hochladen“ versuchen"; de.aze.iptv.ui.qaLog("SELBSTTEST_UPLOAD_FEHLER ${it.message}") }
