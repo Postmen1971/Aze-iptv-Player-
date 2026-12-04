@@ -27,7 +27,23 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -192,4 +208,77 @@ internal fun Modifier.softAppear(ms: Int = 140): Modifier {
     val a = remember { Animatable(0.15f) }
     LaunchedEffect(Unit) { a.animateTo(1f, tween(ms)) }
     return this.graphicsLayer { alpha = a.value }
+}
+
+/**
+ * Schieber für Fernbedienung und Finger (Aziz 04.12.): markiert verschiebt ◀ ▶ in Stufen (gedrückt halten = weiter),
+ * ▲ ▼ gehen wie gewohnt zur nächsten Zeile; am Handy/Tablet antippen oder ziehen.
+ */
+@Composable
+internal fun TvSlider(
+    value: Int,
+    range: IntRange,
+    step: Int,
+    valueText: String,
+    qaName: String,
+    onChange: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var focused by remember { mutableStateOf(false) }
+    val cur by rememberUpdatedState(value)
+    val change by rememberUpdatedState(onChange)
+    val span = (range.last - range.first).coerceAtLeast(1)
+    val frac = ((value - range.first).toFloat() / span).coerceIn(0f, 1f)
+    fun fromFraction(f: Float): Int {
+        val raw = range.first + f.coerceIn(0f, 1f) * span
+        return ((kotlin.math.round((raw - range.first) / step) * step).toInt() + range.first).coerceIn(range)
+    }
+    val shape = RoundedCornerShape(Palette.radius + 2.dp)
+    val fg = if (focused) Palette.OnAccent else Palette.Text
+    Row(
+        modifier
+            .widthIn(max = 560.dp)
+            .fillMaxWidth()
+            .heightIn(min = 44.dp + Device.touchPad)
+            .qaPos(qaName)
+            .onFocusChanged {
+                focused = it.isFocused
+                if (it.isFocused && de.aze.iptv.BuildConfig.TEST_HOOKS) qaLog("FOCUS $qaName")
+            }
+            .onPreviewKeyEvent { e ->
+                if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                when (e.key) {
+                    Key.DirectionLeft -> { change((cur - step).coerceIn(range)); true }
+                    Key.DirectionRight -> { change((cur + step).coerceIn(range)); true }
+                    else -> false
+                }
+            }
+            .focusable()
+            .background(if (focused) Palette.FocusBrush else androidx.compose.ui.graphics.SolidColor(Palette.Raised.copy(alpha = 0.55f)), shape)
+            .padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        GlyphText("◀", color = fg.copy(alpha = if (value > range.first) 0.9f else 0.3f), fontSize = 13.sp)
+        androidx.compose.foundation.layout.BoxWithConstraints(
+            Modifier
+                .weight(1f)
+                .height(32.dp)
+                .pointerInput(range, step) { detectTapGestures { p -> change(fromFraction(p.x / size.width)) } }
+                .pointerInput(range, step) { detectHorizontalDragGestures { c, _ -> change(fromFraction(c.position.x / size.width)) } },
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            val knob = 18.dp
+            Box(Modifier.fillMaxWidth().height(4.dp).background(fg.copy(alpha = 0.25f), CircleShape))
+            Box(Modifier.fillMaxWidth(frac).height(4.dp).background(if (focused) Palette.OnAccent else Palette.Highlight, CircleShape))
+            Box(
+                Modifier
+                    .offset(x = (maxWidth - knob) * frac)
+                    .size(knob)
+                    .background(if (focused) Palette.OnAccent else Palette.Text, CircleShape),
+            )
+        }
+        GlyphText("▶", color = fg.copy(alpha = if (value < range.last) 0.9f else 0.3f), fontSize = 13.sp)
+        Text(valueText, color = fg, fontSize = 15.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.End, modifier = Modifier.width(54.dp))
+    }
 }

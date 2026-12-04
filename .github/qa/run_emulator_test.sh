@@ -1682,6 +1682,33 @@ adb shell wm size reset; adb shell wm density reset
 alive || fail "Test 26: App nicht mehr da"
 hang_check "Senderliste-Fenster" "$T26"
 
+log "== Test 27: Einstellungen → Fernbedienung – Durchsichtigkeit der Infoleiste mit dem Schieber (◀ ▶)"
+T27=$(date +%H:%M:%S)
+adb shell wm size 540x960; adb shell wm density 160; sleep 2
+adb shell am start -S -n $PKG/.MainActivity --es aze_test_device tv --ez aze_test_settings true >/dev/null; sleep 6
+if focus_to "SET Fernbedienung" KEYCODE_DPAD_DOWN 14; then
+  sleep 1.5; adb shell input keyevent KEYCODE_DPAD_RIGHT; sleep 1
+  if focus_to "SCHIEBER Infoleiste" KEYCODE_DPAD_DOWN 30; then
+    n0=$(count "INFO_DURCHSICHT")
+    adb shell input keyevent KEYCODE_DPAD_RIGHT; sleep 0.6; adb shell input keyevent KEYCODE_DPAD_RIGHT; sleep 1
+    v=$(qa | grep -o "INFO_DURCHSICHT [0-9]*" | tail -1 | cut -d' ' -f2)
+    [ "$(count "INFO_DURCHSICHT")" -ge $((n0+2)) ] || fail "Schieber: ▶ ändert die Durchsichtigkeit nicht"
+    [ "$(qa | grep -o 'FOCUS .*' | tail -1)" = "FOCUS SCHIEBER Infoleiste" ] || fail "Schieber: ▶ hat die Markierung weggenommen ($(qa | grep -o 'FOCUS .*' | tail -1))"
+    shot "test27-infoleiste-durchsichtig"
+    for i in 1 2 3 4 5 6; do adb shell input keyevent KEYCODE_DPAD_LEFT; sleep 0.4; done; sleep 1
+    v2=$(qa | grep -o "INFO_DURCHSICHT [0-9]*" | tail -1 | cut -d' ' -f2)
+    shot "test27-infoleiste-deckend"
+    note "Infoleiste" "Schieber: ▶▶ → ${v:-?} %, ◀×6 → ${v2:-?} %"
+    [ "${v2:-1}" -lt "${v:-0}" ] || fail "Schieber: ◀ macht nicht deckender (${v:-?} → ${v2:-?})"
+    # wieder auf Standard (15 %)
+    for i in 1 2 3; do adb shell input keyevent KEYCODE_DPAD_RIGHT; sleep 0.4; done
+  else fail "Schieber „Durchsichtigkeit der Infoleiste“ nicht erreichbar ($(qa | grep -o 'FOCUS .*' | tail -2 | tr '\n' ' '))"; fi
+else fail "Einstellungen: Bereich „Fernbedienung“ nicht erreichbar"; fi
+adb shell input keyevent KEYCODE_BACK; sleep 1
+adb shell wm size reset; adb shell wm density reset
+alive || fail "Test 27: App nicht mehr da"
+hang_check "Schieber Infoleiste" "$T27"
+
 log "== Absturz-Prüfung"
 alive || fail "App ist am Ende nicht mehr da"
 if adb logcat -d -b crash | grep -q "$PKG"; then

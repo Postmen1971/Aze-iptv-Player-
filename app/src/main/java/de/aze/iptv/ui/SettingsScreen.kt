@@ -460,6 +460,21 @@ private fun ControlsSection(app: AppController) {
             }
             Text("1 bis 7 Sekunden", color = Palette.TextMuted, fontSize = 12.sp)
         }
+        if (app.nameDisplay == 3) {
+            // Aziz 04.12.: Durchsichtigkeit der Infoleiste mit Schieber, darunter gleich die Vorschau
+            Text("Durchsichtigkeit der Infoleiste", color = Palette.TextSoft, fontSize = Type.Label, fontWeight = Type.Strong)
+            TvSlider(
+                value = app.infoTransparency, range = 0..80, step = 5,
+                valueText = "${app.infoTransparency} %", qaName = "SCHIEBER Infoleiste",
+                onChange = { app.updateInfoTransparency(it) },
+            )
+            Text(
+                Device.hint("◀ deckender · ▶ durchsichtiger (0 % = ganz deckend, Standard 15 %)", "Nach links = deckender, nach rechts = durchsichtiger (Standard 15 %)"),
+                color = Palette.TextMuted, fontSize = Type.Small,
+            )
+            InfoBarPreview(app)
+            if (app.infoTransparency != 15) TvButton("Zurück auf Standard (15 %)", onClick = { app.updateInfoTransparency(15) })
+        }
     }
     Section("Tastenbelegung der Fernbedienung") {
         Text(
@@ -495,6 +510,41 @@ private fun WelcomeSection() {
             "Kein Konto nötig. Deine Zugangsdaten bleiben verschlüsselt auf diesem Gerät. Mehr dazu unter „PIN & Kinderschutz“ → Datenschutz.",
             color = Palette.TextMuted, fontSize = 13.sp,
         )
+    }
+}
+
+/** Vorschau der Infoleiste auf einem bunten „Fernsehbild“ – zeigt sofort, wie durchsichtig sie ist */
+@Composable
+private fun InfoBarPreview(app: AppController) {
+    val picture = androidx.compose.ui.graphics.Brush.linearGradient(
+        listOf(androidx.compose.ui.graphics.Color(0xFF3F7FC4), androidx.compose.ui.graphics.Color(0xFFE9A15B), androidx.compose.ui.graphics.Color(0xFF4F9C6B)),
+    )
+    Box(
+        Modifier
+            .widthIn(max = 560.dp)
+            .fillMaxWidth()
+            .height(124.dp)
+            .background(picture, RoundedCornerShape(Palette.radius + 2.dp)),
+        contentAlignment = Alignment.BottomCenter,
+    ) {
+        // helle und dunkle Streifen wie ein Bild, damit man den Unterschied gut sieht
+        Row(Modifier.fillMaxWidth().height(124.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+            repeat(5) { i ->
+                Box(Modifier.width(14.dp).fillMaxHeight().background(if (i % 2 == 0) androidx.compose.ui.graphics.Color.White.copy(alpha = 0.35f) else androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.25f)))
+            }
+        }
+        val cur = app.current
+        if (cur != null) de.aze.iptv.ui.ZapBar(app, cur, "1080p", Modifier)
+        else Box(
+            Modifier.padding(horizontal = 12.dp, vertical = 10.dp).fillMaxWidth().height(56.dp)
+                .background(
+                    androidx.compose.ui.graphics.Brush.verticalGradient(
+                        infoBarAlpha(app.infoTransparency).let { a -> listOf(Palette.PanelDark.copy(alpha = a * 0.69f), Palette.PanelDark.copy(alpha = a)) },
+                    ),
+                    RoundedCornerShape(Palette.barRadius),
+                ),
+            contentAlignment = Alignment.CenterStart,
+        ) { Text("  1  Beispiel-Sender", color = Palette.Text, fontSize = Type.Body, fontWeight = Type.Strong) }
     }
 }
 
@@ -2371,7 +2421,7 @@ private val CATEGORY_HINT = mapOf(
     "Filme & Serien" to "Kategorien ausblenden, Weiterschauen und Merkliste, Cover, IMDb.",
     "Downloads" to "Heruntergeladene Filme und Folgen: wo sie gespeichert sind, ansehen, löschen.",
     "Bild & Ton" to "Bildformat, Untertitel, Bildqualität, 50 Hz, Puffer, Player, Lippensynchron.",
-    "Fernbedienung" to "Zappen, Infoleiste beim Umschalten, Tasten belegen.",
+    "Fernbedienung" to "Zappen, Infoleiste beim Umschalten (Dauer, Durchsichtigkeit), Tasten belegen.",
     "Aussehen" to "Stil, Farben und Schnellmenü.",
     "PIN & Kinderschutz" to "PIN für die Einstellungen, Erwachsenen-Filter, Datenschutz.",
     AREA_BACKUP to "Alle Einstellungen per Code sichern und auf ein anderes Gerät holen.",
@@ -2410,6 +2460,7 @@ private val SETTINGS_INDEX = listOf(
     Triple("Bild-im-Bild", "bild im bild pip kleines fenster handy tablet verlassen", "Bild & Ton"),
     Triple("Zappen in der Gruppe", "zappen umschalten gruppe hoch runter", "Fernbedienung"),
     Triple("Infoleiste beim Umschalten", "infoleiste info leiste sendername anzeigen dauer sekunden", "Fernbedienung"),
+    Triple("Infoleiste durchsichtig (Schieber)", "infoleiste durchsichtig transparenz transparent deckend schieber", "Fernbedienung"),
     Triple("Tastenbelegung", "taste fernbedienung belegen rot grün gelb blau lang", "Fernbedienung"),
     Triple("Stil / Farben", "farbe design aussehen aurora thema stil kino glas klar", "Aussehen"),
     Triple("Schnellmenü", "schnellmenü menü kacheln leiste seitenleiste ok lang", "Aussehen"),

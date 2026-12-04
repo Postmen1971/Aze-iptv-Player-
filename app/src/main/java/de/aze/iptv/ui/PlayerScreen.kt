@@ -1723,6 +1723,9 @@ private fun DiagLine(text: () -> String, modifier: Modifier) {
     )
 }
 
+/** Deckkraft des unteren Rands der Infoleiste aus der Durchsichtigkeit in Prozent (15 % → 0,85 wie vorher) */
+internal fun infoBarAlpha(transparency: Int): Float = (1f - transparency / 100f).coerceIn(0.2f, 1f)
+
 /** Infoleiste unten beim Umschalten (Einstellung „Infoleiste unten“, Aurora-Design) */
 @Composable
 internal fun ZapBar(app: AppController, cur: de.aze.iptv.data.NumberedChannel, quality: String?, modifier: Modifier) {
@@ -1742,7 +1745,8 @@ internal fun ZapBar(app: AppController, cur: de.aze.iptv.data.NumberedChannel, q
             .padding(start = if (narrow) 12.dp else 44.dp, end = if (narrow) 12.dp else 44.dp, bottom = 10.dp)
             .background(
                 androidx.compose.ui.graphics.Brush.verticalGradient(
-                    listOf(Palette.PanelDark.copy(alpha = 0.58f), Palette.PanelDark.copy(alpha = 0.84f)),
+                    // Durchsichtigkeit einstellbar (Einstellungen → Fernbedienung); Verlauf nach oben bleibt (oben 69 % davon)
+                    infoBarAlpha(app.infoTransparency).let { a -> listOf(Palette.PanelDark.copy(alpha = a * 0.69f), Palette.PanelDark.copy(alpha = a)) },
                 ),
                 shape,
             )

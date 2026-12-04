@@ -1241,6 +1241,18 @@ class AppController(context: Context, outerScope: CoroutineScope) : de.aze.iptv.
         store.infoSeconds = infoSeconds
     }
 
+    /** Durchsichtigkeit der Infoleiste (Aziz 04.12.): 0 % = deckend … 80 %, in 5er-Stufen; Standard 15 % */
+    var infoTransparency by mutableStateOf(store.infoTransparency.coerceIn(0, 80))
+        private set
+
+    fun updateInfoTransparency(v: Int) {
+        val n = (v.coerceIn(0, 80) / 5) * 5
+        if (n == infoTransparency) return
+        infoTransparency = n
+        store.infoTransparency = n
+        de.aze.iptv.ui.qaLog("INFO_DURCHSICHT $n")
+    }
+
     var expertMode by mutableStateOf(store.expertMode)
         private set
 

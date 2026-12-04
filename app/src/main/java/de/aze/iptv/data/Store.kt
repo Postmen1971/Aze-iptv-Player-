@@ -470,6 +470,10 @@ class Store(context: Context) {
     var infoSeconds: Int
         get() = prefs.getInt("infoSeconds", 4)
         set(v) = prefs.edit().putInt("infoSeconds", v).apply()
+    /** Durchsichtigkeit der Infoleiste in Prozent (0 = deckend … 80), Standard 15 = wie bisher */
+    var infoTransparency: Int
+        get() = prefs.getInt("infoTransparency", 15)
+        set(v) = prefs.edit().putInt("infoTransparency", v).apply()
     var nameDisplay: Int
         // Standard: Infoleiste unten (3). Einmalig auch für bestehende Installationen gesetzt – änderbar in Einstellungen → Bedienung
         get() {
