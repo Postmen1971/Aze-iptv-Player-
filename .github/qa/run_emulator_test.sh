@@ -1177,7 +1177,9 @@ note "Zuletzt gesehen" "$(qa | grep -E "RECENT_(WAIT|ADD)" | tail -8)"
 o=$(count "LIST_OPEN")
 adb shell input keyevent KEYCODE_DPAD_LEFT; sleep 2
 adb shell input keyevent KEYCODE_DPAD_LEFT; sleep 2
-if focus_to "G Zuletzt gesehen" KEYCODE_DPAD_UP 14; then
+# erst ganz nach oben (Kopfzeile „Alle Playlists“), dann ▼ – unabhängig davon, in welcher Gruppe der Sender gerade läuft
+focus_to "P Alle Playlists" KEYCODE_DPAD_UP 40 >/dev/null
+if focus_to "G Zuletzt gesehen" KEYCODE_DPAD_DOWN 4; then
   shot "test19-gruppen"
   adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 2; shot "test19-liste"
   qa | grep -o "LIST_OPEN .*" | tail -1 | grep -q "LIST_OPEN Zuletzt gesehen" || fail "Zuletzt gesehen: Gruppe öffnet nicht ($(qa | grep -o 'LIST_OPEN .*' | tail -1))"
@@ -1636,6 +1638,8 @@ sleep 3; wait_for "FIRST_FRAME" $((n+1)) 40 >/dev/null; sleep 6
 adb shell input keyevent KEYCODE_DPAD_LEFT; sleep 2    # Senderliste
 adb shell input keyevent KEYCODE_DPAD_LEFT; sleep 2    # Gruppen
 # die erste Playlist hat 27 Gruppen – zuklappen, dann steht die Kopfzeile des zweiten Anbieters darunter im Bild
+# erst ganz nach oben – der laufende Sender hängt von den Zufallstests davor ab (1.0.385: lief in „TR Spor“)
+focus_to "P Alle Playlists" KEYCODE_DPAD_UP 60 >/dev/null
 if focus_to "P Test" KEYCODE_DPAD_DOWN 5; then
   adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 2
   shot "test26-playlist-kopfzeilen"
