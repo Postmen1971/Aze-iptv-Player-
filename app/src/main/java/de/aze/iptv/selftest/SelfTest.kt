@@ -287,7 +287,8 @@ object SelfTest {
             val memMax = memCopy.maxOrNull() ?: 0L
             val memEnd = memCopy.lastOrNull() ?: 0L
             lights += Light(
-                when { memEnd - memStart < 60 -> 0; memEnd - memStart < 140 -> 1; else -> 2 },
+                // Filme & Serien legen Cover in den Speicher – erst deutlich mehr Zuwachs ist auffällig
+                when { memEnd - memStart < 100 -> 0; memEnd - memStart < 200 -> 1; else -> 2 },
                 "Speicher",
                 "Anfang $memStart MB · höchstens $memMax MB · Ende $memEnd MB",
             )
@@ -399,7 +400,7 @@ object SelfTest {
         if (zapLines.isNotEmpty()) out.append("\nUMSCHALTEN (je Sender)\n").append(zapLines)
         if (exits.isNotEmpty()) out.append("\nLETZTE BEENDIGUNGEN DER APP (Android)\n").append(clean(exits))
         if (events.isNotEmpty()) out.append("\nAUFFÄLLIGES (mit Uhrzeit seit Teststart)\n").append(clean(events))
-        out.append("\nFOTOS: ${shots.size}\n")
+        out.append("\nFotos gemacht: ${shots.size}\n")
         lastReport = out.toString()
     }
 

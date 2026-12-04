@@ -33,7 +33,10 @@ jobs:
           KEYSTORE_PASSWORD: aze-test-key
         run: |
           set -o pipefail
-          gradle :app:assembleRelease :app:assembleQa -Pselbsttest=true --stacktrace 2>&1 | tee build.log || {
+          # Versionsnummer wie die zuletzt veröffentlichte App (z. B. 1.0.384-TEST)
+          N=$(curl -sSf -H "Authorization: Bearer ${{ github.token }}" https://api.github.com/repos/${{ github.repository }}/releases/latest | python3 -c "import sys,json;print(json.load(sys.stdin)['tag_name'].rsplit('.',1)[1])" || echo 1)
+          echo "Versionsnummer: $N"
+          gradle :app:assembleRelease :app:assembleQa -Pselbsttest=true -PbuildNumber=$N --stacktrace 2>&1 | tee build.log || {
             grep -E "^e: |What went wrong" -A2 build.log | head -60 | while IFS= read -r l; do echo "::error::$l"; done
             exit 1
           }

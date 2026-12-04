@@ -5,7 +5,8 @@ plugins {
 }
 
 // Versionsnummer kommt aus dem GitHub-Build (Laufnummer). Lokal: 1.
-val buildNumber = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
+// Selbsttest-App: Nummer der zuletzt veröffentlichten Version (-PbuildNumber), damit sie „1.0.384-TEST“ heißt
+val buildNumber = (findProperty("buildNumber") as String?)?.toIntOrNull() ?: (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
 val keystoreFile = System.getenv("KEYSTORE_FILE")
 // Vergleichs-App „Aze-IPTV-46“: gleicher Code, aber alter Abspiel-Baustein (Media3 1.5.1), eigene App neben der normalen.
 // Bauen mit:  gradle :app:assembleRelease -Palt=true
