@@ -137,7 +137,10 @@ channel() {  # Sender per Zifferntaste wählen
 adb shell wm size 1920x1080 || true
 adb shell wm density 320 || true
 adb shell settings put system accelerometer_rotation 0 || true
-adb shell settings put system user_rotation 1 || true
+# Tests 1–12 sind auf das Hochformat abgestimmt, das der Emulator hier fast immer zeigte (320×516 dp). Mit
+# user_rotation 1 drehte er ab und zu doch quer (540 dp breit, 1.0.342/343 und zweimal 1.0.386) → 10c/10d scheiterten.
+# Deshalb fest Hochformat; die späteren Tests stellen Größe und Drehung selbst ein.
+adb shell settings put system user_rotation 0 || true
 log "Installiere $APK"
 adb install -r "$APK" || { echo "::error::Installation fehlgeschlagen"; exit 1; }
 adb logcat -G 16M 2>/dev/null || true
