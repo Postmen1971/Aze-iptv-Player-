@@ -83,6 +83,8 @@ object HangLog {
     fun uploadShare(text: String): String {
         val errors = mutableListOf<String>()
         runCatching { return dpasteOrg(text, "2592000") }.onFailure { errors += "dpaste.org: ${it.message}" }
+        // dpaste.org zeigt seit 04.12. (zumindest Rechenzentren) eine „Security Check“-Seite (HTTP 403) → Ersatz
+        runCatching { return cnet(text) }.onFailure { errors += "paste.c-net.org: ${it.message}" }
         runCatching { return uploadText(text) }.onFailure { errors += "paste.rs: ${it.message}" }
         error(errors.joinToString(" · "))
     }
@@ -108,6 +110,31 @@ object HangLog {
             c.disconnect()
         }
     }
+
+    /** paste.c-net.org: Text ablegen, Rückgabe „https://paste.c-net.org/WortWort“ (der Link liefert den Rohtext). */
+    fun cnet(text: String): String {
+        val c = URL("https://paste.c-net.org/").openConnection() as HttpURLConnection
+        try {
+            c.requestMethod = "POST"
+            c.doOutput = true
+            c.connectTimeout = 15_000
+            c.readTimeout = 30_000
+            c.setRequestProperty("Content-Type", "text/plain; charset=utf-8")
+            c.setRequestProperty("User-Agent", "Aze-IPTV")
+            c.outputStream.use { it.write(text.toByteArray(Charsets.UTF_8)) }
+            val code = c.responseCode
+            if (code !in 200..299) error("Hochladen fehlgeschlagen ($code)")
+            val link = c.inputStream.bufferedReader().readText().trim()
+            require(link.startsWith("https://paste.c-net.org/") && cnetId(link) != null) { "unerwartete Antwort" }
+            return link
+        } finally {
+            c.disconnect()
+        }
+    }
+
+    /** Kennung aus einem paste.c-net.org-Link („https://paste.c-net.org/WannaDestiny“ → „WannaDestiny“) */
+    fun cnetId(link: String): String? =
+        link.trim().trimEnd('/').substringAfterLast('/').takeIf { id -> id.length in 3..40 && id.all { it.isLetterOrDigit() } }
 
     /** Kennung aus einem dpaste.org-Link („https://dpaste.org/AbC12“ → „AbC12“) */
     fun dpasteOrgId(link: String): String? =

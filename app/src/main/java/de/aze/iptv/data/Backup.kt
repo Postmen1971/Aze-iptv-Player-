@@ -89,10 +89,18 @@ object Backup {
             val id = dpasteUpload(blob)
             return "dp$id-${secret.substring(0, 5)}-${secret.substring(5)}"
         }.onFailure { errors += "dpaste: ${it.message}" }
+        // 4. Ersatz: paste.c-net.org (dpaste.org zeigt seit 04.12. zum Teil eine Sicherheitsprüfung → HTTP 403)
+        runCatching {
+            val id = HangLog.cnetId(HangLog.cnet(blob)) ?: error("unerwartete Antwort")
+            return "cn$id-${secret.substring(0, 5)}-${secret.substring(5)}"
+        }.onFailure { errors += "paste.c-net.org: ${it.message}" }
         error(errors.joinToString(" · ") + " (Größe ${blob.length / 1024} KB)")
     }
 
     private fun isDpaste(id: String) = id.startsWith("dp") && id.length > 7
+
+    /** paste.c-net.org: „cn“ + Kennung aus Wörtern (Groß/klein zählt), mindestens 8 Zeichen */
+    private fun isCnet(id: String) = id.startsWith("cn") && id.length > 7
 
     /** dpaste.org-Kennungen haben 5 Zeichen, mit „do“ davor also 7 (paste.rs-Kennungen haben 5) */
     private fun isDpasteOrg(id: String) = id.startsWith("do") && id.length == 7
@@ -119,6 +127,7 @@ object Backup {
         require(id.all { it.isLetterOrDigit() }) { "Code stimmt nicht" }
         if (isDpaste(id)) return // dpaste kann man nicht löschen – läuft nach einem Jahr ab; der Code wird hier vergessen
         if (isDpasteOrg(id)) return // dpaste.org: ebenso nicht löschbar; ohne Code ist der Inhalt nur unlesbarer Datensalat
+        if (isCnet(id)) return // paste.c-net.org: ebenso
         val conn = URL("https://paste.rs/$id").openConnection() as HttpURLConnection
         try {
             conn.requestMethod = "DELETE"; conn.connectTimeout = 15_000; conn.readTimeout = 20_000
@@ -137,6 +146,7 @@ object Backup {
         val url = when {
             isDpaste(id) -> "https://dpaste.com/${id.removePrefix("dp")}.txt"
             isDpasteOrg(id) -> "https://dpaste.org/${id.removePrefix("do")}/raw"
+            isCnet(id) -> "https://paste.c-net.org/${id.removePrefix("cn")}"
             else -> "https://paste.rs/$id"
         }
         val conn = URL(url).openConnection() as HttpURLConnection

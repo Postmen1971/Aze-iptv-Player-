@@ -390,27 +390,34 @@ object SelfTest {
             .joinToString("\n", postfix = "\n") { "  +${(it.t - t0) / 1000}s ${it.msg.take(160)}" }
     }
 
+    /** Text ablegen: erst paste.c-net.org (nimmt auch große Texte), sonst dpaste.org */
+    private fun put(text: String): String =
+        runCatching { de.aze.iptv.data.HangLog.cnet(text) }.getOrElse { first ->
+            runCatching { de.aze.iptv.data.HangLog.dpasteOrg(text, "2592000") }.getOrElse { error("${first.message} / dpaste.org: ${it.message}") }
+        }
+
     private suspend fun upload(report: String, shots: List<Pair<String, ByteArray>>) {
         status = "Wird hochgeladen …"
         val links = ArrayList<String>()
         val err = StringBuilder()
         withContext(Dispatchers.IO) {
-            // Fotos einzeln (Text-Ablage nimmt nur Text: Bild als Base64), danach der Bericht mit allen Links
+            // Fotos einzeln (die Ablage nimmt nur Text: Bild als Base64), danach der Bericht mit allen Links
             for ((name, jpg) in shots) {
                 val body = "AZE-BILD $name.jpg\n" + android.util.Base64.encodeToString(jpg, android.util.Base64.NO_WRAP)
-                runCatching { links += "$name: " + de.aze.iptv.data.HangLog.dpasteOrg(body, "2592000") }
-                    .onFailure { err.append("Foto $name: ${it.message}\n") }
+                runCatching { links += "$name: " + put(body) }.onFailure { err.append("Foto $name: ${it.message}\n") }
+                delay(1_500)
             }
             val full = report + (if (links.isNotEmpty()) "\nFOTO-LINKS\n" + links.joinToString("\n") + "\n" else "") +
                 (if (err.isNotEmpty()) "\nNICHT HOCHGELADEN\n$err" else "")
-            // Kopie auf dem Gerät (der Emulator-Test holt sie dort ab)
+            // Kopie auf dem Gerät und Zeile für Zeile im Protokoll (der Emulator-Test liest sie dort)
             runCatching {
                 activity?.get()?.getExternalFilesDir("selbsttest")?.let { dir ->
                     java.io.File(dir, "bericht.txt").writeText(full)
                     shots.forEach { (n, b) -> java.io.File(dir, "$n.jpg").writeBytes(b) }
                 }
-            }
-            runCatching { de.aze.iptv.data.HangLog.dpasteOrg(full, "2592000") }
+            }.onFailure { android.util.Log.i("AzeQA", "SELBSTTEST_DATEI_FEHLER ${it.message}") }
+            full.lines().forEach { android.util.Log.i("AzeQA", "SELBSTTEST_BERICHT|$it") }
+            runCatching { put(full) }
                 .onSuccess { l -> link = l; status = null; de.aze.iptv.ui.qaLog("SELBSTTEST_LINK $l") }
                 .onFailure { status = "Hochladen hat nicht geklappt (${it.message}) – „Nochmal hochladen“ versuchen"; de.aze.iptv.ui.qaLog("SELBSTTEST_UPLOAD_FEHLER ${it.message}") }
         }
