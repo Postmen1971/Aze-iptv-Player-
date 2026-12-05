@@ -1730,9 +1730,13 @@ if wait_for "SENDER_MENUE" $((nm+1)) 6 >/dev/null && focus_to "A Mit PIN sperren
   adb shell input keyevent KEYCODE_CHANNEL_UP; sleep 3
   [ "$(count "SPERRE_UEBERSPRUNGEN $name")" -ge 1 ] || fail "Programm+: gesperrter Sender „$name“ nicht übersprungen ($(qa | grep -o 'ZAP_START .*' | tail -1))"
   [ "$(qa | grep -o 'ZAP_START .*' | tail -1)" != "ZAP_START $name" ] || fail "Programm+: gesperrter Sender „$name“ lief ohne PIN"
+  # Programm− zurück: wieder überspringen → der Sender davor läuft, in der Liste steht der gesperrte gleich darunter
+  nsk=$(count "SPERRE_UEBERSPRUNGEN $name")
+  adb shell input keyevent KEYCODE_CHANNEL_DOWN; sleep 3
+  [ "$(count "SPERRE_UEBERSPRUNGEN $name")" -gt "$nsk" ] || fail "Programm−: gesperrter Sender „$name“ nicht übersprungen ($(qa | grep -o 'ZAP_START .*' | tail -1))"
   # in der Liste auswählen → PIN-Abfrage, 0000 → läuft
   adb shell input keyevent KEYCODE_DPAD_LEFT; sleep 2
-  if focus_to "C $name" KEYCODE_DPAD_UP 4; then
+  if focus_to "C $name" KEYCODE_DPAD_DOWN 3; then
     np=$(count "PIN_ABFRAGE")
     adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 2
     if wait_for "PIN_ABFRAGE" $((np+1)) 5 >/dev/null; then
@@ -1743,8 +1747,8 @@ if wait_for "SENDER_MENUE" $((nm+1)) 6 >/dev/null && focus_to "A Mit PIN sperren
     else fail "Gesperrten Sender gewählt: keine PIN-Abfrage"; fi
   else fail "Gesperrter Sender „$name“ in der Liste nicht erreichbar ($(qa | grep -o 'FOCUS .*' | tail -1))"; fi
 else fail "Sender-Fenster: „Mit PIN sperren“ nicht da ($(qa | grep -o 'FOCUS .*' | tail -2 | tr '\n' ' '))"; fi
-# Gruppen: langes OK → Fenster
-adb shell input keyevent KEYCODE_DPAD_LEFT; sleep 2; adb shell input keyevent KEYCODE_DPAD_LEFT; sleep 2
+# Gruppen: langes OK → Fenster (◀ bis eine Gruppe markiert ist – Liste evtl. schon offen, ein ◀ zu viel öffnet das Seitenmenü)
+for i in 1 2; do qa | grep -o "FOCUS .*" | tail -1 | grep -q "^FOCUS G " && break; adb shell input keyevent KEYCODE_DPAD_LEFT; sleep 2; done
 ng=$(count "GRUPPEN_MENUE")
 adb shell input keyevent --longpress KEYCODE_DPAD_CENTER; sleep 2
 if wait_for "GRUPPEN_MENUE" $((ng+1)) 6 >/dev/null; then
@@ -1762,7 +1766,9 @@ if wait_for "GRUPPEN_MENUE" $((ng+1)) 6 >/dev/null; then
       adb shell input keyevent KEYCODE_BACK; sleep 2
     else fail "Gruppen-Fenster: „Gruppen sortieren“ öffnet die Liste nicht"; fi
   else fail "Gruppen-Fenster: „Gruppen sortieren“ nicht erreichbar"; fi
-  # Gruppe sperren
+  # Gruppe sperren (eine echte Gruppe – Favoriten/Zuletzt gesehen lassen sich nicht als Gruppe sperren)
+  note "Nach dem Sortieren" "Markierung: $(qa | grep -o 'FOCUS .*' | tail -1)"
+  focus_to "G Viele Sender" KEYCODE_DPAD_DOWN 6 || true
   adb shell input keyevent --longpress KEYCODE_DPAD_CENTER; sleep 2
   if focus_to "A Gruppe mit PIN sperren" KEYCODE_DPAD_DOWN 4; then
     adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 2
