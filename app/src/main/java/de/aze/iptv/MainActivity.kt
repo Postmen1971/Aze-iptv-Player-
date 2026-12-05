@@ -665,19 +665,28 @@ class MainActivity : ComponentActivity() {
      * Android 9–12 der Vorgänger, darunter nur über FLAG_SECURE (verhindert dann auch Bildschirmfotos – nur solange
      * so ein Sender läuft). Wird nur beim Wechsel zwischen geschütztem und normalem Sender umgestellt, nie bei jedem Zappen.
      */
-    @Suppress("DEPRECATION")
     private fun setFrameProtection(on: Boolean) {
         if (on == frameProtected) return
         frameProtected = on
-        runCatching {
+        val done = runCatching {
             when {
-                android.os.Build.VERSION.SDK_INT >= 33 -> setRecentsScreenshotEnabled(!on)
-                android.os.Build.VERSION.SDK_INT >= 28 -> setDisablePreviewScreenshots(on)
-                on -> window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
-                else -> window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+                android.os.Build.VERSION.SDK_INT >= 33 -> { setRecentsScreenshotEnabled(!on); true }
+                // Android 9–12: setDisablePreviewScreenshots – öffentlich auf den Geräten, fehlt aber in der
+                // Bauvorlage (compileSdk 36), daher über Reflexion; klappt das nicht, FLAG_SECURE
+                android.os.Build.VERSION.SDK_INT >= 28 -> {
+                    android.app.Activity::class.java
+                        .getMethod("setDisablePreviewScreenshots", Boolean::class.javaPrimitiveType)
+                        .invoke(this, on)
+                    true
+                }
+                else -> false
             }
+        }.getOrDefault(false)
+        if (!done) runCatching {
+            if (on) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+            else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
         }
-        de.aze.iptv.ui.qaLog("BILDSCHUTZ ${if (on) "an" else "aus"}")
+        de.aze.iptv.ui.qaLog("BILDSCHUTZ ${if (on) "an" else "aus"}${if (done) "" else " (FLAG_SECURE)"}")
     }
 
     /**
