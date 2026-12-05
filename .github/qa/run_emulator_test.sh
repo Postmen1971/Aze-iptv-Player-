@@ -68,15 +68,25 @@ alive() { [ -n "$(adb shell pidof $PKG | tr -d '\r')" ]; }
 # Helligkeit 0–255 aus; leer = nicht lesbar.
 snap_luma() {
   local task img
-  if [ -z "$PIL_OK" ]; then
+  # (1.0.394: „PIL_OK: unbound variable“ wegen set -u – darum ${PIL_OK:-}; Gründe fürs Scheitern gehen nach stderr ins Protokoll)
+  if [ -z "${PIL_OK:-}" ]; then
     python3 -c "import PIL" 2>/dev/null || timeout 120 pip3 install -q --user --break-system-packages pillow >/dev/null 2>&1 || true
+    python3 -c "import PIL" 2>/dev/null || echo "[snap_luma] pillow fehlt" >&2
     PIL_OK=1
   fi
   task=$(adb shell dumpsys activity recents 2>/dev/null | tr -d '\r' | grep -m1 "A=[0-9]*:$PKG" | grep -oE 'Task\{[0-9a-f]+ #[0-9]+' | grep -oE '[0-9]+$')
-  [ -n "$task" ] || return 0
+  [ -n "$task" ] || { echo "[snap_luma] $1: keine App-Aufgabe in der App-Übersicht gefunden" >&2; return 0; }
   STEP=$((STEP+1)); img="$OUT/$(printf %02d $STEP)-$1.jpg"
-  adb exec-out "su 0 cat /data/system_ce/0/snapshots/$task.jpg" > "$img" 2>/dev/null
-  [ "$(head -c 2 "$img" 2>/dev/null | od -An -tx1 | tr -d ' \n')" = "ffd8" ] || { rm -f "$img"; return 0; }
+  # Android speichert das Foto etwas verzögert – bis zu 10 s darauf warten
+  local i=0
+  while [ $i -lt 10 ]; do
+    adb exec-out "su 0 cat /data/system_ce/0/snapshots/$task.jpg" > "$img" 2>/dev/null
+    [ "$(head -c 2 "$img" 2>/dev/null | od -An -tx1 | tr -d ' \n')" = "ffd8" ] && break
+    sleep 1; i=$((i+1))
+  done
+  [ "$(head -c 2 "$img" 2>/dev/null | od -An -tx1 | tr -d ' \n')" = "ffd8" ] || {
+    echo "[snap_luma] $1: Foto von Aufgabe #$task nicht lesbar ($(adb shell "su 0 ls /data/system_ce/0/snapshots/" 2>&1 | tr -d '\r' | tr '\n' ' ' | head -c 300))" >&2
+    rm -f "$img"; return 0; }
   python3 -I - "$img" <<'PY' 2>/dev/null || true
 import sys
 try:

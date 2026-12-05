@@ -188,7 +188,9 @@ fun ListEditor(
         }
         val title: @Composable () -> Unit = {
             Text(title, color = Palette.Text, fontSize = if (narrow) 20.sp else 24.sp, fontWeight = FontWeight.SemiBold)
-            note?.let { Text(it, color = Palette.Accent, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+            // Hinweis „… ist aufgenommen“ nur, solange der Sender aus dem Sender-Fenster noch aufgenommen ist (1.0.394: stand nach dem Ablegen noch da)
+            note?.takeIf { pickKey == null || movingChannel == pickKey }
+                ?.let { Text(it, color = Palette.Accent, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis) }
             GlyphText(
                 if (sortOnly) Device.hint(
                     "OK = Sender aufnehmen · ▲▼ verschieben · OK = ablegen · fertig: Zurück oder „Fertig“",
