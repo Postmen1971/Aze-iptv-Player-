@@ -50,14 +50,22 @@ import de.aze.iptv.data.ListEditTarget
  *  Auf dem Tablet: tippen = ein-/ausblenden, lange drücken = verschieben (▲▼ erscheinen), „›“ zeigt die Sender.
  */
 @Composable
-fun ListEditor(app: ListEditTarget, onClose: () -> Unit, title: String = "Senderliste verwalten", note: String? = null) {
-    var selectedKey by remember { mutableStateOf(app.editGroups.firstOrNull()?.key) }
+fun ListEditor(
+    app: ListEditTarget,
+    onClose: () -> Unit,
+    title: String = "Senderliste verwalten",
+    note: String? = null,
+    /** aus der Senderliste geöffnet (Aziz 05.12.): bei dieser Gruppe beginnen, gleich im Sortier-Modus */
+    startKey: String? = null,
+    startSorting: Boolean = false,
+) {
+    var selectedKey by remember { mutableStateOf(startKey?.takeIf { k -> app.editGroups.any { it.key == k } } ?: app.editGroups.firstOrNull()?.key) }
     var movingGroup by remember { mutableStateOf<String?>(null) }
     var movingChannel by remember { mutableStateOf<String?>(null) }
     var renaming by remember { mutableStateOf<String?>(null) }
     var resetting by remember { mutableStateOf<String?>(null) }
     // Sortier-Modus: OK nimmt den Eintrag auf (▲▼ verschieben, OK legt ab) – ohne langes Drücken
-    var sorting by remember { mutableStateOf(false) }
+    var sorting by remember { mutableStateOf(startSorting) }
     // Beim Verschieben mitscrollen und den Fokus auf dem verschobenen Eintrag halten
     // (sonst rutschte er oben aus dem Bild, der Fokus sprang auf die Knöpfe und es wirkte wie ein Hänger)
     val groupState = androidx.compose.foundation.lazy.rememberLazyListState()
@@ -103,7 +111,9 @@ fun ListEditor(app: ListEditTarget, onClose: () -> Unit, title: String = "Sender
         if (!hasGroups) return@LaunchedEffect
         withFrameNanos { }
         withFrameNanos { }
-        app.editGroups.firstOrNull()?.let { runCatching { req("g:" + it.key).requestFocus() } }
+        val startIdx = app.editGroups.indexOfFirst { it.key == selectedKey }.coerceAtLeast(0)
+        if (startIdx > 0) { runCatching { groupState.scrollToItem((startIdx - 2).coerceAtLeast(0)) }; withFrameNanos { } }
+        app.editGroups.getOrNull(startIdx)?.let { runCatching { req("g:" + it.key).requestFocus() } }
         qaLog("SORT_OPEN ${app.editGroups.size} Gruppen")
         withFrameNanos { }
         qaLog("SORT_LAYOUT $panelInfo")

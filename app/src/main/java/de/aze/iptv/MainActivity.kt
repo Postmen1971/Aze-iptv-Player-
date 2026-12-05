@@ -476,6 +476,25 @@ class MainActivity : ComponentActivity() {
                             version = BuildConfig.VERSION_NAME,
                         )
                     }
+                    // „Gruppen sortieren“ aus der Senderliste (langes OK auf einer Gruppe, Aziz 05.12.)
+                    app.listEditorAt?.let { at ->
+                        CoverLayer {
+                            de.aze.iptv.ui.ListEditor(
+                                app, onClose = { app.listEditorAt = null },
+                                startKey = at.ifEmpty { null }, startSorting = true,
+                            )
+                        }
+                    }
+                    // PIN-Abfrage für gesperrte Sender/Gruppen und geschützte Aktionen – über allem
+                    app.pinRequest?.let { r ->
+                        CoverLayer {
+                            de.aze.iptv.ui.PinScreen(
+                                title = r.title, hint = r.hint,
+                                onEntered = { app.answerPin(it) },
+                                onCancel = { app.pinRequest = null; de.aze.iptv.ui.qaLog("PIN_ABGEBROCHEN") },
+                            )
+                        }
+                    }
                     // Selbsttest-App: immer als TEST erkennbar, während des Tests oben ein Laufband
                     if (BuildConfig.SELFTEST) de.aze.iptv.ui.SelfTestOverlay(
                         Modifier.align(androidx.compose.ui.Alignment.TopEnd),

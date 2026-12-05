@@ -1709,6 +1709,72 @@ adb shell wm size reset; adb shell wm density reset
 alive || fail "Test 27: App nicht mehr da"
 hang_check "Schieber Infoleiste" "$T27"
 
+log "== Test 28: Sender und Gruppe mit PIN sperren, Fenster bei langem OK auf einer Gruppe"
+T28=$(date +%H:%M:%S)
+pin0000() { for i in 1 2 3 4; do adb shell input keyevent KEYCODE_0; sleep 0.4; done; }
+adb shell wm size 540x960; adb shell wm density 160; sleep 2
+n=$(count "FIRST_FRAME")
+adb shell am start -S -n $PKG/.MainActivity --es aze_test_device tv >/dev/null
+sleep 3; wait_for "FIRST_FRAME" $((n+1)) 40 >/dev/null; sleep 5
+adb shell input keyevent KEYCODE_DPAD_LEFT; sleep 2      # Senderliste, Markierung auf dem laufenden Sender
+adb shell input keyevent KEYCODE_DPAD_DOWN; sleep 1.5    # der nächste Sender
+nm=$(count "SENDER_MENUE")
+adb shell input keyevent --longpress KEYCODE_DPAD_CENTER; sleep 2
+if wait_for "SENDER_MENUE" $((nm+1)) 6 >/dev/null && focus_to "A Mit PIN sperren" KEYCODE_DPAD_DOWN 5; then
+  name=$(qa | grep -o "SENDER_MENUE .*" | tail -1 | sed 's/SENDER_MENUE //')
+  adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 2
+  [ "$(count "SPERRE an $name")" -ge 1 ] || fail "Sperren: „$name“ wurde nicht gesperrt"
+  shot "test28-sender-gesperrt"
+  # Liste zu, Programm+ vom Sender davor → der gesperrte muss übersprungen werden
+  adb shell input keyevent KEYCODE_DPAD_RIGHT; sleep 1.5
+  adb shell input keyevent KEYCODE_CHANNEL_UP; sleep 3
+  [ "$(count "SPERRE_UEBERSPRUNGEN $name")" -ge 1 ] || fail "Programm+: gesperrter Sender „$name“ nicht übersprungen ($(qa | grep -o 'ZAP_START .*' | tail -1))"
+  [ "$(qa | grep -o 'ZAP_START .*' | tail -1)" != "ZAP_START $name" ] || fail "Programm+: gesperrter Sender „$name“ lief ohne PIN"
+  # in der Liste auswählen → PIN-Abfrage, 0000 → läuft
+  adb shell input keyevent KEYCODE_DPAD_LEFT; sleep 2
+  if focus_to "C $name" KEYCODE_DPAD_UP 4; then
+    np=$(count "PIN_ABFRAGE")
+    adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 2
+    if wait_for "PIN_ABFRAGE" $((np+1)) 5 >/dev/null; then
+      shot "test28-pin-abfrage"
+      pin0000; sleep 3
+      [ "$(count "ENTSPERRT $name")" -ge 1 ] || fail "PIN 0000 hat „$name“ nicht freigegeben"
+      [ "$(qa | grep -o 'ZAP_START .*' | tail -1)" = "ZAP_START $name" ] || fail "Nach der PIN läuft „$name“ nicht ($(qa | grep -o 'ZAP_START .*' | tail -1))"
+    else fail "Gesperrten Sender gewählt: keine PIN-Abfrage"; fi
+  else fail "Gesperrter Sender „$name“ in der Liste nicht erreichbar ($(qa | grep -o 'FOCUS .*' | tail -1))"; fi
+else fail "Sender-Fenster: „Mit PIN sperren“ nicht da ($(qa | grep -o 'FOCUS .*' | tail -2 | tr '\n' ' '))"; fi
+# Gruppen: langes OK → Fenster
+adb shell input keyevent KEYCODE_DPAD_LEFT; sleep 2; adb shell input keyevent KEYCODE_DPAD_LEFT; sleep 2
+ng=$(count "GRUPPEN_MENUE")
+adb shell input keyevent --longpress KEYCODE_DPAD_CENTER; sleep 2
+if wait_for "GRUPPEN_MENUE" $((ng+1)) 6 >/dev/null; then
+  gname=$(qa | grep -o "GRUPPEN_MENUE .*" | tail -1 | sed 's/GRUPPEN_MENUE //')
+  first=$(qa | grep -o "FOCUS .*" | tail -1)
+  [ "$first" = "FOCUS A Gruppen ausblenden …" ] || fail "Gruppen-Fenster: Markierung nicht oben ($first)"
+  shot "test28-gruppen-fenster"
+  if focus_to "A Gruppen sortieren …" KEYCODE_DPAD_DOWN 3; then
+    ns=$(count "SORT_OPEN"); np=$(count "PIN_ABFRAGE")
+    adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 2
+    [ "$(count "PIN_ABFRAGE")" -gt "$np" ] && { pin0000; sleep 2; }
+    if wait_for "SORT_OPEN" $((ns+1)) 8 >/dev/null; then
+      shot "test28-sortieren"
+      note "Gruppen-Fenster" "Gruppe: $gname · Sortieren öffnet: $(qa | grep -o 'SORT_OPEN .*' | tail -1) · Markierung: $(qa | grep -o 'FOCUS .*' | tail -1)"
+      adb shell input keyevent KEYCODE_BACK; sleep 2
+    else fail "Gruppen-Fenster: „Gruppen sortieren“ öffnet die Liste nicht"; fi
+  else fail "Gruppen-Fenster: „Gruppen sortieren“ nicht erreichbar"; fi
+  # Gruppe sperren
+  adb shell input keyevent --longpress KEYCODE_DPAD_CENTER; sleep 2
+  if focus_to "A Gruppe mit PIN sperren" KEYCODE_DPAD_DOWN 4; then
+    adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 2
+    [ "$(count "SPERRE_GRUPPE an")" -ge 1 ] || fail "Gruppe sperren hat nichts getan"
+    shot "test28-gruppe-gesperrt"
+  else note "Gruppen-Fenster" "„Gruppe mit PIN sperren“ nicht erreichbar (evtl. Favoriten-Gruppe): $(qa | grep -o 'FOCUS .*' | tail -1)"; adb shell input keyevent KEYCODE_BACK; sleep 1; fi
+else fail "Langes OK auf einer Gruppe öffnet kein Fenster ($(qa | grep -o 'FOCUS .*' | tail -1))"; fi
+adb shell input keyevent KEYCODE_BACK; sleep 1; adb shell input keyevent KEYCODE_BACK; sleep 1
+adb shell wm size reset; adb shell wm density reset
+alive || fail "Test 28: App nicht mehr da"
+hang_check "Sperren mit PIN" "$T28"
+
 log "== Absturz-Prüfung"
 alive || fail "App ist am Ende nicht mehr da"
 if adb logcat -d -b crash | grep -q "$PKG"; then

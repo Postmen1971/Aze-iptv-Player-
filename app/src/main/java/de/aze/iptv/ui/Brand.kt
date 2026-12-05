@@ -82,6 +82,8 @@ enum class LineIcon {
     TRAILER, BOOKMARK, SOUND, ASPECT, EPG, CALENDAR, MULTIVIEW, MORE, LIPSYNC, ENGINE, BUFFER, INFOBAR, CONVERT,
     // Startbildschirm (Aziz 02.12.)
     HOME,
+    // Sender/Gruppe mit PIN gesperrt (Aziz 05.12.)
+    LOCK,
 }
 
 @Composable
@@ -116,6 +118,14 @@ internal fun DrawScope.drawLineIcon(kind: LineIcon, color: Color, weight: Float 
         LineIcon.TV -> {
             rrect(3f, 5f, 21f, 17f, 2f)
             line(9f, 20.5f, 15f, 20.5f)
+        }
+        LineIcon.LOCK -> {
+            // Schloss: Bügel oben, Körper, Schlüsselloch
+            drawArc(color, 180f, 180f, false, topLeft = o(8f, 4f), size = Size(8f * s, 8f * s), style = stroke)
+            line(8f, 8f, 8f, 11f)
+            line(16f, 8f, 16f, 11f)
+            rrect(5f, 11f, 19f, 20.5f, 2f)
+            line(12f, 14.5f, 12f, 17f)
         }
         LineIcon.HOME -> {
             // Haus: Dach und Wände, Tür in der Mitte

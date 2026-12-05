@@ -99,7 +99,8 @@ fun MultiViewScreen(
 ) {
     val scope = rememberCoroutineScope()
     var layout by remember { mutableStateOf(MvLayout.SIDE) }
-    val slots = remember { mutableStateListOf(start, startSecond, null, null) }
+    // zweites Bild nie ein gesperrter Sender (PIN)
+    val slots = remember { mutableStateListOf(start, startSecond?.takeUnless { app.needsPin(it.channel) }, null, null) }
     var active by remember { mutableIntStateOf(if (start == null) 0 else if (startSecond == null) 1 else 0) }
     var picker by remember { mutableStateOf(false) }
     var digits by remember { mutableStateOf("") }
@@ -127,7 +128,11 @@ fun MultiViewScreen(
         if (all.isEmpty()) return
         val cur = slots[active]
         val i = cur?.let { c -> all.indexOfFirst { it.channel.key == c.channel.key } } ?: -1
-        slots[active] = all[if (i < 0) 0 else Math.floorMod(i + delta, all.size)]
+        // gesperrte Sender (PIN) überspringen
+        var j = if (i < 0) 0 else Math.floorMod(i + delta, all.size)
+        var guard = 0
+        while (app.needsPin(all[j].channel) && guard++ < all.size) j = Math.floorMod(j + (if (delta < 0) -1 else 1), all.size)
+        if (!app.needsPin(all[j].channel)) slots[active] = all[j]
     }
 
     fun commitDigits() {
@@ -135,7 +140,10 @@ fun MultiViewScreen(
         val n = digits.toIntOrNull()
         digits = ""
         val target = n?.let { app.lineup.byNumber[it] }
-        if (target != null) slots[active] = target else if (n != null) show("$n ?")
+        if (target != null && app.needsPin(target.channel)) {
+            val slot = active
+            app.askPin("Gesperrter Sender", "„${target.channel.name}“ ist mit PIN gesperrt") { app.unlockForSession(target.channel); slots[slot] = target }
+        } else if (target != null) slots[active] = target else if (n != null) show("$n ?")
     }
 
     // Touch (Tablet): Bild antippen = auswählen; gewähltes (oder leeres) Bild nochmal antippen = Sender wählen
@@ -284,7 +292,13 @@ fun MultiViewScreen(
                 focusTick = pickerFocusTick,
                 onFocus = { pickerHasFocus = it },
                 title = "Sender für Bild ${active + 1}",
-                onPick = { nc -> slots[active] = nc; picker = false; qaLog("MV_PICK ${active + 1} ${nc.channel.name}") },
+                onPick = { nc ->
+                    picker = false
+                    val slot = active
+                    if (app.needsPin(nc.channel)) app.askPin("Gesperrter Sender", "„${nc.channel.name}“ ist mit PIN gesperrt") { app.unlockForSession(nc.channel); slots[slot] = nc }
+                    else slots[active] = nc
+                    qaLog("MV_PICK ${active + 1} ${nc.channel.name}")
+                },
                 onClose = { picker = false },
             )
         }

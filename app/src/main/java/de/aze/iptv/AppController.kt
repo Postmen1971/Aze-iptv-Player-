@@ -950,13 +950,91 @@ class AppController(context: Context, outerScope: CoroutineScope) : de.aze.iptv.
     var waitForChoice by mutableStateOf(false)
         private set
 
+    // ---- Sender/Gruppen mit PIN sperren (Aziz 05.12.) ----
+    /** Abfrage der PIN, die MainActivity über allem zeigt; [onOk] läuft nach richtiger PIN */
+    class PinRequest(val title: String, val hint: String, val onOk: () -> Unit)
+    var pinRequest by mutableStateOf<PinRequest?>(null)
+    /** „Gruppen sortieren“ aus der Senderliste: Schlüssel der Gruppe, bei der die Liste aufgeht ("" = erste); null = zu */
+    var listEditorAt by mutableStateOf<String?>(null)
+    fun askPin(title: String, hint: String, onOk: () -> Unit) {
+        de.aze.iptv.ui.qaLog("PIN_ABFRAGE $title")
+        pinRequest = PinRequest(title, hint, onOk)
+    }
+    /** PIN prüfen und die wartende Aktion ausführen; false = falsche PIN */
+    fun answerPin(pin: String): Boolean {
+        val r = pinRequest ?: return true
+        if (!checkPin(pin)) return false
+        pinRequest = null
+        r.onOk()
+        return true
+    }
+
+    var lockedChannels by mutableStateOf(store.lockedSet("lockedChannels"))
+        private set
+    var lockedGroups by mutableStateOf(store.lockedSet("lockedGroups"))
+        private set
+    /** in dieser Sitzung mit PIN freigegeben (Sender-Schlüssel und Gruppen-Schlüssel) – bis die App weggeht */
+    private val unlockedNow = java.util.HashSet<String>()
+
+    fun groupLockKey(ch: Channel): String = ListLayout.groupKey(ch.source, ch.group)
+    /** Favoriten und „Zuletzt gesehen“ sind gemischt – die lassen sich nicht als Gruppe sperren */
+    fun groupLockKey(g: ChannelGroup): String? =
+        if (g.isFavorites || g.isRecent) null else g.channels.firstOrNull()?.channel?.let { groupLockKey(it) }
+    fun isLocked(ch: Channel): Boolean = ch.key in lockedChannels || groupLockKey(ch) in lockedGroups
+    fun isChannelLocked(ch: Channel): Boolean = ch.key in lockedChannels
+    fun isGroupLocked(g: ChannelGroup): Boolean = groupLockKey(g)?.let { it in lockedGroups } == true
+    fun needsPin(ch: Channel): Boolean = isLocked(ch) && ch.key !in unlockedNow && groupLockKey(ch) !in unlockedNow
+    /** nach richtiger PIN für diese Sitzung freigeben (z. B. Multi-View) */
+    fun unlockForSession(ch: Channel) { unlockedNow += ch.key; unlockedNow += groupLockKey(ch) }
+
+    /** Sperren geht sofort; Entsperren nur mit PIN */
+    fun toggleChannelLock(ch: Channel) {
+        if (ch.key in lockedChannels) askPin("Sender entsperren", "„${ch.name}“ wieder ohne PIN schauen") {
+            lockedChannels = lockedChannels - ch.key
+            store.saveLockedSet("lockedChannels", lockedChannels)
+            de.aze.iptv.ui.qaLog("SPERRE aus ${ch.name}")
+            message = "„${ch.name}“ ist nicht mehr gesperrt"
+        } else {
+            lockedChannels = lockedChannels + ch.key
+            store.saveLockedSet("lockedChannels", lockedChannels)
+            de.aze.iptv.ui.qaLog("SPERRE an ${ch.name}")
+            message = "„${ch.name}“ gesperrt – zum Schauen PIN eingeben" + if (pinIsDefault) " (PIN ist noch 0000!)" else ""
+        }
+    }
+
+    fun toggleGroupLock(g: ChannelGroup) {
+        val k = groupLockKey(g) ?: return
+        if (k in lockedGroups) askPin("Gruppe entsperren", "„${g.name}“ wieder ohne PIN schauen") {
+            lockedGroups = lockedGroups - k
+            store.saveLockedSet("lockedGroups", lockedGroups)
+            de.aze.iptv.ui.qaLog("SPERRE_GRUPPE aus ${g.name}")
+            message = "Gruppe „${g.name}“ ist nicht mehr gesperrt"
+        } else {
+            lockedGroups = lockedGroups + k
+            store.saveLockedSet("lockedGroups", lockedGroups)
+            de.aze.iptv.ui.qaLog("SPERRE_GRUPPE an ${g.name}")
+            message = "Gruppe „${g.name}“ gesperrt – zum Schauen PIN eingeben" + if (pinIsDefault) " (PIN ist noch 0000!)" else ""
+        }
+    }
+
+    /** Einstellungen: alle Sperren aufheben (mit PIN) */
+    fun clearLocks() = askPin("Alle Sperren aufheben", "Gesperrte Sender und Gruppen wieder frei") {
+        lockedChannels = emptySet(); lockedGroups = emptySet()
+        store.saveLockedSet("lockedChannels", emptySet()); store.saveLockedSet("lockedGroups", emptySet())
+        de.aze.iptv.ui.qaLog("SPERRE alle aus")
+        message = "Alle Sperren aufgehoben"
+    }
+
     fun isAdultChannel(ch: Channel): Boolean =
         de.aze.iptv.data.AdultFilter.isAdult(ch.group) || de.aze.iptv.data.AdultFilter.isAdult(ch.name)
 
     /** App geht in den Hintergrund (MainActivity.onStop, nach flushLast) */
     fun onBackground() {
+        // mit PIN freigegebene Sender/Gruppen gelten nur bis die App weggeht (Standby, Home)
+        unlockedNow.clear()
+        pinRequest = null
         val c = current ?: return
-        if (!isAdultChannel(c.channel)) return
+        if (!isAdultChannel(c.channel) && !isLocked(c.channel)) return
         recentJob?.cancel()
         current = null
         waitForChoice = true
@@ -972,9 +1050,9 @@ class AppController(context: Context, outerScope: CoroutineScope) : de.aze.iptv.
             if (current == null) runCatching { store.lastChannel() }.getOrNull()?.let { last ->
                 val c = last.channel
                 // zuletzt ein Erwachsenen-Sender: ohne Sender starten (der Nächste soll ihn nicht sehen)
-                if (isAdultChannel(c)) {
+                if (isAdultChannel(c) || isLocked(c)) {
                     waitForChoice = true
-                    de.aze.iptv.ui.qaLog("START_OHNE_SENDER zuletzt Erwachsenen-Sender")
+                    de.aze.iptv.ui.qaLog("START_OHNE_SENDER zuletzt ${if (isLocked(c)) "gesperrter" else "Erwachsenen-"} Sender")
                     return@let
                 }
                 val known = activeSources.any { it.id == c.source }
@@ -1382,11 +1460,11 @@ class AppController(context: Context, outerScope: CoroutineScope) : de.aze.iptv.
                 // ohne Sender gestartet (zuletzt Erwachsenen-Sender): nichts von selbst wählen
                 if (waitForChoice) return@run null
                 val restored = restoreKey?.let { lu.byKey[it] }
-                if (restored != null && before == null && isAdultChannel(restored.channel)) {
+                if (restored != null && before == null && (isAdultChannel(restored.channel) || isLocked(restored.channel))) {
                     waitForChoice = true
-                    de.aze.iptv.ui.qaLog("START_OHNE_SENDER zuletzt Erwachsenen-Sender")
+                    de.aze.iptv.ui.qaLog("START_OHNE_SENDER zuletzt Erwachsenen- oder gesperrter Sender")
                     null
-                } else restored ?: lu.all.firstOrNull()
+                } else restored ?: lu.all.firstOrNull { !isLocked(it.channel) }
             }
             // erster Sender nach dem Start (ohne Sofortstart): zählt für „Zuletzt gesehen“ wie ein Umschalten
             if (before == null) current?.let { scheduleRecent(it) }
@@ -1564,6 +1642,17 @@ class AppController(context: Context, outerScope: CoroutineScope) : de.aze.iptv.
     }
 
     fun play(channel: NumberedChannel) {
+        // gesperrt (Sender oder seine Gruppe): erst PIN, der bisherige Sender läuft so lange weiter
+        if (needsPin(channel.channel)) {
+            de.aze.iptv.ui.qaLog("GESPERRT ${channel.channel.name}")
+            askPin("Gesperrter Sender", "„${channel.channel.name}“ ist mit PIN gesperrt") {
+                unlockedNow += channel.channel.key
+                unlockedNow += groupLockKey(channel.channel)
+                de.aze.iptv.ui.qaLog("ENTSPERRT ${channel.channel.name}")
+                play(channel)
+            }
+            return
+        }
         waitForChoice = false
         val before = current?.channel?.key
         if (before != null && before != channel.channel.key) previousKey = before
@@ -1595,24 +1684,40 @@ class AppController(context: Context, outerScope: CoroutineScope) : de.aze.iptv.
         return true
     }
 
+    /**
+     * Programm ± (Aziz 05.12.): gesperrte Sender werden übersprungen – man kommt nur über die Senderliste/Nummer (mit PIN)
+     * hinein; in dieser Sitzung freigegebene zählen als frei.
+     */
     fun step(delta: Int) {
+        val start = current
+        var from = start
+        var guard = 0
+        while (true) {
+            val t = stepTarget(delta, from) ?: return
+            if (!needsPin(t.channel) || guard++ > 2_000 || t.channel.key == start?.channel?.key) {
+                if (t.channel.key != start?.channel?.key || t.number != start?.number) play(t)
+                return
+            }
+            from = t // weiterrechnen, ohne abzuspielen
+            de.aze.iptv.ui.qaLog("SPERRE_UEBERSPRUNGEN ${t.channel.name}")
+        }
+    }
+
+    private fun stepTarget(delta: Int, from: NumberedChannel?): NumberedChannel? {
         // Aus den Favoriten bzw. „Zuletzt gesehen“ gewählt: nur darin weiter (Aziz 03.12.)
-        val cur0 = current
+        val cur0 = from
         if (cur0 != null && zapScope != ZapScope.NORMAL) {
             val list: List<NumberedChannel> = when (zapScope) {
                 ZapScope.FAVORITES -> lineup.groups.firstOrNull { it.isFavorites }?.channels.orEmpty()
                 else -> recentSnapshot.mapNotNull { lineup.byKey[it] }
             }
             val i = list.indexOfFirst { it.channel.key == cur0.channel.key }
-            if (i >= 0 && list.size > 1) {
-                play(list[Math.floorMod(i + delta, list.size)])
-                return
-            }
+            if (i >= 0 && list.size > 1) return list[Math.floorMod(i + delta, list.size)]
             if (i < 0) zapScope = ZapScope.NORMAL // Sender steht dort nicht mehr (z. B. aus den Favoriten entfernt)
         }
         // Auf Wunsch nur innerhalb der Gruppe des laufenden Senders zappen
         if (zapInGroup) {
-            val cur = current
+            val cur = from
             // die Gruppe des Eintrags, aus dem man schaut (Favoriten oder die eigene Gruppe des Senders)
             val group = cur?.let { c ->
                 lineup.groups.firstOrNull { g -> !g.isRecent && g.channels.any { it.number == c.number && it.channel.key == c.channel.key } }
@@ -1622,16 +1727,15 @@ class AppController(context: Context, outerScope: CoroutineScope) : de.aze.iptv.
             if (group != null && group.channels.isNotEmpty()) {
                 val i = group.channels.indexOfFirst { it.number == cur.number }.takeIf { it >= 0 }
                     ?: group.channels.indexOfFirst { it.channel.key == cur.channel.key }
-                play(group.channels[Math.floorMod(i + delta, group.channels.size)])
-                return
+                return group.channels[Math.floorMod(i + delta, group.channels.size)]
             }
         }
         // alle Einträge in Nummern-Reihenfolge (ein Favorit steht auch in seiner Gruppe): vom Eintrag aus weiter, aus
         // dem man schaut – in einer Gruppe also in der Gruppe weiter, nicht zurück in die Favoriten
         val all = lineup.order
-        if (all.isEmpty()) return
-        val idx = current?.let { c -> all.indexOfFirst { it.number == c.number && it.channel.key == c.channel.key }.takeIf { it >= 0 } ?: all.indexOfFirst { it.channel.key == c.channel.key } } ?: -1
-        val cur = current
+        if (all.isEmpty()) return null
+        val idx = from?.let { c -> all.indexOfFirst { it.number == c.number && it.channel.key == c.channel.key }.takeIf { it >= 0 } ?: all.indexOfFirst { it.channel.key == c.channel.key } } ?: -1
+        val cur = from
         val next = when {
             idx >= 0 -> Math.floorMod(idx + delta, all.size)
             // laufender Sender steht nicht mehr in der Liste (gerade ausgeblendet): von seiner alten Stelle aus weiter
@@ -1645,7 +1749,7 @@ class AppController(context: Context, outerScope: CoroutineScope) : de.aze.iptv.
             }
             else -> 0
         }
-        play(all[next])
+        return all[next]
     }
 
     /** Direktwahl: true, wenn es die Nummer gibt. */

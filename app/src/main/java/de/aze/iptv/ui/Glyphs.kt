@@ -50,6 +50,7 @@ object Glyphs {
         0x2699 to LineIcon.SETTINGS,   // ⚙
         0x26BD to LineIcon.FOOTBALL,   // ⚽
         0x22EF to LineIcon.MORE,       // ⋯
+        0x1F512 to LineIcon.LOCK,      // 🔒 gesperrt
     )
 
     fun has(text: String): Boolean {

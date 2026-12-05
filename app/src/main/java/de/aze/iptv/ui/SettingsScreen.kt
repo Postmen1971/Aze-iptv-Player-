@@ -302,6 +302,7 @@ fun SettingsScreen(app: AppController, onClose: () -> Unit, onOpenVod: (de.aze.i
                 "Aussehen" -> AppearanceSection(app)
                 "PIN & Kinderschutz" -> {
                     PinSection(app, onChangePin = { pinStep = 1 })
+                    LocksSection(app)
                     PrivacySection()
                 }
                 AREA_BACKUP -> BackupSection(app)
@@ -602,6 +603,34 @@ private fun SelfTestSection(app: AppController) {
             }
         }
         if (!st.running && st.status?.contains("Hochladen") == true) TvButton("Nochmal hochladen", onClick = { st.retryUpload() })
+    }
+}
+
+/** Mit PIN gesperrte Sender und Gruppen (Aziz 05.12.): Übersicht und alle aufheben */
+@Composable
+private fun LocksSection(app: AppController) {
+    val ch = app.lockedChannels
+    val gr = app.lockedGroups
+    Section("Gesperrte Sender und Gruppen", startOpen = ch.isNotEmpty() || gr.isNotEmpty()) {
+        Text(
+            "Sperren: in der Senderliste lange OK auf einen Sender oder eine Gruppe → „Mit PIN sperren“. " +
+                "Gesperrte laufen erst nach Eingabe der PIN (gilt, bis die App in den Hintergrund geht); Programm ± überspringt sie." +
+                if (app.pinIsDefault) " Achtung: Die PIN ist noch 0000 – bitte oben eine eigene festlegen." else "",
+            color = if (app.pinIsDefault && (ch.isNotEmpty() || gr.isNotEmpty())) Palette.Error else Palette.TextMuted, fontSize = Type.Hint,
+        )
+        if (ch.isEmpty() && gr.isEmpty()) {
+            Text("Nichts gesperrt.", color = Palette.TextSoft, fontSize = Type.Label)
+        } else {
+            if (gr.isNotEmpty()) Text(
+                "Gruppen (${gr.size}): " + gr.map { it.substringAfter('|') }.sorted().joinToString(", ").take(300),
+                color = Palette.TextSoft, fontSize = Type.Label,
+            )
+            if (ch.isNotEmpty()) Text(
+                "Sender (${ch.size}): " + ch.map { k -> app.lineup.byKey[k]?.channel?.name ?: "(nicht in der Liste)" }.sorted().joinToString(", ").take(300),
+                color = Palette.TextSoft, fontSize = Type.Label,
+            )
+            TvButton("Alle Sperren aufheben (PIN)", onClick = { app.clearLocks() })
+        }
     }
 }
 
@@ -2424,7 +2453,7 @@ private val CATEGORY_HINT = mapOf(
     "Bild & Ton" to "Bildformat, Untertitel, Bildqualität, 50 Hz, Puffer, Player, Lippensynchron.",
     "Fernbedienung" to "Zappen, Infoleiste beim Umschalten (Dauer, Durchsichtigkeit), Tasten belegen.",
     "Aussehen" to "Stil, Farben und Schnellmenü.",
-    "PIN & Kinderschutz" to "PIN für die Einstellungen, Erwachsenen-Filter, Datenschutz.",
+    "PIN & Kinderschutz" to "PIN für die Einstellungen, gesperrte Sender und Gruppen, Erwachsenen-Filter, Datenschutz.",
     AREA_BACKUP to "Alle Einstellungen per Code sichern und auf ein anderes Gerät holen.",
     AREA_SYSTEM to "App-Update, Anleitung und Erklär-Videos, Zwischenspeicher, Hänger-Protokoll, Version.",
     AREA_SELFTEST to "Prüft dieses Gerät mit deinen echten Playlists und lädt einen Bericht für Claude hoch.",
@@ -2467,6 +2496,7 @@ private val SETTINGS_INDEX = listOf(
     Triple("Schnellmenü", "schnellmenü menü kacheln leiste seitenleiste ok lang", "Aussehen"),
     Triple("PIN ändern", "pin passwort sperre", "PIN & Kinderschutz"),
     Triple("Erwachsenen-Filter", "erwachsene kinder filter schutz", "PIN & Kinderschutz"),
+    Triple("Sender oder Gruppe sperren", "sperren gesperrt sperre pin kinder schloss sender gruppe", "PIN & Kinderschutz"),
     Triple("Datenschutz", "datenschutz daten privat internet", "PIN & Kinderschutz"),
     Triple("Einstellungen sichern / wiederherstellen", "sichern backup code wiederherstellen neues gerät", AREA_BACKUP),
     Triple("App-Update", "update aktualisieren version neu", AREA_SYSTEM),

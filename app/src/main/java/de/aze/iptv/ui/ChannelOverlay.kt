@@ -149,6 +149,36 @@ fun ChannelOverlay(
 
     val group = groups[groupIndex.coerceIn(0, groups.lastIndex)]
 
+    // Aziz 05.12.: langes OK auf einer Gruppe → Fenster (Gruppen ausblenden, sortieren, Gruppe sperren)
+    var groupActionFor by remember { mutableStateOf<Int?>(null) }
+    var showHideGroups by remember { mutableStateOf(false) }
+    val gaIdx = groupActionFor
+    val gaGroup = gaIdx?.let { groups.getOrNull(it) }
+    if (gaIdx != null && gaGroup == null) groupActionFor = null
+    gaGroup?.let { g ->
+        GroupActions(
+            name = groupLabel(g),
+            count = g.channels.size,
+            lockable = app.groupLockKey(g) != null,
+            locked = app.isGroupLocked(g),
+            onHide = {
+                groupActionFor = null
+                // wie die Einstellungen mit PIN geschützt, wenn die PIN-Abfrage an ist
+                if (app.pinEnabled) app.askPin("Gruppen ausblenden", "Mit PIN geschützt wie die Einstellungen") { showHideGroups = true }
+                else showHideGroups = true
+            },
+            onSort = {
+                groupActionFor = null
+                val at = app.groupLockKey(g) ?: ""
+                if (app.pinEnabled) app.askPin("Gruppen sortieren", "Mit PIN geschützt wie die Einstellungen") { app.listEditorAt = at }
+                else app.listEditorAt = at
+            },
+            onLock = { groupActionFor = null; app.toggleGroupLock(g) },
+            onDismiss = { groupActionFor = null },
+        )
+    }
+    if (showHideGroups) HideGroupsDialog(app) { showHideGroups = false }
+
     // Tablet/Handy: nach rechts wischen = eine Ebene weiter (Sender → Gruppen → Menü), nach links = zurück
     Row(
         modifier = Modifier
@@ -267,6 +297,8 @@ fun ChannelOverlay(
                                 groupIndex = i
                                 showGroups = false
                             },
+                            // Aziz 05.12.: langes OK auf einer Gruppe = Fenster mit Ausblenden, Sortieren, Sperren
+                            onLongClick = { groupActionFor = i },
                         ) { focused ->
                             Row(
                                 modifier = Modifier
@@ -287,6 +319,7 @@ fun ChannelOverlay(
                                         maxLines = 1, overflow = TextOverflow.Ellipsis,
                                     )
                                 }
+                                if (app.isGroupLocked(g)) LineIconView(LineIcon.LOCK, if (focused) Palette.OnAccent else Palette.TextMuted, size = 15.dp, weight = 2f, modifier = Modifier.padding(end = 6.dp))
                                 Text(if (g.isRecent) "${g.channels.size}" else g.range, color = if (focused) Palette.OnAccent else Palette.TextMuted, fontSize = 13.sp)
                             }
                         }
@@ -422,6 +455,8 @@ fun ChannelOverlay(
                                 app.hideChannel(nc.channel)
                                 refocus = index to group.channels.size
                             }),
+                            locked = app.isChannelLocked(nc.channel),
+                            onLock = { actionFor = null; app.toggleChannelLock(nc.channel) },
                             onDismiss = { actionFor = null },
                         )
                     }
@@ -539,6 +574,7 @@ fun ChannelOverlay(
                                             }
                                         }
                                     }
+                                    if (app.isLocked(nc.channel)) LineIconView(LineIcon.LOCK, if (focused) Palette.Text else Palette.TextMuted, size = 15.dp, weight = 2f, modifier = Modifier.padding(end = 4.dp))
                                     if (nc.favorite) GlyphText("★", color = Palette.Highlight, fontSize = 12.sp)
                                 }
                             }
@@ -637,6 +673,8 @@ private fun ChannelActions(
     onFavorite: () -> Unit,
     onRemoveRecent: (() -> Unit)?,
     onHide: (() -> Unit)?,
+    locked: Boolean,
+    onLock: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val first = remember { FocusRequester() }
@@ -666,6 +704,7 @@ private fun ChannelActions(
             )
             if (onRemoveRecent != null) ActionRow("Aus „Zuletzt gesehen“ entfernen", LineIcon.RECENT, onClick = onRemoveRecent)
             if (onHide != null) ActionRow("Ausblenden", LineIcon.EYE_OFF, onClick = onHide)
+            ActionRow(if (locked) "Sperre aufheben (PIN)" else "Mit PIN sperren", LineIcon.LOCK, onClick = onLock)
             ActionRow("Abbrechen", LineIcon.CLOSE, onClick = onDismiss)
             if (onHide != null) {
                 Text(
@@ -673,6 +712,51 @@ private fun ChannelActions(
                     color = Palette.TextMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp),
                 )
             }
+        }
+    }
+}
+
+/** Fenster bei langem OK auf einer Gruppe (Aziz 05.12.) */
+@Composable
+private fun GroupActions(
+    name: String,
+    count: Int,
+    lockable: Boolean,
+    locked: Boolean,
+    onHide: () -> Unit,
+    onSort: () -> Unit,
+    onLock: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val first = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        qaLog("GRUPPEN_MENUE $name")
+        withFrameNanos { }
+        runCatching { first.requestFocus() }
+    }
+    val shape = RoundedCornerShape(16.dp)
+    androidx.compose.ui.window.Dialog(onDismissRequest = { qaLog("GRUPPEN_MENUE zu"); onDismiss() }) {
+        Column(
+            Modifier
+                .widthIn(min = 300.dp, max = 420.dp)
+                .background(Palette.Panel, shape)
+                .border(1.dp, Palette.Line.copy(alpha = 0.6f), shape)
+                .padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(name, color = Palette.Text, fontSize = Type.Title, fontWeight = Type.Strong, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                if (count == 1) "1 Sender" else "$count Sender", color = Palette.TextMuted, fontSize = 13.sp,
+                modifier = Modifier.padding(bottom = 8.dp),
+            )
+            ActionRow("Gruppen ausblenden …", LineIcon.EYE_OFF, Modifier.focusRequester(first), onHide)
+            ActionRow("Gruppen sortieren …", LineIcon.SLIDERS, onClick = onSort)
+            if (lockable) ActionRow(if (locked) "Sperre aufheben (PIN)" else "Gruppe mit PIN sperren", LineIcon.LOCK, onClick = onLock)
+            ActionRow("Abbrechen", LineIcon.CLOSE, onClick = onDismiss)
+            Text(
+                "Gesperrte Sender und Gruppen laufen erst nach Eingabe der PIN; Programm ± überspringt sie.",
+                color = Palette.TextMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp),
+            )
         }
     }
 }

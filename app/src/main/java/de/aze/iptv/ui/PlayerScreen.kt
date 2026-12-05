@@ -730,7 +730,17 @@ fun PlayerScreen(
     // Markierung verloren (Tasten kamen nirgends an): Senderliste offen → dorthin, sonst aufs Fernsehbild
     val rescueTick = FocusRescue.tick
     LaunchedEffect(rescueTick) {
-        if (rescueTick == 0 || !active) return@LaunchedEffect
+        if (rescueTick == 0 || !active || app.pinRequest != null || app.listEditorAt != null) return@LaunchedEffect
+        if (overlay) overlayKick++ else runCatching { focus.requestFocus() }
+    }
+    // PIN-Abfrage bzw. „Gruppen sortieren“ (aus der Senderliste) liegt darüber: danach die Markierung zurückgeben
+    val coverOpen = app.pinRequest != null || app.listEditorAt != null
+    var coverWasOpen by remember { mutableStateOf(false) }
+    LaunchedEffect(coverOpen) {
+        if (coverOpen) { coverWasOpen = true; return@LaunchedEffect }
+        if (!coverWasOpen || !active) return@LaunchedEffect
+        coverWasOpen = false
+        withFrameNanos { }
         if (overlay) overlayKick++ else runCatching { focus.requestFocus() }
     }
     val vlcHandle = remember { VlcHandle() }
@@ -1081,7 +1091,7 @@ fun PlayerScreen(
     }
 
     LaunchedEffect(active, overlay, quickMenu, search, teletext, football, matchZap, tool, multiView) {
-        if (active && !multiView && !overlay && !quickMenu && !search && !football && matchZap == null && tool == 0) {
+        if (active && !multiView && !overlay && !quickMenu && !search && !football && matchZap == null && tool == 0 && app.pinRequest == null) {
             withFrameNanos { }
             runCatching { focus.requestFocus() }
         }

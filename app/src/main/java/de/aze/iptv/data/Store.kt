@@ -354,6 +354,18 @@ class Store(context: Context) {
         return (0 until arr.length()).map { arr.getString(it) }
     }
 
+    /** Mit PIN gesperrte Sender (Schlüssel) bzw. Gruppen („Playlist|Gruppe“) – verschlüsselt wie die Favoriten */
+    fun lockedSet(name: String): Set<String> {
+        val raw = Secure.decrypt(prefs.getString(name, null) ?: return emptySet()) ?: return emptySet()
+        val arr = runCatching { JSONArray(raw) }.getOrDefault(JSONArray())
+        return (0 until arr.length()).map { arr.getString(it) }.toSet()
+    }
+
+    fun saveLockedSet(name: String, keys: Set<String>) {
+        if (keys.isEmpty()) prefs.edit().remove(name).apply()
+        else prefs.edit().putString(name, Secure.encrypt(JSONArray(keys.toList()).toString())).apply()
+    }
+
     fun saveRecentChannels(keys: List<String>) {
         if (keys.isEmpty()) prefs.edit().remove("recentChannels").apply()
         else prefs.edit().putString("recentChannels", Secure.encrypt(JSONArray(keys).toString())).apply()
