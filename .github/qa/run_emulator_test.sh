@@ -25,8 +25,30 @@ qa_stream() {  # Mitschnitt starten bzw. nach einem adb-Aussetzer neu starten (-
     QA_LC=$!
   fi
 }
-logclear() { adb logcat -c; : > "$QA_FILE"; }
-qlog() { if [ -n "$QA_LC" ]; then qa_stream; cat "$QA_FILE" 2>/dev/null; else adb logcat -d -s AzeQA:I 2>/dev/null; fi; }
+# Lücken im Mitschnitt füllen: Das Mitlesen lässt selten einzelne Zeilen aus – wenn gerade eine Kernel-/Audit-Zeile
+# mit älterer Uhrzeit dazwischenrutscht (1.0.391: SORT_END und RECENT_CLEAR fehlten im Mitschnitt, standen aber im
+# Puffer des Geräts → zwei falsche Fehler). Darum höchstens einmal je Sekunde die letzten 2 Minuten direkt aus dem
+# Puffer holen und Zeilen, die im Mitschnitt fehlen, in eine zweite Datei nachtragen (nur ältere als die letzte
+# mitgeschnittene Zeile – Neueres ist evtl. nur noch unterwegs und käme sonst doppelt).
+QA_FIX="$OUT/azeqa-nachgetragen.txt"
+: > "$QA_FIX"
+qa_fill() {
+  local now last since stamp="$OUT/.qa-fill"
+  now=$(date +%s)
+  [ "$now" != "$(cat "$stamp" 2>/dev/null)" ] || return 0
+  echo "$now" > "$stamp"
+  last=$(tail -n 20 "$QA_FILE" 2>/dev/null | grep -E '^[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3} ' | tail -n 1 | cut -c1-18)
+  [ -n "$last" ] || return 0
+  since=$(date -u -d "2000-${last:0:5} ${last:6:8} 120 seconds ago" "+%m-%d %H:%M:%S.000" 2>/dev/null) || return 0
+  adb logcat -d -v threadtime -s AzeQA:I -T "$since" > "$OUT/.qa-dump" 2>/dev/null || return 0
+  LC_ALL=C awk -v since="$since" -v last="$last" -v fix="$QA_FIX" -v dump="$OUT/.qa-dump" '
+    FILENAME != dump { if (substr($0, 1, 18) >= since) seen[$0] = 1; next }
+    index($0, " AzeQA ") && substr($0, 1, 18) >= since && substr($0, 1, 18) < last && !($0 in seen) { print >> fix; seen[$0] = 1 }
+  ' "$QA_FILE" "$QA_FIX" "$OUT/.qa-dump" 2>/dev/null || true
+}
+logclear() { adb logcat -c; : > "$QA_FILE"; : > "$QA_FIX"; rm -f "$OUT/.qa-fill"; }
+# Mitschnitt + Nachgetragenes, nach Uhrzeit zusammengeführt (Reihenfolge im Mitschnitt bleibt)
+qlog() { if [ -n "$QA_LC" ]; then qa_stream; qa_fill; LC_ALL=C sort -m -s -k1,2 "$QA_FILE" "$QA_FIX" 2>/dev/null; else adb logcat -d -s AzeQA:I 2>/dev/null; fi; }
 qa() { qlog | grep -F "AzeQA" | grep -v " TICK " | grep -v ": BEAT [0-9]*$" ; }
 # größte Lücke im Herzschlag (Haupt-Thread) in Sekunden – je Prozess, ab Zeile „seit“ (Uhrzeit HH:MM:SS)
 beat_gap() { qlog | grep -E ": BEAT [0-9]+$" | awk -v since="${1:-00:00:00}" '

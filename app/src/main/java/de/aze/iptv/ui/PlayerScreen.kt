@@ -665,7 +665,10 @@ fun PlayerScreen(
     // Fernbedienung: Die Liste ist offen, aber NICHTS ist markiert (Markierung verloren, z. B. weil sich die Liste
     // im Hintergrund neu aufgebaut hat). Dann kommen gar keine Tasten mehr an – nur „Zurück“, und das beendet in den
     // Gruppen die App. Deshalb die Markierung nach kurzer Zeit von selbst zurückholen, nicht erst auf Tastendruck.
-    val overlayAlone = active && overlay && !overlayFocused && !multiView && !quickMenu && !search && !teletext && !football && matchZap == null && tool == 0
+    // Nicht, solange die PIN-Abfrage oder „Gruppen sortieren“ darüber liegt – die haben die Markierung zu Recht
+    // (1.0.391: nach 0,6 s holte sich die Liste die Markierung zurück, die PIN-Ziffern landeten im Fernsehbild)
+    val overlayAlone = active && overlay && !overlayFocused && !multiView && !quickMenu && !search && !teletext && !football && matchZap == null && tool == 0 &&
+        app.pinRequest == null && app.listEditorAt == null
     LaunchedEffect(overlayAlone) {
         if (!overlayAlone || !Device.isTv) return@LaunchedEffect
         delay(600)
