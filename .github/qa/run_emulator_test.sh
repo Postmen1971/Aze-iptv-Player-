@@ -63,6 +63,29 @@ ticks() { qlog | grep -F " TICK " ; }
 count() { qa | grep -cF -- "$1" || true; }
 shot() { STEP=$((STEP+1)); adb exec-out screencap -p > "$OUT/$(printf %02d $STEP)-$1.png" 2>/dev/null || true; }
 alive() { [ -n "$(adb shell pidof $PKG | tr -d '\r')" ]; }
+# Androids eigenes Vorschaubild der App (App-Übersicht; beim Zurückholen zeigt Android es kurz als Standbild –
+# Aziz 05.12.). Holt das Foto der App-Aufgabe nach $OUT/NN-$1.jpg (Emulator-Abbild mit su) und gibt die mittlere
+# Helligkeit 0–255 aus; leer = nicht lesbar.
+snap_luma() {
+  local task img
+  if [ -z "$PIL_OK" ]; then
+    python3 -c "import PIL" 2>/dev/null || timeout 120 pip3 install -q --user --break-system-packages pillow >/dev/null 2>&1 || true
+    PIL_OK=1
+  fi
+  task=$(adb shell dumpsys activity recents 2>/dev/null | tr -d '\r' | grep -m1 "A=[0-9]*:$PKG" | grep -oE 'Task\{[0-9a-f]+ #[0-9]+' | grep -oE '[0-9]+$')
+  [ -n "$task" ] || return 0
+  STEP=$((STEP+1)); img="$OUT/$(printf %02d $STEP)-$1.jpg"
+  adb exec-out "su 0 cat /data/system_ce/0/snapshots/$task.jpg" > "$img" 2>/dev/null
+  [ "$(head -c 2 "$img" 2>/dev/null | od -An -tx1 | tr -d ' \n')" = "ffd8" ] || { rm -f "$img"; return 0; }
+  python3 -I - "$img" <<'PY' 2>/dev/null || true
+import sys
+try:
+    from PIL import Image, ImageStat
+except Exception:
+    sys.exit(0)
+print(int(ImageStat.Stat(Image.open(sys.argv[1]).convert("L")).mean[0]))
+PY
+}
 FAILLIST=""
 fail() { log "FEHLER: $*"; echo "::error title=Emulator-Test::$*"; FAILS=$((FAILS+1)); FAILLIST="$FAILLIST | $*"; shot "fehler"; }
 # Mehrzeiligen Text als einen Hinweis am Lauf zeigen (Logs/Artefakte sind von außen nicht immer abrufbar)
@@ -1372,14 +1395,28 @@ if wait_for "SORT_OPEN" $((so+1)) 30 >/dev/null; then
   else fail "Senderliste verwalten: Knopf „Alle abwählen“ mit ▲ nicht erreicht ($(qa | grep -o 'FOCUS .*' | tail -2 | tr '\n' ' '))"; fi
 else fail "Senderliste verwalten ging für Test 21 nicht auf"; fi
 adb shell input keyevent KEYCODE_BACK; sleep 2
+# Gegenprobe für Androids Vorschaubild: normaler Sender → Home → das Foto zeigt das Fernsehbild (hell)
+LUM_NORMAL=""
+f=$(count "FIRST_FRAME")
+adb shell am start -S -n $PKG/.MainActivity --es aze_test_device tv --es aze_test_play_url "http://10.0.2.2:8090/ok.ts" >/dev/null
+if wait_for "FIRST_FRAME" $((f+1)) 60 >/dev/null; then
+  sleep 4; adb shell input keyevent KEYCODE_HOME; sleep 4
+  LUM_NORMAL=$(snap_luma "test21-vorschau-normaler-sender")
+fi
 # Erwachsenen-Sender schauen, Home, zurück: kein Bild, Senderliste offen
-c=$(count "TEST_PLAY Test X"); f=$(count "FIRST_FRAME")
+c=$(count "TEST_PLAY Test X"); f=$(count "FIRST_FRAME"); nbs=$(count "BILDSCHUTZ an")
 adb shell am start -S -n $PKG/.MainActivity --es aze_test_device tv --ez aze_test_adult_filter false --es aze_test_playlist "http://10.0.2.2:8090/erwachsene.m3u" --es aze_test_play_url "http://10.0.2.2:8090/ok.ts?x=1" >/dev/null
 if wait_for "TEST_PLAY Test X" $((c+1)) 90 >/dev/null && wait_for "FIRST_FRAME" $((f+1)) 30 >/dev/null; then
   sleep 5   # gespeichert wird der letzte Sender nach 2,5 s
-  no=$(count "OHNE_SENDER nach Hintergrund"); nl=$(count "LISTE_OHNE_SENDER")
+  [ "$(count "BILDSCHUTZ an")" -gt "$nbs" ] || fail "Erwachsenen-Sender: kein Schutz vor Androids Vorschaubild (BILDSCHUTZ an fehlt)"
+  no=$(count "OHNE_SENDER nach Hintergrund"); nl=$(count "LISTE_OHNE_SENDER"); nba=$(count "BILDSCHUTZ aus")
   adb shell input keyevent KEYCODE_HOME; sleep 4
   [ "$(count "OHNE_SENDER nach Hintergrund")" -gt "$no" ] || fail "Erwachsenen-Sender: beim Verlassen der App nicht abgewählt"
+  [ "$(count "BILDSCHUTZ aus")" -eq "$nba" ] || fail "Erwachsenen-Sender: Bildschutz beim Verlassen schon wieder aus"
+  # Aziz 05.12.: beim Zurückholen zeigte Android das letzte Bild als Standbild – das Foto muss jetzt schwarz sein
+  LUM_ADULT=$(snap_luma "test21-vorschau-erwachsenen-sender")
+  note "Androids Vorschaubild" "Helligkeit 0–255 · normaler Sender: ${LUM_NORMAL:-nicht lesbar} · Erwachsenen-Sender: ${LUM_ADULT:-nicht lesbar}"
+  if [ -n "$LUM_ADULT" ] && [ "$LUM_ADULT" -ge 40 ]; then fail "Erwachsenen-Sender: Androids Vorschaubild zeigt das Fernsehbild (Helligkeit $LUM_ADULT)"; fi
   f=$(count "FIRST_FRAME")
   adb shell am start -n $PKG/.MainActivity --es aze_test_device tv >/dev/null; sleep 6
   [ "$(count "FIRST_FRAME")" -eq "$f" ] || fail "Erwachsenen-Sender: nach Rückkehr aus dem Hintergrund läuft wieder ein Sender"
@@ -1730,6 +1767,73 @@ adb shell input keyevent KEYCODE_BACK; sleep 1
 adb shell wm size reset; adb shell wm density reset
 alive || fail "Test 27: App nicht mehr da"
 hang_check "Schieber Infoleiste" "$T27"
+
+log "== Test 29: langes OK auf einem Sender → „Verschieben …“ (Liste geht mit dem Sender aufgenommen auf), auch in den Favoriten"
+# läuft VOR Test 28 – der sperrt einen Sender und die Gruppe „Viele Sender“ dauerhaft
+T29=$(date +%H:%M:%S)
+# move_test <Eintrag im Sender-Fenster> <Bildname>: aufnehmen, einen Platz verschieben, ablegen, Zurück
+move_test() {
+  local entry="$1" pic="$2" nm np ns ne nc name pick pos pname pidx ptotal key want endl
+  nm=$(count "SENDER_MENUE")
+  adb shell input keyevent --longpress KEYCODE_DPAD_CENTER; sleep 2
+  if ! wait_for "SENDER_MENUE" $((nm+1)) 6 >/dev/null; then fail "Verschieben ($pic): langes OK öffnet kein Sender-Fenster ($(qa | grep -o 'FOCUS .*' | tail -1))"; return; fi
+  name=$(qa | grep -o "SENDER_MENUE .*" | tail -1 | sed 's/SENDER_MENUE //')
+  if ! focus_to "A $entry" KEYCODE_DPAD_DOWN 4; then
+    fail "Verschieben ($pic): „$entry“ fehlt im Sender-Fenster ($(qa | grep -o 'FOCUS .*' | tail -2 | tr '\n' ' '))"
+    adb shell input keyevent KEYCODE_BACK; sleep 1; return
+  fi
+  np=$(count "PIN_ABFRAGE"); ns=$(count "SORT_PICK")
+  adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 2
+  if [ "$(count "PIN_ABFRAGE")" -gt "$np" ]; then for i in 1 2 3 4; do adb shell input keyevent KEYCODE_0; sleep 0.4; done; fi
+  if ! wait_for "SORT_PICK" $((ns+1)) 10 >/dev/null; then fail "Verschieben ($pic): Liste geht nicht mit dem Sender aufgenommen auf"; return; fi
+  # Zeile: SORT_PICK <Platz>/<Anzahl> <Name>
+  pick=$(qa | grep -o "SORT_PICK .*" | tail -1 | sed 's/SORT_PICK //')
+  pos=${pick%% *}; pname=${pick#* }; pidx=${pos%/*}; ptotal=${pos#*/}
+  [ "$pname" = "$name" ] || fail "Verschieben ($pic): aufgenommen ist „$pname“ statt „$name“ ($pick)"
+  sleep 1; shot "test29-$pic-aufgenommen"
+  if [ "${ptotal:-0}" -lt 2 ] 2>/dev/null; then
+    note "Verschieben ($pic)" "nur ${ptotal:-?} Sender in der Liste – Verschieben nicht prüfbar ($pick)"
+    adb shell input keyevent KEYCODE_BACK; sleep 1; adb shell input keyevent KEYCODE_BACK; sleep 2; return
+  fi
+  # erster Platz → einen nach unten, sonst einen nach oben
+  if [ "$pidx" = "0" ]; then key=KEYCODE_DPAD_DOWN; want=1; else key=KEYCODE_DPAD_UP; want=$((pidx-1)); fi
+  ne=$(count "SORT_CH_END")
+  adb shell input keyevent $key; sleep 1.5
+  adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 2
+  if wait_for "SORT_CH_END" $((ne+1)) 5 >/dev/null; then
+    endl=$(qa | grep -o "SORT_CH_END .*" | tail -1)
+    [ "$endl" = "SORT_CH_END $name $want" ] || fail "Verschieben ($pic): erwartet „$name“ auf Platz $want, ist: $endl"
+  else fail "Verschieben ($pic): OK legt den Sender nicht ab"; fi
+  shot "test29-$pic-abgelegt"
+  note "Verschieben ($pic)" "$name: Platz $pidx → $(qa | grep -o 'SORT_CH_END .*' | tail -1) · Markierung: $(qa | grep -o 'FOCUS .*' | tail -1)"
+  nc=$(count "SORT_CLOSE")
+  adb shell input keyevent KEYCODE_BACK; sleep 2
+  [ "$(count "SORT_CLOSE")" -gt "$nc" ] || fail "Verschieben ($pic): Zurück schließt die Liste nicht"
+  sleep 2
+}
+adb shell wm size 540x960; adb shell wm density 160; sleep 2
+n=$(count "FIRST_FRAME")
+adb shell am start -S -n $PKG/.MainActivity --es aze_test_device tv >/dev/null
+sleep 3; wait_for "FIRST_FRAME" $((n+1)) 40 >/dev/null; sleep 5
+adb shell input keyevent KEYCODE_DPAD_LEFT; sleep 2      # Senderliste
+adb shell input keyevent KEYCODE_DPAD_LEFT; sleep 2      # Gruppen
+focus_to "P Alle Playlists" KEYCODE_DPAD_UP 60 >/dev/null
+# a) normale Gruppe „QA“, zweiter Sender
+if focus_to "G QA" KEYCODE_DPAD_DOWN 8; then
+  adb shell input keyevent KEYCODE_DPAD_RIGHT; sleep 2
+  adb shell input keyevent KEYCODE_DPAD_DOWN; sleep 1.5
+  move_test "Verschieben …" "gruppe"
+else fail "Verschieben: Gruppe QA nicht erreichbar ($(qa | grep -o 'FOCUS .*' | tail -1))"; fi
+# b) Favoriten: Reihenfolge der Favoriten
+for i in 1 2; do qa | grep -o "FOCUS .*" | tail -1 | grep -q "^FOCUS G " && break; adb shell input keyevent KEYCODE_DPAD_LEFT; sleep 2; done
+if focus_to "G Favoriten" KEYCODE_DPAD_UP 10; then
+  adb shell input keyevent KEYCODE_DPAD_RIGHT; sleep 2
+  move_test "In den Favoriten verschieben …" "favoriten"
+else fail "Verschieben: Gruppe „Favoriten“ nicht erreichbar ($(qa | grep -o 'FOCUS .*' | tail -2 | tr '\n' ' '))"; fi
+adb shell input keyevent KEYCODE_BACK; sleep 1; adb shell input keyevent KEYCODE_BACK; sleep 1
+adb shell wm size reset; adb shell wm density reset
+alive || fail "Test 29: App nicht mehr da"
+hang_check "Verschieben aus dem Sender-Fenster" "$T29"
 
 log "== Test 28: Sender und Gruppe mit PIN sperren, Fenster bei langem OK auf einer Gruppe"
 T28=$(date +%H:%M:%S)

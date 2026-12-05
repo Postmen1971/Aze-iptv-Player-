@@ -352,6 +352,17 @@ class MainActivity : ComponentActivity() {
                 }
                 // Startauswahl eingestellt: Zurück ganz hinaus (Live-TV aus den Gruppen, Filme/Serien aus dem Menü) → Auswahl
                 val goHome: (() -> Unit)? = if (app.startScreen == 1) ({ base = Screen.HOME; screen = Screen.HOME }) else null
+                // Aziz 05.12.: nach einem Erwachsenen- oder gesperrten Sender zeigte Android beim Zurückholen der App kurz
+                // das letzte Fernsehbild als Standbild – das ist Androids eigenes Foto für die App-Übersicht, aufgenommen
+                // beim Verlassen (vor onStop, also bevor die App das Bild wegräumen kann). Solange so ein Sender läuft,
+                // bekommt Android kein echtes Foto, sondern nur den schwarzen Hintergrund. Ohne Sender (nach dem Abwählen)
+                // bleibt die letzte Einstellung, damit beim Weggehen nicht doch noch ein Foto entsteht.
+                // snapshotFlow statt app.current hier zu lesen: sonst würde bei JEDEM Umschalten die ganze Oberfläche neu
+                // aufgebaut (Tempo!). Der Fluss meldet nur Änderungen, umgestellt wird nur beim Wechsel geschützt ↔ normal.
+                androidx.compose.runtime.LaunchedEffect(Unit) {
+                    androidx.compose.runtime.snapshotFlow { app.current?.channel?.let { app.isAdultChannel(it) || app.isLocked(it) } }
+                        .collect { on -> on?.let { setFrameProtection(it) } }
+                }
                 // Geräteart in den Einstellungen geändert → Drehen sofort anpassen (Handy/Tablet: frei)
                 androidx.compose.runtime.LaunchedEffect(de.aze.iptv.ui.Device.kind, de.aze.iptv.ui.Device.freeRotation) { applyOrientation() }
                 // Installer wieder zu (abgebrochen oder fertig) und die App ist 5 s am Stück vorn: zurück ins Querformat.
@@ -477,11 +488,23 @@ class MainActivity : ComponentActivity() {
                         )
                     }
                     // „Gruppen sortieren“ aus der Senderliste (langes OK auf einer Gruppe, Aziz 05.12.)
+                    // „Verschieben“ aus dem Sender-Fenster: derselbe Weg, der Sender ist gleich aufgenommen;
+                    // in der Favoriten-Gruppe nur die Reihenfolge der Favoriten
                     app.listEditorAt?.let { at ->
                         CoverLayer {
-                            de.aze.iptv.ui.ListEditor(
-                                app, onClose = { app.listEditorAt = null },
-                                startKey = at.ifEmpty { null }, startSorting = true,
+                            val close = { app.listEditorAt = null; app.listEditorPick = null }
+                            val pick = app.listEditorPick
+                            val pickNote = pick?.let { k -> app.lineup.byKey[k]?.channel?.name }
+                                ?.let { "„$it“ ist aufgenommen – ▲▼ verschieben, OK legt ab" }
+                            if (at == de.aze.iptv.ui.FavoritesEditTarget.KEY) {
+                                val favTarget = remember(app) { de.aze.iptv.ui.FavoritesEditTarget(app) }
+                                de.aze.iptv.ui.ListEditor(
+                                    favTarget, onClose = close, title = "Favoriten sortieren", note = pickNote,
+                                    startKey = at, startSorting = true, pickKey = pick, sortOnly = true,
+                                )
+                            } else de.aze.iptv.ui.ListEditor(
+                                app, onClose = close, note = pickNote,
+                                startKey = at.ifEmpty { null }, startSorting = true, pickKey = pick,
                             )
                         }
                     }
@@ -633,6 +656,28 @@ class MainActivity : ComponentActivity() {
             else -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         }
         if (requestedOrientation != want) runCatching { requestedOrientation = want }
+    }
+
+    private var frameProtected = false
+
+    /**
+     * Kein echtes Foto für Androids App-Übersicht (siehe Aufruf in setContent): ab Android 13 eigener Schalter,
+     * Android 9–12 der Vorgänger, darunter nur über FLAG_SECURE (verhindert dann auch Bildschirmfotos – nur solange
+     * so ein Sender läuft). Wird nur beim Wechsel zwischen geschütztem und normalem Sender umgestellt, nie bei jedem Zappen.
+     */
+    @Suppress("DEPRECATION")
+    private fun setFrameProtection(on: Boolean) {
+        if (on == frameProtected) return
+        frameProtected = on
+        runCatching {
+            when {
+                android.os.Build.VERSION.SDK_INT >= 33 -> setRecentsScreenshotEnabled(!on)
+                android.os.Build.VERSION.SDK_INT >= 28 -> setDisablePreviewScreenshots(on)
+                on -> window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+                else -> window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+            }
+        }
+        de.aze.iptv.ui.qaLog("BILDSCHUTZ ${if (on) "an" else "aus"}")
     }
 
     /**

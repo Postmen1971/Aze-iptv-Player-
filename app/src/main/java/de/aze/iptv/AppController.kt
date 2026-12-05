@@ -956,6 +956,8 @@ class AppController(context: Context, outerScope: CoroutineScope) : de.aze.iptv.
     var pinRequest by mutableStateOf<PinRequest?>(null)
     /** „Gruppen sortieren“ aus der Senderliste: Schlüssel der Gruppe, bei der die Liste aufgeht ("" = erste); null = zu */
     var listEditorAt by mutableStateOf<String?>(null)
+    /** „Verschieben“ aus dem Sender-Fenster (Aziz 05.12.): dieser Sender ist beim Öffnen gleich aufgenommen */
+    var listEditorPick by mutableStateOf<String?>(null)
     fun askPin(title: String, hint: String, onOk: () -> Unit) {
         de.aze.iptv.ui.qaLog("PIN_ABFRAGE $title")
         pinRequest = PinRequest(title, hint, onOk)
@@ -1774,11 +1776,17 @@ class AppController(context: Context, outerScope: CoroutineScope) : de.aze.iptv.
     }
 
     fun moveFavorite(channel: Channel, delta: Int) {
+        val i = favorites.indexOf(channel.key)
+        favorites.getOrNull(i + delta)?.takeIf { i >= 0 }?.let { swapFavorites(channel.key, it) }
+    }
+
+    /** zwei Favoriten tauschen (Schlüssel) – „Verschieben“ in der Favoriten-Gruppe (Aziz 05.12.) */
+    fun swapFavorites(a: String, b: String) {
         val list = favorites.toMutableList()
-        val i = list.indexOf(channel.key)
-        val j = i + delta
-        if (i < 0 || j !in list.indices) return
-        list[i] = list[j].also { list[j] = list[i] }
+        val i = list.indexOf(a)
+        val j = list.indexOf(b)
+        if (i < 0 || j < 0 || i == j) return
+        list[i] = b; list[j] = a
         favorites = list
         store.saveFavorites(list)
         rebuild(restoreKey = current?.channel?.key)

@@ -44,6 +44,36 @@ import androidx.compose.ui.unit.sp
 import de.aze.iptv.data.ListEditTarget
 
 /**
+ * Nur die Reihenfolge der Favoriten (Aziz 05.12.: „Verschieben“ auf einem Sender in der Favoriten-Gruppe).
+ * Eine einzige Kategorie „★ Favoriten“; Ausblenden, Umbenennen und Zurücksetzen gibt es hier nicht.
+ */
+internal class FavoritesEditTarget(private val app: de.aze.iptv.AppController) : ListEditTarget {
+    override val editGroups: List<de.aze.iptv.data.EditGroup>
+        get() = listOf(
+            de.aze.iptv.data.EditGroup(
+                key = KEY, name = "★ Favoriten", originalName = "★ Favoriten", sourceName = null,
+                channels = app.favorites.mapNotNull { app.lineup.byKey[it]?.channel }, hidden = false,
+            ),
+        )
+    override val hiddenChannels: Set<String> get() = emptySet()
+    override fun channelNote(channel: de.aze.iptv.data.Channel): String = app.channelNote(channel)
+    override fun moveGroup(key: String, delta: Int) {}
+    override fun toggleGroupHidden(key: String) {}
+    override fun setAllGroupsHidden(hide: Boolean) {}
+    override fun renameGroup(key: String, name: String) {}
+    /** mit dem sichtbaren Nachbarn tauschen (Favoriten, die gerade nicht in der Liste sind, zählen nicht mit) */
+    override fun moveChannel(groupKey: String, channelKey: String, delta: Int) {
+        val visible = editGroups.first().channels.map { it.key }
+        val j = visible.indexOf(channelKey).takeIf { it >= 0 }?.plus(delta) ?: return
+        visible.getOrNull(j)?.let { app.swapFavorites(channelKey, it) }
+    }
+    override fun toggleChannelHidden(channelKey: String) {}
+    override fun resetGroup(groupKey: String) {}
+
+    companion object { const val KEY = "*favoriten*" }
+}
+
+/**
  * Senderlisten-Verwaltung im Stil von IBO Player:
  *  links die Kategorien, rechts die Sender der gewählten Kategorie.
  *  OK = ein-/ausblenden (Häkchen) · OK lang = Verschieben (dann ▲▼, OK legt ab) · Menü-Taste = umbenennen.
@@ -58,6 +88,10 @@ fun ListEditor(
     /** aus der Senderliste geöffnet (Aziz 05.12.): bei dieser Gruppe beginnen, gleich im Sortier-Modus */
     startKey: String? = null,
     startSorting: Boolean = false,
+    /** „Verschieben“ aus dem Sender-Fenster: dieser Sender ist gleich aufgenommen (▲▼ verschieben, OK legt ab) */
+    pickKey: String? = null,
+    /** nur sortieren (Favoriten): ohne Umschalten, Umbenennen, Zurücksetzen, Alle abwählen */
+    sortOnly: Boolean = false,
 ) {
     var selectedKey by remember { mutableStateOf(startKey?.takeIf { k -> app.editGroups.any { it.key == k } } ?: app.editGroups.firstOrNull()?.key) }
     var movingGroup by remember { mutableStateOf<String?>(null) }
@@ -65,7 +99,7 @@ fun ListEditor(
     var renaming by remember { mutableStateOf<String?>(null) }
     var resetting by remember { mutableStateOf<String?>(null) }
     // Sortier-Modus: OK nimmt den Eintrag auf (▲▼ verschieben, OK legt ab) – ohne langes Drücken
-    var sorting by remember { mutableStateOf(startSorting) }
+    var sorting by remember { mutableStateOf(startSorting || sortOnly) }
     // Beim Verschieben mitscrollen und den Fokus auf dem verschobenen Eintrag halten
     // (sonst rutschte er oben aus dem Bild, der Fokus sprang auf die Knöpfe und es wirkte wie ein Hänger)
     val groupState = androidx.compose.foundation.lazy.rememberLazyListState()
@@ -114,6 +148,18 @@ fun ListEditor(
         val startIdx = app.editGroups.indexOfFirst { it.key == selectedKey }.coerceAtLeast(0)
         if (startIdx > 0) { runCatching { groupState.scrollToItem((startIdx - 2).coerceAtLeast(0)) }; withFrameNanos { } }
         app.editGroups.getOrNull(startIdx)?.let { runCatching { req("g:" + it.key).requestFocus() } }
+        // Sender gleich aufnehmen: Senderspalte zu ihm rollen, markieren, ⇅
+        val pickIdx = pickKey?.let { k -> app.editGroups.getOrNull(startIdx)?.channels?.indexOfFirst { it.key == k } } ?: -1
+        if (pickIdx >= 0) {
+            withFrameNanos { }
+            runCatching { channelState.scrollToItem((pickIdx - 2).coerceAtLeast(0)) }
+            withFrameNanos { }
+            withFrameNanos { }
+            runCatching { req("c:" + pickKey).requestFocus() }
+            movingChannel = pickKey
+            val chs = app.editGroups[startIdx].channels
+            qaLog("SORT_PICK $pickIdx/${chs.size} ${chs[pickIdx].name}")
+        } else if (pickKey != null) qaLog("SORT_PICK fehlt")
         qaLog("SORT_OPEN ${app.editGroups.size} Gruppen")
         withFrameNanos { }
         qaLog("SORT_LAYOUT $panelInfo")
@@ -130,11 +176,11 @@ fun ListEditor(
         // vorher wurde der Hinweistext so schmal, dass die Kopfzeile den ganzen Bildschirm füllte (Sender-Spalte 0 px hoch)
         val narrow = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 800
         val buttons: @Composable () -> Unit = {
-            TvButton(if (sorting) "Sortieren beenden" else "Sortieren", selected = sorting, onClick = {
+            if (!sortOnly) TvButton(if (sorting) "Sortieren beenden" else "Sortieren", selected = sorting, onClick = {
                 sorting = !sorting
                 movingGroup = null; movingChannel = null
             })
-            selected?.let { g ->
+            if (!sortOnly) selected?.let { g ->
                 TvButton("Umbenennen", onClick = { renaming = g.key })
                 TvButton("„${g.name.take(18)}“ zurücksetzen", onClick = { resetting = g.key })
             }
@@ -144,7 +190,11 @@ fun ListEditor(
             Text(title, color = Palette.Text, fontSize = if (narrow) 20.sp else 24.sp, fontWeight = FontWeight.SemiBold)
             note?.let { Text(it, color = Palette.Accent, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis) }
             GlyphText(
-                if (sorting) "SORTIEREN: OK = Kategorie bzw. Sender aufnehmen · ▲▼ verschieben · OK = ablegen · ▶ zu den Sendern · fertig: „Sortieren beenden“"
+                if (sortOnly) Device.hint(
+                    "OK = Sender aufnehmen · ▲▼ verschieben · OK = ablegen · fertig: Zurück oder „Fertig“",
+                    "Tippen = Sender aufnehmen · ▲▼ verschieben · nochmal tippen = ablegen · fertig: „Fertig“",
+                )
+                else if (sorting) "SORTIEREN: OK = Kategorie bzw. Sender aufnehmen · ▲▼ verschieben · OK = ablegen · ▶ zu den Sendern · fertig: „Sortieren beenden“"
                 else Device.hint(
                     "OK = ein-/ausblenden · OK lang = verschieben (▲▼, OK legt ab) · Menü = umbenennen · ◀ ▶ wechselt zwischen Kategorien und Sendern",
                     "Tippen = ein-/ausblenden · „Sortieren“ = Reihenfolge ändern · „Umbenennen“ = Namen ändern · › zeigt die Sender",
@@ -178,7 +228,7 @@ fun ListEditor(
                 Text("Kategorien (${groups.count { !it.hidden }}/${groups.size} sichtbar)", color = Palette.TextSoft, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(6.dp))
                 // Alle Kategorien auf einmal ab-/anwählen (Aziz 01.12.: wie „Alle auswählen“ bei Filmen & Serien) –
                 // z. B. alles abwählen und dann nur die gewünschten wieder anhaken. ▲ aus der ersten Kategorie.
-                if (!sorting) {
+                if (!sorting && !sortOnly) {
                     val anyVisible = groups.any { !it.hidden }
                     TvButton(
                         if (anyVisible) "Alle abwählen" else "Alle anwählen",

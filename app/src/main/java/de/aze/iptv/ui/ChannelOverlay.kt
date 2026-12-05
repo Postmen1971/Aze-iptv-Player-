@@ -450,6 +450,15 @@ fun ChannelOverlay(
                                 app.removeRecent(nc.channel)
                                 refocus = index to group.channels.size
                             }) else null,
+                            // Verschieben wie „Gruppen sortieren“ (Aziz 05.12.): Liste geht mit diesem Sender aufgenommen auf;
+                            // in den Favoriten die Reihenfolge der Favoriten, in „Zuletzt gesehen“ nicht (dort zählt die Zeit)
+                            onMove = if (group.isRecent) null else ({
+                                actionFor = null
+                                val at = if (group.isFavorites) FavoritesEditTarget.KEY else app.groupLockKey(nc.channel)
+                                val open = { app.listEditorPick = nc.channel.key; app.listEditorAt = at }
+                                if (app.pinEnabled) app.askPin("Sender verschieben", "Mit PIN geschützt wie die Einstellungen") { open() }
+                                else open()
+                            }),
                             onHide = if (group.isFavorites) null else ({
                                 actionFor = null
                                 app.hideChannel(nc.channel)
@@ -672,6 +681,7 @@ private fun ChannelActions(
     inFavoritesGroup: Boolean,
     onFavorite: () -> Unit,
     onRemoveRecent: (() -> Unit)?,
+    onMove: (() -> Unit)?,
     onHide: (() -> Unit)?,
     locked: Boolean,
     onLock: () -> Unit,
@@ -703,6 +713,7 @@ private fun ChannelActions(
                 LineIcon.STAR, Modifier.focusRequester(first), onFavorite,
             )
             if (onRemoveRecent != null) ActionRow("Aus „Zuletzt gesehen“ entfernen", LineIcon.RECENT, onClick = onRemoveRecent)
+            if (onMove != null) ActionRow(if (inFavoritesGroup) "In den Favoriten verschieben …" else "Verschieben …", LineIcon.SLIDERS, onClick = onMove)
             if (onHide != null) ActionRow("Ausblenden", LineIcon.EYE_OFF, onClick = onHide)
             ActionRow(if (locked) "Sperre aufheben (PIN)" else "Mit PIN sperren", LineIcon.LOCK, onClick = onLock)
             ActionRow("Abbrechen", LineIcon.CLOSE, onClick = onDismiss)

@@ -237,7 +237,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           [ -d qa-out ] || exit 0
-          (cd qa-out && zip -qr ../qa-bilder.zip . -i '*.png' '*.txt')
+          (cd qa-out && zip -qr ../qa-bilder.zip . -i '*.png' '*.jpg' '*.txt')
           gh release view qa-bilder >/dev/null 2>&1 || gh release create qa-bilder --title "Test-Bilder" --notes "Bilder und Protokoll vom letzten Emulator-Test" --prerelease
           gh release upload qa-bilder qa-bilder.zip --clobber
       - name: Test-Ergebnis ablegen (Bilder, Protokoll)
