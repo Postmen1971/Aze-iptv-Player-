@@ -1769,7 +1769,9 @@ private fun LiveTip(app: AppController, visible: Boolean, modifier: Modifier) {
     if (phase != 1 || !visible) return
     val rows = listOf(
         "▲ ▼" to "Sender wechseln",
-        "◀ ▶" to "Senderliste – darin ◀ = Gruppen",
+        // Aziz 06.12.: ausdrücklich sagen, dass die Senderliste nur über ◀ kommt (OK = letzter Sender bleibt)
+        "◀" to "Senderliste – nur mit ◀ nach links, nicht mit OK",
+        "◀ ◀" to "in der Senderliste nochmal ◀ = Gruppen",
         "OK" to "zurück zum letzten Sender",
         "OK lang" to "Schnellmenü: Ton, Bild, Filme …",
         "Zurück" to if (app.startScreen == 1) "Senderliste · Gruppen · Startauswahl" else "Senderliste · Gruppen · Beenden",
