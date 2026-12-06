@@ -617,15 +617,43 @@ private fun SelfTestSection(app: AppController) {
             "Noch keine Playlist: erst unter „$AREA_BACKUP“ → „Wiederherstellen“ deinen Sicherungs-Code eingeben.",
             color = Palette.Error, fontSize = Type.Label,
         )
+        // gemerkten Link nach Neustart/Update wieder zeigen; gespeicherter Bericht vom letzten Lauf (bleibt bei Updates)
+        LaunchedEffect(Unit) { st.restore(ctx) }
+        val saved = remember(st.running, st.link) { st.savedReport(ctx) }
         if (st.running) {
             Text(st.phase, color = Palette.Text, fontSize = Type.Body, fontWeight = Type.Medium)
         } else {
             androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.S), verticalArrangement = Arrangement.spacedBy(Space.S)) {
                 TvButton("Selbsttest starten – kurz (ca. 10 min)", selected = true, onClick = { st.start(app, ctx, de.aze.iptv.selftest.SelfTest.Mode.KURZ) })
                 TvButton("Lang (ca. 40 min)", onClick = { st.start(app, ctx, de.aze.iptv.selftest.SelfTest.Mode.LANG) })
+                if (saved != null) {
+                    val whenTxt = remember(saved) { java.text.SimpleDateFormat("dd.MM. HH:mm", java.util.Locale.GERMANY).format(java.util.Date(saved.lastModified())) }
+                    TvButton(
+                        if (st.link == null) "Letzten Bericht hochladen (vom $whenTxt)" else "Bericht nochmal hochladen",
+                        icon = LineIcon.FORWARD,
+                        onClick = { st.uploadSaved(ctx) },
+                    )
+                }
             }
         }
         st.status?.let { Text(it, color = Palette.Error, fontSize = Type.Label) }
+        // Aziz 06.12.: Link GANZ OBEN direkt unter den Knöpfen – unten unter der Ampel war er mit der Fernbedienung
+        // nicht erreichbar (darunter kein Knopf → die Seite rollt nicht weiter)
+        st.link?.let { link ->
+            Row(horizontalArrangement = Arrangement.spacedBy(Space.L), verticalAlignment = Alignment.CenterVertically) {
+                QrCode(link, 140.dp)
+                Column(verticalArrangement = Arrangement.spacedBy(Space.XS)) {
+                    val at = st.linkAt
+                    Text(
+                        if (at > 0) "Bericht hochgeladen · " + java.text.SimpleDateFormat("dd.MM. HH:mm", java.util.Locale.GERMANY).format(java.util.Date(at)) else "Bericht hochgeladen",
+                        color = Palette.Text, fontSize = Type.Body, fontWeight = Type.Strong,
+                    )
+                    Text(link, color = Palette.Highlight, fontSize = Type.Body, fontWeight = Type.Strong)
+                    Text("Diesen Link an Claude schicken (abfotografieren, abtippen oder QR-Code scannen).", color = Palette.TextMuted, fontSize = Type.Hint)
+                }
+            }
+        }
+        if (!st.running && st.status?.contains("Hochladen") == true && st.link == null && saved == null) TvButton("Nochmal hochladen", onClick = { st.retryUpload() })
         if (st.lights.isNotEmpty()) {
             Text("Ergebnis", color = Palette.TextSoft, fontSize = Type.Label, fontWeight = Type.Strong)
             st.lights.forEach { l ->
@@ -641,17 +669,6 @@ private fun SelfTestSection(app: AppController) {
                 }
             }
         }
-        st.link?.let { link ->
-            Row(horizontalArrangement = Arrangement.spacedBy(Space.L), verticalAlignment = Alignment.CenterVertically) {
-                QrCode(link, 140.dp)
-                Column(verticalArrangement = Arrangement.spacedBy(Space.XS)) {
-                    Text("Bericht hochgeladen", color = Palette.Text, fontSize = Type.Body, fontWeight = Type.Strong)
-                    Text(link, color = Palette.Highlight, fontSize = Type.Body, fontWeight = Type.Strong)
-                    Text("Diesen Link an Claude schicken (abfotografieren, abtippen oder QR-Code scannen).", color = Palette.TextMuted, fontSize = Type.Hint)
-                }
-            }
-        }
-        if (!st.running && st.status?.contains("Hochladen") == true) TvButton("Nochmal hochladen", onClick = { st.retryUpload() })
     }
 }
 

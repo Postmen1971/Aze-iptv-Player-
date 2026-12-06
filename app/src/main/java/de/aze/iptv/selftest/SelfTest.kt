@@ -113,6 +113,45 @@ object SelfTest {
         scope.launch { upload(r, lastShots) }
     }
 
+    // Aziz 06.12.: Der Link stand ganz unten und war mit der Fernbedienung nicht erreichbar; nach einem Update war er
+    // dann weg (nur im Speicher). Jetzt: Link wird gemerkt, und der auf dem Gerät gespeicherte Bericht lässt sich
+    // jederzeit nochmal hochladen (die Datei bleibt bei Updates erhalten, nur Deinstallieren löscht sie).
+    /** Zeit des zuletzt gemerkten Links (0 = keiner) */
+    var linkAt by mutableStateOf(0L); private set
+
+    private fun prefs(ctx: Context) = ctx.getSharedPreferences("selbsttest", Context.MODE_PRIVATE)
+
+    /** Gemerkten Link nach einem Neustart/Update wieder anzeigen */
+    fun restore(ctx: Context) {
+        if (running || link != null) return
+        val p = prefs(ctx)
+        p.getString("link", null)?.let { link = it; linkAt = p.getLong("linkAt", 0L) }
+    }
+
+    private fun saveLink(ctx: Context?, l: String) {
+        linkAt = System.currentTimeMillis()
+        ctx?.let { prefs(it).edit().putString("link", l).putLong("linkAt", linkAt).apply() }
+    }
+
+    /** Auf dem Gerät gespeicherter Bericht vom letzten Lauf (auch von einer älteren Version) */
+    fun savedReport(ctx: Context): java.io.File? =
+        runCatching { ctx.getExternalFilesDir("selbsttest")?.let { java.io.File(it, "bericht.txt") }?.takeIf { it.isFile && it.length() > 0 } }.getOrNull()
+
+    /** Gespeicherten Bericht hochladen (Fotos-Link steht schon im Bericht) */
+    fun uploadSaved(ctx: Context) {
+        if (running) return
+        val f = savedReport(ctx) ?: run { status = "Kein gespeicherter Bericht auf dem Gerät"; return }
+        val app = ctx.applicationContext
+        scope.launch {
+            status = "Wird hochgeladen …"
+            withContext(Dispatchers.IO) {
+                runCatching { put(f.readText()) }
+                    .onSuccess { l -> link = l; saveLink(app, l); status = null; de.aze.iptv.ui.qaLog("SELBSTTEST_LINK $l (gespeicherter Bericht)") }
+                    .onFailure { status = "Hochladen hat nicht geklappt (${it.message}) – nochmal versuchen"; de.aze.iptv.ui.qaLog("SELBSTTEST_UPLOAD_FEHLER ${it.message}") }
+            }
+        }
+    }
+
     // ---------------- Ablauf ----------------
     private suspend fun run(app: AppController, ctx: Context, mode: Mode) {
         val started = System.currentTimeMillis()
@@ -448,7 +487,7 @@ object SelfTest {
             full.lines().forEach { android.util.Log.i("AzeQA", "SELBSTTEST_BERICHT|$it") }
             lastPhotosLink = photos
             runCatching { put(full) }
-                .onSuccess { l -> link = l; status = null; de.aze.iptv.ui.qaLog("SELBSTTEST_LINK $l") }
+                .onSuccess { l -> link = l; saveLink(activity?.get(), l); status = null; de.aze.iptv.ui.qaLog("SELBSTTEST_LINK $l") }
                 .onFailure { status = "Hochladen hat nicht geklappt (${it.message}) – „Nochmal hochladen“ versuchen"; de.aze.iptv.ui.qaLog("SELBSTTEST_UPLOAD_FEHLER ${it.message}") }
         }
     }
