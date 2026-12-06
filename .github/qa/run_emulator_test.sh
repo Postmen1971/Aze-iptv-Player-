@@ -87,7 +87,8 @@ snap_luma() {
   [ "$(head -c 2 "$img" 2>/dev/null | od -An -tx1 | tr -d ' \n')" = "ffd8" ] || {
     echo "[snap_luma] $1: Foto von Aufgabe #$task nicht lesbar ($(adb shell "su 0 ls /data/system_ce/0/snapshots/" 2>&1 | tr -d '\r' | tr '\n' ' ' | head -c 300))" >&2
     rm -f "$img"; return 0; }
-  python3 -I - "$img" <<'PY' 2>/dev/null || true
+  # ohne -I: pillow liegt (pip --user) im Benutzerordner, den -I ausblendet (1.0.395: darum „nicht lesbar“)
+  python3 - "$img" <<'PY' 2>/dev/null || true
 import sys
 try:
     from PIL import Image, ImageStat
@@ -1426,7 +1427,9 @@ if wait_for "TEST_PLAY Test X" $((c+1)) 90 >/dev/null && wait_for "FIRST_FRAME" 
   # Aziz 05.12.: beim Zurückholen zeigte Android das letzte Bild als Standbild – das Foto muss jetzt schwarz sein
   LUM_ADULT=$(snap_luma "test21-vorschau-erwachsenen-sender")
   note "Androids Vorschaubild" "Helligkeit 0–255 · normaler Sender: ${LUM_NORMAL:-nicht lesbar} · Erwachsenen-Sender: ${LUM_ADULT:-nicht lesbar}"
-  if [ -n "$LUM_ADULT" ] && [ "$LUM_ADULT" -ge 40 ]; then fail "Erwachsenen-Sender: Androids Vorschaubild zeigt das Fernsehbild (Helligkeit $LUM_ADULT)"; fi
+  # schwarz heißt < 20 (1.0.395 war es Androids Grau 48 – kein Fernsehbild, aber auch nicht schwarz)
+  if [ -n "$LUM_ADULT" ] && [ "$LUM_ADULT" -ge 20 ]; then fail "Erwachsenen-Sender: Androids Vorschaubild ist nicht schwarz (Helligkeit $LUM_ADULT, Fernsehbild ${LUM_NORMAL:-?})"; fi
+  [ -n "$LUM_ADULT" ] || echo "::warning title=Androids Vorschaubild::nicht messbar – Gründe stehen als [snap_luma] im Protokoll"
   f=$(count "FIRST_FRAME")
   adb shell am start -n $PKG/.MainActivity --es aze_test_device tv >/dev/null; sleep 6
   [ "$(count "FIRST_FRAME")" -eq "$f" ] || fail "Erwachsenen-Sender: nach Rückkehr aus dem Hintergrund läuft wieder ein Sender"
