@@ -65,6 +65,7 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import de.aze.iptv.AppController
+import kotlinx.coroutines.flow.first
 import de.aze.iptv.data.Http
 import de.aze.iptv.data.KeyAction
 import de.aze.iptv.data.NumberedChannel
@@ -1431,6 +1432,15 @@ fun PlayerScreen(
 
         // Kleine Anzeige oben rechts: getippte Ziffern, sonst Nummer + Name nur bei schwarzem Bild.
         val cur = app.current
+        // Erstes Live-TV nach der Installation (Aziz 06.12.): einmal die wichtigsten Tasten oben links
+        val liveTip = remember { app.liveTipPending && !Device.isTouch }
+        if (liveTip) {
+            LiveTip(
+                app, visible = active && cur != null && !overlay && !quickMenu && !search && !teletext && !football &&
+                    matchZap == null && tool == 0 && !multiView,
+                modifier = Modifier.align(Alignment.TopStart),
+            )
+        }
         val corner: (@Composable () -> Unit)? = when {
             digits.isNotEmpty() -> { { Text(digits, color = Palette.Highlight, fontSize = 30.sp, fontWeight = FontWeight.SemiBold) } }
             notFound != null -> { { Text(notFound ?: "", color = Palette.Error, fontSize = 30.sp, fontWeight = FontWeight.SemiBold) } }
@@ -1738,6 +1748,48 @@ private fun DiagLine(text: () -> String, modifier: Modifier) {
 
 /** Deckkraft des unteren Rands der Infoleiste aus der Durchsichtigkeit in Prozent (15 % → 0,85 wie vorher) */
 internal fun infoBarAlpha(transparency: Int): Float = (1f - transparency / 100f).coerceIn(0.2f, 1f)
+
+/**
+ * Erstes Live-TV nach der Installation (Aziz 06.12.: wer sich nicht auskennt, soll ohne Probleme bedienen können):
+ * einmal 12 s die wichtigsten Tasten. Nur Zeichnen – keine Markierung, keine Taste wird abgefangen.
+ */
+@Composable
+private fun LiveTip(app: AppController, visible: Boolean, modifier: Modifier) {
+    var phase by remember { mutableIntStateOf(0) } // 0 wartet, 1 zeigt, 2 vorbei
+    val vis by androidx.compose.runtime.rememberUpdatedState(visible)
+    LaunchedEffect(Unit) {
+        androidx.compose.runtime.snapshotFlow { vis }.first { it }
+        kotlinx.coroutines.delay(1_500)
+        phase = 1
+        app.liveTipDone()
+        qaLog("LIVE_TIPP zeigt")
+        kotlinx.coroutines.delay(12_000)
+        phase = 2
+    }
+    if (phase != 1 || !visible) return
+    val rows = listOf(
+        "▲ ▼" to "Sender wechseln",
+        "◀ ▶" to "Senderliste – darin ◀ = Gruppen",
+        "OK" to "zurück zum letzten Sender",
+        "OK lang" to "Schnellmenü: Ton, Bild, Filme …",
+        "Zurück" to if (app.startScreen == 1) "Senderliste · Gruppen · Startauswahl" else "Senderliste · Gruppen · Beenden",
+    )
+    Column(
+        modifier
+            .padding(top = 20.dp, start = 28.dp)
+            .background(Palette.PanelDark.copy(alpha = 0.92f), RoundedCornerShape(Palette.radius + 4.dp))
+            .padding(horizontal = 18.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text("So bedienst du Live-TV", color = Palette.Text, fontSize = Type.Heading, fontWeight = Type.Strong)
+        rows.forEach { (k, v) ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                GlyphText(k, color = Palette.Accent, fontSize = Type.Label, fontWeight = Type.Strong, modifier = Modifier.width(84.dp))
+                Text(v, color = Palette.TextSoft, fontSize = Type.Label)
+            }
+        }
+    }
+}
 
 /** Infoleiste unten beim Umschalten (Einstellung „Infoleiste unten“, Aurora-Design) */
 @Composable

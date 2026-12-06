@@ -203,6 +203,40 @@ adb logcat -G 16M 2>/dev/null || true
 adb logcat -c
 : > "$QA_FILE"
 qa_stream
+
+# Aziz 06.12.: so muss die App nach einer frischen Installation sein – PIN-Abfrage aus, Infoleiste an, Start mit der
+# Auswahl Live-TV · Filme · Serien; ohne Playlist öffnen sich die Einstellungen bei „Playlists“ (ohne PIN)
+log "== Test 0: erster Start wie frisch installiert (Standardwerte, erste Einrichtung)"
+adb shell pm clear $PKG >/dev/null 2>&1 || true
+adb shell am start -W -n $PKG/.MainActivity --ez aze_test_fresh true >/dev/null
+if wait_for "STANDARD " 1 60 >/dev/null; then
+  std=$(qa | grep -o 'STANDARD .*' | tail -1)
+  log "Standardwerte: $std"   # nur ins Protokoll – GitHub zeigt je Schritt nur 10 Hinweise
+  case "$std" in *"frisch=ja"*) ;; *) fail "Test 0: App hält sich nicht für frisch installiert ($std)";; esac
+  case "$std" in *"pin=aus"*) ;; *) fail "Frisch installiert: PIN-Abfrage ist an ($std)";; esac
+  case "$std" in *"start=auswahl"*) ;; *) fail "Frisch installiert: Start nicht mit der Auswahl ($std)";; esac
+  case "$std" in *"info=leiste"*) ;; *) fail "Frisch installiert: Infoleiste nicht an ($std)";; esac
+  wait_for "SET_PANE Playlists" 1 20 >/dev/null || fail "Frisch ohne Playlist: Einstellungen öffnen sich nicht bei „Playlists“"
+  sleep 2
+  [ "$(qa | grep -o 'FOCUS .*' | tail -1)" = "FOCUS Playlists" ] || note "Erste Einrichtung" "Markierung nicht auf „Playlists“: $(qa | grep -o 'FOCUS .*' | tail -1)"
+  shot "test0-erster-start"
+  # Playlist dazu (wie „Speichern und laden“) → „Los geht's“ führt zur Startauswahl, Einstellungen dort ohne PIN
+  adb shell am force-stop $PKG
+  adb shell am start -W -n $PKG/.MainActivity --ez aze_test_fresh true --es aze_test_playlist "http://10.0.2.2:8090/list.m3u" >/dev/null
+  if wait_for "START_AUSWAHL zeigt" 1 60 >/dev/null; then
+    sleep 3; shot "test0-startauswahl"
+    ns=$(count "SET_PANE")
+    for i in 1 2 3; do [ "$(qa | grep -o 'FOCUS .*' | tail -1)" = "FOCUS Einstellungen" ] && break; adb shell input keyevent KEYCODE_DPAD_DOWN; sleep 1; done
+    if [ "$(qa | grep -o 'FOCUS .*' | tail -1)" = "FOCUS Einstellungen" ]; then
+      adb shell input keyevent KEYCODE_DPAD_CENTER
+      wait_for "SET_PANE" $((ns+1)) 10 >/dev/null || fail "Frisch installiert: Einstellungen öffnen sich nicht ohne PIN"
+      sleep 1; shot "test0-einstellungen-ohne-pin"
+    else note "Erste Einrichtung" "„Einstellungen“ in der Startauswahl nicht erreicht: $(qa | grep -o 'FOCUS .*' | tail -1)"; fi
+  else fail "Frisch installiert mit Playlist: Startauswahl erscheint nicht"; fi
+else fail "Test 0: keine STANDARD-Zeile (App startet nicht?)"; fi
+alive || fail "Test 0: App nicht mehr da"
+adb shell am force-stop $PKG; sleep 1
+
 adb shell am start -W -n $PKG/.MainActivity --es aze_test_playlist "http://10.0.2.2:8090/list.m3u"
 
 log "== Test 1: normaler Sender startet und läuft ruhig"

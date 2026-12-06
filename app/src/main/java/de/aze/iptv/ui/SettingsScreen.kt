@@ -87,6 +87,8 @@ fun SettingsScreen(app: AppController, onClose: () -> Unit, onOpenVod: (de.aze.i
     // der Rückkehr wieder im selben Bereich landet statt ganz oben
     // Selbsttest-App: der Bereich „Selbsttest“ steht ganz oben und ist gleich gewählt
     var cat by remember { mutableStateOf(if (BuildConfig.SELFTEST) 0 else 1) }
+    // Erste Einrichtung (geöffnet ohne Playlist): sobald eine Playlist da ist, oben „Los geht's“ zeigen
+    val firstSetup = remember { !app.hasAnySource }
     // Der Inhalt rechts folgt dem Fokus mit 0,1 s Verzögerung: beim schnellen Blättern durch die Bereiche wird
     // nicht jeder Bereich komplett aufgebaut (auf langsamen Sticks hakte ▲▼ dadurch). Antippen/OK zeigt sofort.
     var shownCat by remember { mutableStateOf(cat) }
@@ -158,7 +160,9 @@ fun SettingsScreen(app: AppController, onClose: () -> Unit, onOpenVod: (de.aze.i
     LaunchedEffect(Unit) {
         val back = visited[0] && !onTv
         visited[0] = true
-        if (back) {
+        // Noch keine Playlist: Markierung gleich auf „Playlists“ (dort steht, wie man eine hinzufügt) –
+        // „Fernsehen“ führt dann nirgendwohin
+        if (back || !app.hasAnySource) {
             androidx.compose.runtime.withFrameNanos { }
             if (runCatching { catFocus.requestFocus() }.isSuccess) return@LaunchedEffect
         }
@@ -261,6 +265,8 @@ fun SettingsScreen(app: AppController, onClose: () -> Unit, onOpenVod: (de.aze.i
                 "Playlists" -> {
                     // Neu ohne Liste: erst „Willkommen“ und der leichteste Weg (Handy-Eingabe), dann die Playlists
                     if (!app.hasAnySource) { WelcomeSection(); PhoneInputSection(app) }
+                    // Erste Playlist gerade eingerichtet: klarer Weg zum Schauen
+                    if (firstSetup && app.hasAnySource) ReadySection(app, onGo = onClose)
                     PlaylistSection(app)
                     if (app.hasAnySource) PhoneInputSection(app)
                     RefreshSection(app)
@@ -515,6 +521,49 @@ private fun WelcomeSection() {
     }
 }
 
+/**
+ * Erste Playlist eingerichtet (Aziz 06.12.: wer sich nicht auskennt, soll ohne Umwege zum Schauen kommen) –
+ * „Los geht's“ führt zur Startauswahl bzw. ins Fernsehen und bekommt die Markierung, sobald die Liste geladen ist.
+ */
+@Composable
+private fun ReadySection(app: AppController, onGo: () -> Unit) {
+    val go = remember { FocusRequester() }
+    val loading = app.loading
+    val channels = app.lineup.all.size
+    Section("Fertig eingerichtet", startOpen = true) {
+        if (loading) {
+            LoadingHint("Deine Playlist wird geladen …")
+        } else {
+            Text(
+                if (channels > 0) "$channels Sender geladen – viel Spaß!" else "Die Playlist ist gespeichert.",
+                color = Palette.Text, fontSize = Type.Title, fontWeight = Type.Strong,
+            )
+            if (channels == 0) {
+                Text(
+                    "Erscheinen keine Sender, unten bei der Playlist „Ändern“ wählen und Link bzw. Login prüfen.",
+                    color = Palette.TextMuted, fontSize = Type.Hint,
+                )
+            }
+            TvButton(
+                "Los geht's", icon = LineIcon.PLAY, modifier = Modifier.focusRequester(go),
+                onClick = { qaLog("ERSTE_EINRICHTUNG los"); onGo() },
+            )
+            Text(
+                if (app.startScreen == 1) "Weiter zur Auswahl Live-TV · Filme · Serien." else "Weiter zum Fernsehen.",
+                color = Palette.TextMuted, fontSize = Type.Hint,
+            )
+        }
+    }
+    LaunchedEffect(loading) {
+        if (loading) return@LaunchedEffect
+        // kurz warten: direkt nach „Speichern und laden“ beginnt das Laden erst – sonst spränge die Markierung hin und her
+        kotlinx.coroutines.delay(400)
+        if (app.loading) return@LaunchedEffect
+        runCatching { go.requestFocus() }
+        qaLog("ERSTE_EINRICHTUNG fertig ($channels Sender)")
+    }
+}
+
 /** Vorschau der Infoleiste auf einem bunten „Fernsehbild“ – zeigt sofort, wie durchsichtig sie ist */
 @Composable
 private fun InfoBarPreview(app: AppController) {
@@ -639,9 +688,14 @@ private fun LocksSection(app: AppController) {
 private fun PinSection(app: AppController, onChangePin: () -> Unit) {
     Section("PIN & Kinderschutz", startOpen = true) {
         Text(
-            if (app.pinIsDefault) "Die PIN ist noch 0000. Bitte eine eigene PIN festlegen."
-            else "Die Einstellungen sind mit deiner PIN geschützt.",
-            color = if (app.pinIsDefault) Palette.Accent else Palette.TextSoft,
+            when {
+                // neu installiert ist die Abfrage aus (Aziz 06.12.) – kein Mahnen, nur der Weg
+                !app.pinEnabled -> "Die PIN-Abfrage ist aus. Wer die Einstellungen schützen möchte (z. B. vor Kindern), " +
+                    "schaltet sie hier ein – die PIN ist dann ${if (app.pinIsDefault) "0000" else "deine eigene"}."
+                app.pinIsDefault -> "Die PIN ist noch 0000. Bitte eine eigene PIN festlegen."
+                else -> "Die Einstellungen sind mit deiner PIN geschützt."
+            },
+            color = if (app.pinEnabled && app.pinIsDefault) Palette.Accent else Palette.TextSoft,
             fontSize = Type.Label,
         )
         Text("PIN-Abfrage", color = Palette.TextSoft, fontSize = Type.Label, fontWeight = Type.Strong)

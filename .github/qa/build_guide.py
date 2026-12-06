@@ -96,8 +96,8 @@ CHAPTERS = [
     ]),
     ("Einstellungen", [
         ("pin", "Die PIN", [
-            "Die Einstellungen sind mit einer PIN geschützt, damit Kinder nichts verstellen.",
-            "Am Anfang ist die PIN 0000. Du kannst sie unter „PIN & Kinderschutz“ ändern.",
+            "Am Anfang öffnen sich die Einstellungen ohne PIN.",
+            "Damit Kinder nichts verstellen: unter „PIN & Kinderschutz“ die PIN-Abfrage einschalten – die PIN ist dann 0000 und lässt sich dort ändern.",
         ]),
         ("einst-start", "Übersicht", [
             "Links die Bereiche, rechts ihr Inhalt. „Fernsehen“ ganz oben bringt dich zurück zum Bild.",

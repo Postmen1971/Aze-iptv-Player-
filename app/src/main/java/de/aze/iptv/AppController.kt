@@ -1344,6 +1344,13 @@ class AppController(context: Context, outerScope: CoroutineScope) : de.aze.iptv.
     var pinEnabled by mutableStateOf(store.pinEnabled)
         private set
 
+    /** Dieser Start ist der erste nach der Installation (für den Emulator-Test der Standardwerte) */
+    val freshInstall: Boolean get() = store.freshInstall
+
+    /** Tasten-Hinweis beim ersten Live-TV steht noch aus (nur nach einer frischen Installation) */
+    val liveTipPending: Boolean get() = store.liveTip
+    fun liveTipDone() { if (store.liveTip) store.liveTip = false }
+
     fun updatePinEnabled(on: Boolean) {
         pinEnabled = on
         store.pinEnabled = on

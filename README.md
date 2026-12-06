@@ -23,7 +23,7 @@ IPTV-Player für Android (Handy, Tablet, Android TV, Fire TV Stick), ab Android 
 
 ### Version 3 – Sicherheit
 
-- Einstellungen mit **PIN** geschützt (Standard `0000`, änderbar; gespeichert nur als Prüfsumme)
+- Einstellungen auf Wunsch mit **PIN** geschützt (neu installiert aus; PIN `0000`, änderbar; gespeichert nur als Prüfsumme)
 - Playlists und Proxy-Passwort **verschlüsselt** im Android-Schlüsselspeicher (ab Android 6)
 - Links werden nur **gekürzt** angezeigt (`http://server:port/…`)
 - **Keine Backups** in die Cloud oder auf andere Geräte

@@ -171,8 +171,20 @@ class MainActivity : ComponentActivity() {
                 app.updateRecentEnabled(true)
                 app.updateRecentSeconds(5)
             }
-            // Startbildschirm: jeder Test-Start beginnt wie bisher im Live-TV, außer der Test will die Startauswahl (1)
-            app.updateStartScreen(intent?.getIntExtra("aze_test_start_screen", 0) ?: 0)
+            // Test 0 („wie frisch installiert“): keine Vorgaben, es gelten die echten Standardwerte
+            val qaFresh = intent?.getBooleanExtra("aze_test_fresh", false) == true
+            if (!qaFresh) {
+                // Startbildschirm: jeder Test-Start beginnt wie bisher im Live-TV, außer der Test will die Startauswahl (1)
+                app.updateStartScreen(intent?.getIntExtra("aze_test_start_screen", 0) ?: 0)
+                // PIN-Abfrage: in den Tests wie bisher an (sie tippen 0000), neu installiert ist sie seit 06.12. aus
+                app.updatePinEnabled(intent?.getBooleanExtra("aze_test_pin", true) ?: true)
+                // Tasten-Hinweis beim ersten Live-TV würde die Fotos der Tests verdecken
+                app.liveTipDone()
+            }
+            de.aze.iptv.ui.qaLog(
+                "STANDARD pin=${if (app.pinEnabled) "an" else "aus"} start=${if (app.startScreen == 1) "auswahl" else "live"} " +
+                    "info=${if (app.nameDisplay == 3) "leiste" else app.nameDisplay.toString()} frisch=${if (app.freshInstall) "ja" else "nein"}",
+            )
             app.testOpenSettings = intent?.getBooleanExtra("aze_test_settings", false) == true
             // Tests tippen direkt auf Knöpfe in den Abschnitten → offen lassen, außer der Test prüft das Zuklappen selbst
             de.aze.iptv.ui.testSectionsOpen = intent?.getBooleanExtra("aze_test_sections_closed", false) != true
@@ -334,7 +346,8 @@ class MainActivity : ComponentActivity() {
                 var vodSeries by remember { mutableStateOf(vodReturn?.series ?: app.testOpenSeries) }
                 // Wohin PIN/Einstellungen zurückkehren: zur Startauswahl oder ins Live-TV. Live-TV läuft unter den
                 // Einstellungen nur weiter, wenn man von dort kam (aus der Startauswahl heraus startet kein Sender).
-                var base by remember { mutableStateOf(if (screen == Screen.HOME) Screen.HOME else Screen.PLAYER) }
+                // Erster Start ohne Playlist mit Startauswahl: nach dem Einrichten führt „Los geht's“/Zurück zur Auswahl
+                var base by remember { mutableStateOf(if (screen == Screen.HOME || (screen == Screen.SETTINGS && app.startScreen == 1)) Screen.HOME else Screen.PLAYER) }
                 // Selbsttest-App: während der Zufallstasten keine Einstellungen, kein Filme/Serien, kein App-Ende
                 val blocked = { BuildConfig.SELFTEST && de.aze.iptv.selftest.SelfTest.blockNav }
                 val openSettings = {

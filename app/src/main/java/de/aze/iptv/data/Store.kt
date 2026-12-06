@@ -9,7 +9,24 @@ class Store(context: Context) {
 
     private val prefs = context.getSharedPreferences("aze", Context.MODE_PRIVATE)
 
+    /** Frisch installiert: noch nie etwas gespeichert (vor den einmaligen Umstellungen unten gemessen) */
+    val freshInstall: Boolean = prefs.all.isEmpty()
+
     init {
+        // Aziz 06.12.: Standardwerte für NEUE Installationen – PIN-Abfrage aus (PIN bleibt 0000, selbst einschaltbar),
+        // Start mit der Auswahl Live-TV · Filme · Serien. Wer die App schon hat, behält, was bisher galt: nie geänderte
+        // Werte werden dort mit dem alten Standard festgeschrieben (PIN an, gleich Live-TV).
+        if (!prefs.getBoolean("defaults2", false)) {
+            val e = prefs.edit()
+            if (!freshInstall) {
+                if (!prefs.contains("pinEnabled")) e.putBoolean("pinEnabled", true)
+                if (!prefs.contains("startScreen")) e.putInt("startScreen", 0)
+            } else {
+                // Neue Nutzer: beim ersten Live-TV einmal kurz die wichtigsten Tasten zeigen
+                e.putBoolean("liveTip", true)
+            }
+            e.putBoolean("defaults2", true).apply()
+        }
         Secure.init(context)
         // Einmalig: ältere, langsam verschlüsselte Werte auf die schnelle Verschlüsselung umstellen
         if (!prefs.getBoolean("enc2Done", false)) {
@@ -272,9 +289,14 @@ class Store(context: Context) {
         get() = prefs.getBoolean("trailerExternal2", false)
         set(v) = prefs.edit().putBoolean("trailerExternal2", v).apply()
 
-    /** PIN-Abfrage vor den Einstellungen (an/aus). */
+    /** Beim ersten Live-TV nach der Installation die wichtigsten Tasten zeigen (einmal) */
+    var liveTip: Boolean
+        get() = prefs.getBoolean("liveTip", false)
+        set(v) = prefs.edit().putBoolean("liveTip", v).apply()
+
+    /** PIN-Abfrage vor den Einstellungen (an/aus). Neu installiert: aus (Aziz 06.12.), bestehende Installationen s. init. */
     var pinEnabled: Boolean
-        get() = prefs.getBoolean("pinEnabled", true)
+        get() = prefs.getBoolean("pinEnabled", false)
         set(v) = prefs.edit().putBoolean("pinEnabled", v).apply()
 
     /** Ausgeblendete Film-/Serien-Kategorien: Einträge "playlistId|m|kategorieId" bzw. "|s|" für Serien. */
@@ -312,11 +334,11 @@ class Store(context: Context) {
         set(v) = prefs.edit().putBoolean("recentEnabled", v).apply()
 
     /**
-     * Startbildschirm (Aziz 02.12.): 0 = gleich Live-TV (wie bisher), 1 = erst die Auswahl Live-TV / Filme / Serien
-     * (dabei läuft noch kein Sender).
+     * Startbildschirm (Aziz 02.12.): 0 = gleich Live-TV, 1 = erst die Auswahl Live-TV / Filme / Serien
+     * (dabei läuft noch kein Sender). Neu installiert: die Auswahl (Aziz 06.12.), bestehende Installationen s. init.
      */
     var startScreen: Int
-        get() = prefs.getInt("startScreen", 0)
+        get() = prefs.getInt("startScreen", 1)
         set(v) = prefs.edit().putInt("startScreen", v).apply()
 
     /** Verlauf einmal aus „Weiterschauen“ vorbelegt */
