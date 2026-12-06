@@ -218,7 +218,13 @@ if wait_for "STANDARD " 1 60 >/dev/null; then
   case "$std" in *"info=leiste"*) ;; *) fail "Frisch installiert: Infoleiste nicht an ($std)";; esac
   wait_for "SET_PANE Playlists" 1 20 >/dev/null || fail "Frisch ohne Playlist: Einstellungen öffnen sich nicht bei „Playlists“"
   sleep 2
-  [ "$(qa | grep -o 'FOCUS .*' | tail -1)" = "FOCUS Playlists" ] || note "Erste Einrichtung" "Markierung nicht auf „Playlists“: $(qa | grep -o 'FOCUS .*' | tail -1)"
+  # Bereiche links heißen im Test „SET …“; direkt nach dem Hochfahren ist der Emulator (Handy) im Touch-Modus –
+  # dann ist noch gar nichts markiert (auf dem Fernseher gibt es den Touch-Modus nicht)
+  f0=$(qa | grep -o 'FOCUS .*' | tail -1)
+  case "$f0" in
+    "FOCUS SET Playlists"|"") log "Erste Einrichtung: Markierung ${f0:-noch keine (Touch-Modus nach dem Hochfahren)}";;
+    *) note "Erste Einrichtung" "Markierung nicht auf „Playlists“: $f0";;
+  esac
   shot "test0-erster-start"
   # Playlist dazu (wie „Speichern und laden“) → „Los geht's“ führt zur Startauswahl, Einstellungen dort ohne PIN
   adb shell am force-stop $PKG
@@ -226,7 +232,9 @@ if wait_for "STANDARD " 1 60 >/dev/null; then
   if wait_for "START_AUSWAHL zeigt" 1 60 >/dev/null; then
     sleep 3; shot "test0-startauswahl"
     ns=$(count "SET_PANE")
-    for i in 1 2 3; do [ "$(qa | grep -o 'FOCUS .*' | tail -1)" = "FOCUS Einstellungen" ] && break; adb shell input keyevent KEYCODE_DPAD_DOWN; sleep 1; done
+    # Handy hochkant: Live-TV, Filme, Serien untereinander, darunter „Einstellungen“; der erste ▼ im Touch-Modus
+    # schaltet nur die Markierung ein → bis zu 5×
+    for i in 1 2 3 4 5; do [ "$(qa | grep -o 'FOCUS .*' | tail -1)" = "FOCUS Einstellungen" ] && break; adb shell input keyevent KEYCODE_DPAD_DOWN; sleep 1; done
     if [ "$(qa | grep -o 'FOCUS .*' | tail -1)" = "FOCUS Einstellungen" ]; then
       adb shell input keyevent KEYCODE_DPAD_CENTER
       wait_for "SET_PANE" $((ns+1)) 10 >/dev/null || fail "Frisch installiert: Einstellungen öffnen sich nicht ohne PIN"
