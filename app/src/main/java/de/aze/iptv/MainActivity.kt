@@ -364,7 +364,9 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 // Startauswahl eingestellt: Zurück ganz hinaus (Live-TV aus den Gruppen, Filme/Serien aus dem Menü) → Auswahl
-                val goHome: (() -> Unit)? = if (app.startScreen == 1) ({ base = Screen.HOME; screen = Screen.HOME }) else null
+                // Selbsttest-App: während der Zufallstasten nicht zur Auswahl (neu installiert ist „Erst die Auswahl“ Standard –
+                // die Zufallstasten sollen im Live-TV bleiben wie bisher)
+                val goHome: (() -> Unit)? = if (app.startScreen == 1) ({ if (!blocked()) { base = Screen.HOME; screen = Screen.HOME } }) else null
                 // Aziz 05.12.: nach einem Erwachsenen- oder gesperrten Sender zeigte Android beim Zurückholen der App kurz
                 // das letzte Fernsehbild als Standbild – das ist Androids eigenes Foto für die App-Übersicht, aufgenommen
                 // beim Verlassen (vor onStop, also bevor die App das Bild wegräumen kann). Solange so ein Sender läuft,
