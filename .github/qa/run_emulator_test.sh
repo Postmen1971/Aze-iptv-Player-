@@ -574,6 +574,8 @@ if [ "$(count "FOCUS VOD_SUCHE")" -gt "$nf" ]; then
     nh=$(count "KATEGORIE_AUSGEBLENDET")
     adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 2   # Abbrechen
     [ "$(count "KATEGORIE_AUSGEBLENDET")" -eq "$nh" ] || fail "Ausblenden-Rückfrage: „Abbrechen“ hat trotzdem ausgeblendet"
+    # die Kategorie bleibt hinter dem Fenster markiert (kein neues FOCUS) – ▼ muss zur nächsten Kategorie gehen
+    adb shell input keyevent KEYCODE_DPAD_DOWN; sleep 1.2
     qa | grep -o "FOCUS .*" | tail -1 | grep -q "^FOCUS K " || fail "Nach „Abbrechen“ keine Markierung in den Kategorien ($(qa | grep -o 'FOCUS .*' | tail -1))"
   else fail "Filme: OK lang auf einer Kategorie fragt nicht „ausblenden?“ ($(qa | grep -E 'FOCUS |KATEGORIE_EIGENE' | tail -2 | tr '\n' ' '))"; fi
   [ "$(count "VOD_SUCHE_LANG")" -eq 0 ] || fail "Filme: OK lang öffnet noch die Suche"
@@ -1172,10 +1174,12 @@ for i in 1 2 3 4 5 6; do adb shell input keyevent KEYCODE_DPAD_LEFT; sleep 1.2; 
 qa | grep -o "FOCUS .*" | tail -1 | grep -q "^FOCUS V ${w2:-2}$" || fail "Fernseher: ◀ in den Details führt nicht zurück zur Kachel ($(qa | grep -o 'FOCUS .*' | tail -1))"
 sleep 1; shot "test15-tv-zurueck-kacheln"
 # Suche (Suchzeile ganz oben über den Kategorien): das Fenster steht oben, die Tastatur unten verdeckt es nicht
-adb shell input keyevent KEYCODE_DPAD_LEFT; sleep 1.5
-for i in $(seq 1 14); do [ "$(qa | grep -o 'FOCUS .*' | tail -1)" = "FOCUS VOD_SUCHE" ] && break; adb shell input keyevent KEYCODE_DPAD_UP; sleep 0.8; done
+for i in 1 2 3 4; do qa | grep -o "FOCUS .*" | tail -1 | grep -qE "^FOCUS (K |VOD_SUCHE)" && break; adb shell input keyevent KEYCODE_DPAD_LEFT; sleep 1.5; done
+for i in $(seq 1 16); do [ "$(qa | grep -o 'FOCUS .*' | tail -1)" = "FOCUS VOD_SUCHE" ] && break; adb shell input keyevent KEYCODE_DPAD_UP; sleep 0.8; done
+[ "$(qa | grep -o 'FOCUS .*' | tail -1)" = "FOCUS VOD_SUCHE" ] || note "Fernseher Suche" "Suchzeile nicht erreicht: $(qa | grep -o 'FOCUS .*' | tail -1)"
+ns15=$(count "POS EINGABE KNOEPFE")
 adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 3; shot "test15-tv-suche-tastatur"
-if pos_visible "EINGABE KNOEPFE"; then
+if [ "$(count "POS EINGABE KNOEPFE")" -gt "$ns15" ]; then
   WH=$(scr); H=${WH#*x}
   ky=$(pos_xy "EINGABE KNOEPFE" | cut -d' ' -f2)
   note "Fernseher Suche" "Knöpfe der Suche bei y=${ky:-?} von $H"
@@ -1991,11 +1995,11 @@ s30=$(count "SET_PANE")
 adb shell am start -S -n $PKG/.MainActivity --es aze_test_device tv --ez aze_test_expert false --ez aze_test_pin false --ez aze_test_settings true >/dev/null
 wait_for "SET_PANE" $((s30+1)) 20 >/dev/null; sleep 4
 qa | grep -o "STANDARD .*" | tail -1 | grep -q "erweitert=aus" || fail "Test 30: „Erweitert“ ist nicht aus ($(qa | grep -o 'STANDARD .*' | tail -1))"
-pos_visible "SET Erweiterte Einstellungen" || fail "Schlicht: links fehlt „Erweiterte Einstellungen“"
 shot "test30-einstellungen-schlicht"
-# Zeilen ab jetzt (POS-Meldungen aus früheren Tests mit „Erweitert“ zählen nicht)
-m30=$(qa | wc -l)
+# Zeilen ab dem Start (POS-Meldungen aus früheren Tests mit „Erweitert“ zählen nicht)
+m30=$(qa | grep -n "STANDARD .*erweitert=aus" | tail -1 | cut -d: -f1); m30=$(( ${m30:-1} - 1 ))
 since30() { qa | tail -n +$((m30+1)); }
+since30 | grep -qF "POS SET Erweiterte Einstellungen|" || fail "Schlicht: links fehlt „Erweiterte Einstellungen“"
 if focus_to "SET Bild & Ton" KEYCODE_DPAD_DOWN 14; then
   sleep 2; shot "test30-bild-ton-schlicht"
   since30 | grep -qF "POS Original|" || fail "Schlicht: in „Bild & Ton“ fehlt das Bildformat"
@@ -2019,47 +2023,57 @@ if focus_to "SET System & Info" KEYCODE_DPAD_DOWN 10; then
 else fail "Schlicht: Bereich „System & Info“ nicht erreichbar"; fi
 adb shell input keyevent KEYCODE_BACK; sleep 2
 # b) Sender und Gruppe ausblenden – langes OK, Rückfrage, „Ausblenden“
+# warten ohne Fehler-Eintrag (wait_for trägt ein Ausbleiben als Fehler ein)
+waitq() { local i; for i in $(seq 1 "$3"); do [ "$(count "$1")" -ge "$2" ] && return 0; sleep 1; done; return 1; }
 f=$(count "FIRST_FRAME")
-adb shell am start -S -n $PKG/.MainActivity --es aze_test_device tv --ez aze_test_expert false --ez aze_test_pin false >/dev/null
-sleep 3; wait_for "FIRST_FRAME" $((f+1)) 40 >/dev/null; sleep 4
-adb shell input keyevent KEYCODE_DPAD_LEFT; sleep 2    # Senderliste
-for i in 1 2 3; do qa | grep -o "FOCUS .*" | tail -1 | grep -q "^FOCUS C " && break; sleep 1; done
-nm=$(count "SENDER_MENUE")
-adb shell input keyevent --longpress KEYCODE_DPAD_CENTER; sleep 2
+adb shell am start -S -n $PKG/.MainActivity --es aze_test_device tv --ez aze_test_expert false --ez aze_test_pin false --es aze_test_play_url "http://10.0.2.2:8090/ok.ts" >/dev/null
+waitq "FIRST_FRAME" $((f+1)) 40 || note "Test 30" "Test-Sender ohne erstes Bild"; sleep 4
+mk=$(qa | wc -l)
+lastf() { qa | tail -n +$((mk+1)) | grep -o "FOCUS .*" | tail -1; }
+# in die Gruppenübersicht: ◀ bis eine Gruppe/Kopfzeile markiert ist (ein ◀ zu viel öffnet das Seitenmenü → ▶)
+for i in 1 2 3; do
+  case "$(lastf)" in "FOCUS G "*|"FOCUS P "*) break;; "FOCUS M "*) adb shell input keyevent KEYCODE_DPAD_RIGHT; sleep 1.5; break;; esac
+  adb shell input keyevent KEYCODE_DPAD_LEFT; sleep 2
+done
+focus_to "P Alle Playlists" KEYCODE_DPAD_UP 60 >/dev/null
 chname=""
-if wait_for "SENDER_MENUE" $((nm+1)) 6 >/dev/null && focus_to "A Ausblenden" KEYCODE_DPAD_DOWN 5; then
-  nq=$(count "AUSBLENDEN_FRAGE Sender")
-  adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 2
-  if [ "$(count "AUSBLENDEN_FRAGE Sender")" -gt "$nq" ]; then
-    [ "$(qa | grep -o 'FOCUS .*' | tail -1)" = "FOCUS Abbrechen" ] || fail "Rückfrage Sender: „Abbrechen“ nicht vorgewählt"
-    sleep 1; shot "test30-rueckfrage-sender"
-    focus_to "Ausblenden" KEYCODE_DPAD_RIGHT 3 && adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 3
-    chname=$(qa | grep -o "SENDER_AUSGEBLENDET .*" | tail -1 | sed 's/SENDER_AUSGEBLENDET //')
-    since30 | grep -qF "SENDER_AUSGEBLENDET" || fail "Rückfrage Sender: „Ausblenden“ hat nichts getan"
-  else fail "„Ausblenden“ im Sender-Fenster fragt nicht nach"; fi
-else fail "Test 30: Sender-Fenster / „Ausblenden“ nicht erreichbar ($(qa | grep -o 'FOCUS .*' | tail -2 | tr '\n' ' '))"; fi
-adb shell input keyevent KEYCODE_DPAD_LEFT; sleep 2    # Gruppen
+if focus_to "G QA" KEYCODE_DPAD_DOWN 8; then
+  adb shell input keyevent KEYCODE_DPAD_RIGHT; sleep 2    # Sender der Gruppe
+  adb shell input keyevent KEYCODE_DPAD_DOWN; sleep 1.5
+  nm=$(count "SENDER_MENUE")
+  adb shell input keyevent --longpress KEYCODE_DPAD_CENTER; sleep 2
+  if waitq "SENDER_MENUE" $((nm+1)) 6 && focus_to "A Ausblenden" KEYCODE_DPAD_DOWN 5; then
+    nq=$(count "AUSBLENDEN_FRAGE Sender")
+    adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 2
+    if [ "$(count "AUSBLENDEN_FRAGE Sender")" -gt "$nq" ]; then
+      [ "$(qa | grep -o 'FOCUS .*' | tail -1)" = "FOCUS Abbrechen" ] || fail "Rückfrage Sender: „Abbrechen“ nicht vorgewählt"
+      sleep 1; shot "test30-rueckfrage-sender"
+      ns=$(count "SENDER_AUSGEBLENDET")
+      focus_to "Ausblenden" KEYCODE_DPAD_RIGHT 3 && adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 3
+      [ "$(count "SENDER_AUSGEBLENDET")" -gt "$ns" ] && chname=$(qa | grep -o "SENDER_AUSGEBLENDET .*" | tail -1 | sed 's/SENDER_AUSGEBLENDET //')
+      [ -n "$chname" ] || fail "Rückfrage Sender: „Ausblenden“ hat nichts getan"
+    else fail "„Ausblenden“ im Sender-Fenster fragt nicht nach"; fi
+  else fail "Test 30: Sender-Fenster / „Ausblenden“ nicht erreichbar ($(qa | grep -o 'FOCUS .*' | tail -2 | tr '\n' ' '))"; adb shell input keyevent KEYCODE_BACK; sleep 1; fi
+else fail "Test 30: Gruppe „QA“ nicht erreichbar ($(qa | grep -o 'FOCUS .*' | tail -1))"; fi
+# Gruppe: zurück in die Gruppen, „Viele Sender“ – langes OK → oben „Gruppe ausblenden“
+for i in 1 2; do qa | grep -o "FOCUS .*" | tail -1 | grep -q "^FOCUS G " && break; adb shell input keyevent KEYCODE_DPAD_LEFT; sleep 2; done
 gname=""
-for t in 1 2 3 4; do
-  qa | grep -o "FOCUS .*" | tail -1 | grep -q "^FOCUS G " || { adb shell input keyevent KEYCODE_DPAD_LEFT; sleep 1.5; }
+if focus_to "G Viele Sender" KEYCODE_DPAD_DOWN 8; then
   ng=$(count "GRUPPEN_MENUE")
   adb shell input keyevent --longpress KEYCODE_DPAD_CENTER; sleep 2
-  wait_for "GRUPPEN_MENUE" $((ng+1)) 5 >/dev/null || continue
-  if [ "$(qa | grep -o 'FOCUS .*' | tail -1)" = "FOCUS A Gruppe ausblenden" ]; then
+  if waitq "GRUPPEN_MENUE" $((ng+1)) 6; then
+    [ "$(qa | grep -o 'FOCUS .*' | tail -1)" = "FOCUS A Gruppe ausblenden" ] || fail "Gruppen-Fenster: oben nicht „Gruppe ausblenden“ ($(qa | grep -o 'FOCUS .*' | tail -1))"
     nq=$(count "AUSBLENDEN_FRAGE Gruppe")
     adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 2
     if [ "$(count "AUSBLENDEN_FRAGE Gruppe")" -gt "$nq" ]; then
       sleep 1; shot "test30-rueckfrage-gruppe"
+      ng2=$(count "GRUPPE_AUSGEBLENDET")
       focus_to "Ausblenden" KEYCODE_DPAD_RIGHT 3 && adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 3
-      gname=$(qa | grep -o "GRUPPE_AUSGEBLENDET .*" | tail -1 | sed 's/GRUPPE_AUSGEBLENDET //')
-      since30 | grep -qF "GRUPPE_AUSGEBLENDET" || fail "Rückfrage Gruppe: „Ausblenden“ hat nichts getan"
+      [ "$(count "GRUPPE_AUSGEBLENDET")" -gt "$ng2" ] && gname=$(qa | grep -o "GRUPPE_AUSGEBLENDET .*" | tail -1 | sed 's/GRUPPE_AUSGEBLENDET //')
+      [ -n "$gname" ] || fail "Rückfrage Gruppe: „Ausblenden“ hat nichts getan"
     else fail "„Gruppe ausblenden“ fragt nicht nach"; fi
-    break
-  fi
-  # Favoriten / Zuletzt gesehen: dort gibt es kein „Ausblenden“ → nächste Gruppe
-  adb shell input keyevent KEYCODE_BACK; sleep 1.5; adb shell input keyevent KEYCODE_DPAD_DOWN; sleep 1.5
-done
-[ -n "$gname" ] || fail "Test 30: keine Gruppe mit „Gruppe ausblenden“ gefunden"
+  else fail "Langes OK auf „Viele Sender“ öffnet kein Gruppen-Fenster"; fi
+else fail "Test 30: Gruppe „Viele Sender“ nicht erreichbar ($(qa | grep -o 'FOCUS .*' | tail -1))"; fi
 note "Ausblenden" "Sender: ${chname:-?} · Gruppe: ${gname:-?}"
 # c) Einblenden: Einstellungen → Live-TV → „Ausgeblendete Sender & Gruppen“ → OK auf den Sender
 s30=$(count "SET_PANE")

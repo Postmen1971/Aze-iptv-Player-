@@ -333,8 +333,8 @@ fun SettingsScreen(app: AppController, onClose: () -> Unit, onOpenVod: (de.aze.i
                 // eigener Bereich, damit man Heruntergeladenes wiederfindet (Aziz 30.11.)
                 "Downloads" -> DownloadsSection(onOpen = onOpenVod)
                 "Bild & Ton" -> {
-                    PlaybackSection(app, onEditList = { editingList = true }, part = 2)
                     PipSection(app)
+                    PlaybackSection(app, onEditList = { editingList = true }, part = 2)
                 }
                 "Fernbedienung" -> ControlsSection(app)
                 "Aussehen" -> AppearanceSection(app)
