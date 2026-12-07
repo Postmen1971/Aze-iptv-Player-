@@ -25,6 +25,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -56,6 +57,7 @@ object Tints {
     val Orange = Color(0xFFF2A65A)
     val Blue = Color(0xFF5C8DFF)
     val Grey = Color(0xFF9AA4B2)
+    val Coral = Color(0xFFFF8A65)
 }
 
 /** Hintergrund wie die Startauswahl: Grund + Verlauf + Leuchten oben links + blasses Logo unten rechts */
@@ -97,6 +99,51 @@ internal fun Modifier.glowCard(tint: Color, focused: Boolean = false, shape: Sha
             if (focused) Color.White.copy(alpha = 0.9f) else Palette.Text.copy(alpha = 0.08f),
             shape,
         )
+
+/** Schrift/Symbol auf einer Markierung im Startauswahl-Look: hell (statt dunkel auf vollem Akzent) */
+val Palette.OnFocus: Color get() = Palette.Text
+
+/**
+ * Markierung im Startauswahl-Look (app-weit, Aziz 07.12.): Farbschimmer statt voller Akzentfläche, heller Rahmen,
+ * farbiger Schatten. Nur das markierte Element zeichnet den Schatten – Listen bleiben flüssig.
+ * Das Schnellmenü behält seine eigene Markierung (Aziz: „perfekt“).
+ */
+internal fun Modifier.focusGlow(shape: Shape, tint: Color = Palette.Accent): Modifier =
+    this
+        .shadow(10.dp, shape, ambientColor = tint, spotColor = tint)
+        .background(
+            Brush.linearGradient(
+                listOf(tint.copy(alpha = 0.50f), tint.copy(alpha = 0.18f)),
+                start = Offset(0f, 0f), end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY),
+            ),
+            shape,
+        )
+        .border(2.dp, Color.White.copy(alpha = 0.9f), shape)
+
+/** Bildschirm-Hintergrund wie die Startauswahl (ohne Logo): Grund, Verlauf und weiches Leuchten oben links */
+internal fun Modifier.glowScreen(): Modifier =
+    this
+        .background(Palette.Ground)
+        .background(Palette.ScreenBrush)
+        .drawWithCache {
+            val glow = Brush.radialGradient(
+                listOf(Palette.Accent.copy(alpha = 0.16f), Color.Transparent),
+                center = Offset(0f, 0f), radius = size.width * 0.75f,
+            )
+            onDrawBehind { drawRect(glow) }
+        }
+
+/** Farbe je Eintrag im Seitenmenü – wie die Karten der Startauswahl */
+internal fun menuTint(icon: LineIcon): Color = when (icon) {
+    LineIcon.TV -> Tints.Live
+    LineIcon.MOVIE -> Tints.Film
+    LineIcon.SERIES -> Tints.Series
+    LineIcon.FOOTBALL, LineIcon.SKORTEXT -> Tints.Green
+    LineIcon.PLAYLIST -> Tints.Teal
+    LineIcon.SEARCH -> Tints.Sky
+    LineIcon.EXIT -> Palette.Error
+    else -> Tints.Grey
+}
 
 /** Leichtes Vergrößern der markierten Karte (wie die Startauswahl, nur dezenter für Listen) */
 @Composable

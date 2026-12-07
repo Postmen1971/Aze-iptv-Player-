@@ -99,7 +99,7 @@ internal fun PlaylistHeadRow(
         modifier = Modifier
             .fillMaxWidth()
             .height(40.dp + Device.touchPad)
-            .background(if (focused) Palette.GroupSelect else tint.copy(alpha = if (active) 0.16f else 0.09f), shape)
+            .then(if (focused) Modifier.focusGlow(shape, tint) else Modifier.background(tint.copy(alpha = if (active) 0.16f else 0.09f), shape))
             .padding(end = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -108,20 +108,20 @@ internal fun PlaylistHeadRow(
                 .padding(start = 6.dp, end = 10.dp)
                 .width(3.dp)
                 .height(20.dp)
-                .background(if (focused) Palette.OnAccent.copy(alpha = 0.55f) else tint, RoundedCornerShape(2.dp)),
+                .background(if (focused) Palette.OnFocus.copy(alpha = 0.85f) else tint, RoundedCornerShape(2.dp)),
         )
         Text(
             title,
-            color = if (focused) Palette.OnAccent else Palette.Text,
+            color = if (focused) Palette.OnFocus else Palette.Text,
             fontSize = 15.sp, fontWeight = FontWeight.Medium,
             maxLines = 1, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
         if (detail != null) {
-            Text(detail, color = if (focused) Palette.OnAccent else Palette.TextMuted, fontSize = 12.sp, maxLines = 1, modifier = Modifier.padding(start = 6.dp))
+            Text(detail, color = if (focused) Palette.OnFocus else Palette.TextMuted, fontSize = 12.sp, maxLines = 1, modifier = Modifier.padding(start = 6.dp))
         }
         if (arrow != null) {
-            GlyphText(arrow, color = if (focused) Palette.OnAccent else tint, fontSize = 13.sp, modifier = Modifier.padding(start = 8.dp))
+            GlyphText(arrow, color = if (focused) Palette.OnFocus else tint, fontSize = 13.sp, modifier = Modifier.padding(start = 8.dp))
         }
     }
 }
@@ -236,7 +236,7 @@ internal fun TvSlider(
         return ((kotlin.math.round((raw - range.first) / step) * step).toInt() + range.first).coerceIn(range)
     }
     val shape = RoundedCornerShape(Palette.radius + 2.dp)
-    val fg = if (focused) Palette.OnAccent else Palette.Text
+    val fg = if (focused) Palette.OnFocus else Palette.Text
     Row(
         modifier
             .widthIn(max = 560.dp)
@@ -257,7 +257,7 @@ internal fun TvSlider(
                 }
             }
             .focusable()
-            .background(if (focused) Palette.FocusBrush else androidx.compose.ui.graphics.SolidColor(Palette.Raised.copy(alpha = 0.55f)), shape)
+            .then(if (focused) Modifier.focusGlow(shape) else Modifier.background(Palette.Raised.copy(alpha = 0.55f), shape))
             .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -273,12 +273,12 @@ internal fun TvSlider(
         ) {
             val knob = 18.dp
             Box(Modifier.fillMaxWidth().height(4.dp).background(fg.copy(alpha = 0.25f), CircleShape))
-            Box(Modifier.fillMaxWidth(frac).height(4.dp).background(if (focused) Palette.OnAccent else Palette.Highlight, CircleShape))
+            Box(Modifier.fillMaxWidth(frac).height(4.dp).background(if (focused) Palette.OnFocus else Palette.Highlight, CircleShape))
             Box(
                 Modifier
                     .offset(x = (maxWidth - knob) * frac)
                     .size(knob)
-                    .background(if (focused) Palette.OnAccent else Palette.Text, CircleShape),
+                    .background(if (focused) Palette.OnFocus else Palette.Text, CircleShape),
             )
         }
         GlyphText("▶", color = fg.copy(alpha = if (value < range.last) 0.9f else 0.3f), fontSize = 13.sp)

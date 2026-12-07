@@ -152,6 +152,8 @@ fun SettingsScreen(app: AppController, onClose: () -> Unit, onOpenVod: (de.aze.i
     val hasDl = de.aze.iptv.data.Downloader.entries.isNotEmpty()
     val cats = visibleAreas(app.expertMode, hasDl)
     var helpVideo by remember { mutableStateOf<HelpVideo?>(null) }
+    // „Listen bearbeiten“: gewählte Unterkategorie (0 Live-TV, 1 Filme, 2 Serien)
+    var listsTab by remember { mutableStateOf(0) }
     LaunchedEffect(onTv, cat) { qaLog("SET_PANE " + if (onTv) "TV" else cats.getOrNull(cat)) }
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { qaLog("SET_CLOSE") } }
     helpVideo?.let { v ->
@@ -302,19 +304,26 @@ fun SettingsScreen(app: AppController, onClose: () -> Unit, onOpenVod: (de.aze.i
                     StartScreenSection(app)
                     AutostartSection(app)
                 }
-                "Live-TV" -> {
-                    HiddenLiveSection(app)
-                    FavoritesSection(app)
-                    RecentSection(app)
-                    ListEditSection(app, onEditList = { editingList = true })
-                    EpgSection(app)
-                    if (app.expertMode) ExpertBlock {
-                        PlaybackSection(app, onEditList = { editingList = true }, part = 1)
-                        LearnedChannelsSection(app)
+                // Aziz 07.12.: alles zum Ausblenden/Einblenden/Sortieren an einer Stelle – oben die Unterkategorien
+                AREA_LISTS -> {
+                    ListsTabs(app, listsTab, onTab = { listsTab = it })
+                    when (listsTab) {
+                        0 -> {
+                            HiddenLiveSection(app)
+                            ListEditSection(app, onEditList = { editingList = true })
+                            if (app.expertMode) ExpertBlock { PlaybackSection(app, onEditList = { editingList = true }, part = 1) }
+                        }
+                        1 -> HiddenVodSection(app, series = false)
+                        else -> HiddenVodSection(app, series = true)
                     }
                 }
+                "Live-TV" -> {
+                    FavoritesSection(app)
+                    RecentSection(app)
+                    EpgSection(app)
+                    if (app.expertMode) ExpertBlock { LearnedChannelsSection(app) }
+                }
                 "Filme & Serien" -> {
-                    HiddenVodSection(app)
                     VodListsSection(app)
                     if (app.expertMode) ExpertBlock {
                         VodCoverSection(app)
@@ -1519,7 +1528,7 @@ private fun AccountLight(acc: de.aze.iptv.data.AccountInfo, modifier: Modifier =
 
 /** Knöpfe „Filme-/Serien-Kategorien ausblenden“ (je Playlist) samt Dialog – im Abschnitt „Senderliste bearbeiten“. */
 @Composable
-private fun VodHideButtons(app: AppController) {
+private fun VodHideButtons(app: AppController, only: Boolean? = null) {
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     // geladene Kategorien für den Dialog: Playlist, Serien?, Kategorien
     var vod by remember { mutableStateOf<Triple<de.aze.iptv.data.PlaylistSource, Boolean, List<de.aze.iptv.data.VodCategory>>?>(null) }
@@ -1555,8 +1564,8 @@ private fun VodHideButtons(app: AppController) {
     sources.forEach { src ->
         Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             val suffix = if (sources.size > 1) " (${src.name})" else ""
-            TvButton("Filme-Kategorien ausblenden$suffix", selected = true, onClick = { open(src, false) })
-            TvButton("Serien-Kategorien ausblenden$suffix", selected = true, onClick = { open(src, true) })
+            if (only != true) TvButton("Filme-Kategorien ausblenden$suffix", selected = true, onClick = { open(src, false) })
+            if (only != false) TvButton("Serien-Kategorien ausblenden$suffix", selected = true, onClick = { open(src, true) })
         }
     }
     loading?.let { Text(it, color = Palette.TextMuted, fontSize = 13.sp) }
@@ -1606,11 +1615,14 @@ private fun HiddenLiveSection(app: AppController) {
     )
 }
 
-/** Filme & Serien: ausgeblendete Kategorien wieder einblenden (Aziz 07.12.) */
+/** Filme bzw. Serien: ausgeblendete Kategorien wieder einblenden (Aziz 07.12.) */
 @Composable
-private fun HiddenVodSection(app: AppController) {
+private fun HiddenVodSection(app: AppController, series: Boolean) {
     var askAll by remember { mutableStateOf(false) }
-    val keys = app.vodHidden
+    val kindKey = if (series) "s" else "m"
+    val kind = if (series) "Serien" else "Filmen"
+    val allKeys = app.vodHidden
+    val keys = allKeys.filter { it.split('|').getOrNull(1) == kindKey }.toSet()
     val names = app.vodHiddenNames
     // Ältere Einträge (aus dem Sammel-Dialog) haben keinen Namen gespeichert: Kategorien einmal nachladen
     LaunchedEffect(keys) {
@@ -1624,11 +1636,10 @@ private fun HiddenVodSection(app: AppController) {
         }
     }
     val multi = app.vodSources.size > 1
-    // sortiert: erst Filme, dann Serien, je Playlist, dann Name
+    // sortiert: je Playlist (bei mehreren), dann Name
     val rows = keys.map { k ->
         val parts = k.split('|')
-        val series = parts.getOrNull(1) == "s"
-        val head = (if (series) "Serien" else "Filme") + if (multi) " · " + app.playlistName(parts.getOrNull(0)) else ""
+        val head = if (multi) app.playlistName(parts.getOrNull(0)) else ""
         Triple(k, head, names[k] ?: "Kategorie ${parts.drop(2).joinToString("|")}")
     }.sortedWith(compareBy({ it.second }, { it.third.lowercase() }))
     val refocus = rememberRefocus(rows.size)
@@ -1636,12 +1647,12 @@ private fun HiddenVodSection(app: AppController) {
         if (rows.isEmpty()) {
             NothingHidden(
                 "Keine Kategorie ausgeblendet.",
-                Device.hint("Ausblenden: bei Filmen oder Serien lange OK auf eine Kategorie drücken.", "Ausblenden: bei Filmen oder Serien lange auf eine Kategorie tippen."),
+                Device.hint("Ausblenden: bei $kind lange OK auf eine Kategorie drücken.", "Ausblenden: bei $kind lange auf eine Kategorie tippen."),
             )
         } else {
             Text(Device.hint("OK auf eine Kategorie = wieder einblenden.", "Kategorie antippen = wieder einblenden."), color = Palette.TextMuted, fontSize = Type.Hint)
             rows.forEachIndexed { i, (k, head, name) ->
-                if (i == 0 || rows[i - 1].second != head) SubHead(head)
+                if (head.isNotBlank() && (i == 0 || rows[i - 1].second != head)) SubHead(head)
                 HiddenRow(name, null, true, Modifier.focusRequester(refocus.req(i))) {
                     refocus.after(i, rows.size)
                     app.showVodAgain(k)
@@ -1652,13 +1663,67 @@ private fun HiddenVodSection(app: AppController) {
         }
         if (app.expertMode) {
             SubHead("Erweitert: viele Kategorien auf einmal")
-            VodHideButtons(app)
+            VodHideButtons(app, only = series)
         }
     }
     if (askAll) ConfirmDialog(
-        "Alle Kategorien wieder einblenden?", "${rows.size} Kategorien erscheinen wieder bei Filmen und Serien.", "Einblenden", danger = false,
-        onYes = { askAll = false; app.showAllVodAgain() }, onNo = { askAll = false },
+        "Alle wieder einblenden?", "${rows.size} Kategorien erscheinen wieder bei $kind.", "Einblenden", danger = false,
+        onYes = { askAll = false; app.showVodAgain(keys) }, onNo = { askAll = false },
     )
+}
+
+/**
+ * „Listen bearbeiten“ (Aziz 07.12.): oben drei Unterkategorien Live-TV · Filme · Serien als Karten im Startauswahl-Look.
+ * Markieren wechselt sofort; ▶ aus der linken Leiste landet auf der gewählten.
+ */
+@Composable
+private fun ListsTabs(app: AppController, tab: Int, onTab: (Int) -> Unit) {
+    val slot = LocalFirstSection.current
+    val firstReq = remember(slot) { slot?.takeIf { !it.taken }?.let { it.taken = true; it.req } }
+    val vodS = app.vodHidden.count { it.split('|').getOrNull(1) == "s" }
+    val tabs = listOf(
+        Triple("Live-TV", LineIcon.TV, Tints.Live) to app.hiddenLiveCount,
+        Triple("Filme", LineIcon.MOVIE, Tints.Film) to app.vodHidden.size - vodS,
+        Triple("Serien", LineIcon.SERIES, Tints.Series) to vodS,
+    )
+    Row(horizontalArrangement = Arrangement.spacedBy(Space.M), modifier = Modifier.fillMaxWidth().padding(vertical = Space.XS)) {
+        tabs.forEachIndexed { i, (t, n) ->
+            val (label, icon, tint) = t
+            val sel = i == tab
+            Focusable(
+                modifier = Modifier.weight(1f).then(if (sel && firstReq != null) Modifier.focusRequester(firstReq) else Modifier),
+                onClick = { if (!sel) onTab(i); qaLog("LISTEN_TAB $label") },
+                onFocus = { if (!sel) { onTab(i); qaLog("LISTEN_TAB $label") } },
+                qaName = "TAB $label",
+            ) { focused ->
+                val shape = RoundedCornerShape(18.dp)
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .focusGrow(focused, 0.03f)
+                        .glowCard(tint, focused = focused, shape = shape, strength = if (sel) 1.5f else 0.6f)
+                        .heightIn(min = 52.dp + Device.touchPad)
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    if (!Device.isPhone) IconDisc(icon, tint, 34.dp, focused = focused || sel)
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            label, color = if (sel || focused) Palette.Text else Palette.TextSoft, fontSize = Type.Body,
+                            fontWeight = if (sel || focused) Type.Strong else Type.Medium, maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            if (n == 0) "nichts ausgeblendet" else "$n ausgeblendet",
+                            color = if (n > 0) Palette.TextSoft else Palette.TextMuted, fontSize = Type.Small, maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+        }
+    }
 }
 
 /** Markierung nach dem Einblenden auf den nächsten Eintrag (die Zeile verschwindet ja) */
@@ -2139,17 +2204,17 @@ private fun InputRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 56.dp)
-                .background(if (focused) Palette.Accent else Palette.Raised, RoundedCornerShape(10.dp))
+                .then(if (focused) Modifier.focusGlow(RoundedCornerShape(10.dp)) else Modifier.background(Palette.Raised, RoundedCornerShape(10.dp)))
                 .padding(horizontal = 16.dp, vertical = 8.dp),
         ) {
-            Text(label, color = if (focused) Palette.OnAccent else Palette.TextMuted, fontSize = 13.sp)
+            Text(label, color = if (focused) Palette.OnFocus else Palette.TextMuted, fontSize = 13.sp)
             val shown = when {
                 value.isEmpty() -> placeholder.ifEmpty { "–" }
                 password -> "•".repeat(value.length.coerceAtMost(12))
                 keyboard == KeyboardType.Uri -> Secure.shortUrl(value)
                 else -> value
             }
-            Text(shown, color = if (focused) Palette.OnAccent else if (value.isEmpty()) Palette.TextMuted else Palette.Text, fontSize = 17.sp, maxLines = 1)
+            Text(shown, color = if (focused) Palette.OnFocus else if (value.isEmpty()) Palette.TextMuted else Palette.Text, fontSize = 17.sp, maxLines = 1)
         }
     }
     if (editing) {
@@ -2717,6 +2782,8 @@ private fun BackupSection(app: AppController) {
 internal const val AREA_BACKUP = "Sichern & Wiederherstellen"
 /** Nur in der Selbsttest-App: Bereich ganz oben */
 internal const val AREA_SELFTEST = "Selbsttest"
+/** Aziz 07.12.: Ausblenden, Einblenden und Sortieren für Live-TV, Filme und Serien an EINER Stelle (Unterkategorien) */
+internal const val AREA_LISTS = "Listen bearbeiten"
 /** Name des Bereichs „System & Info“ (App-Update, Hilfe, Version) */
 internal const val AREA_SYSTEM = "System & Info"
 
@@ -2725,7 +2792,7 @@ internal const val AREA_SYSTEM = "System & Info"
  * „Fernsehen“ steht davor (zurück zum Bild), „Erweitert“ dahinter.
  */
 internal val SETTINGS_AREAS = (if (BuildConfig.SELFTEST) listOf(AREA_SELFTEST) else emptyList()) + listOf(
-    "Suchen", "Playlists", "Start", "Live-TV", "Filme & Serien", "Downloads", "Bild & Ton",
+    "Suchen", "Playlists", AREA_LISTS, "Start", "Live-TV", "Filme & Serien", "Downloads", "Bild & Ton",
     "Fernbedienung", "Aussehen", "PIN & Kinderschutz", AREA_BACKUP, AREA_SYSTEM,
 )
 
@@ -2737,6 +2804,7 @@ internal fun visibleAreas(expert: Boolean, hasDownloads: Boolean): List<String> 
 internal fun areaTint(area: String?): androidx.compose.ui.graphics.Color = when (area) {
     "Suchen" -> Tints.Grey
     "Playlists" -> Tints.Teal
+    AREA_LISTS -> Tints.Coral
     "Start" -> Tints.Mint
     "Live-TV" -> Tints.Live
     "Filme & Serien" -> Tints.Film
@@ -2760,12 +2828,12 @@ private fun areaValue(app: AppController, area: String): String? = when (area) {
         else -> "$n Playlists"
     }
     "Start" -> (if (app.startScreen == 0) "Gleich Live-TV" else "Erst die Auswahl") + if (app.autostart) " · Autostart an" else ""
+    AREA_LISTS -> when (val n = app.hiddenLiveCount + app.vodHidden.size) { 0 -> "Live-TV · Filme · Serien"; 1 -> "1 ausgeblendet"; else -> "$n ausgeblendet" }
     "Live-TV" -> {
         val favs = app.lineup.groups.firstOrNull { it.isFavorites }?.channels?.size ?: 0
-        val hidden = app.hiddenLiveCount
-        (if (favs == 1) "1 Favorit" else "$favs Favoriten") + if (hidden > 0) " · $hidden ausgeblendet" else ""
+        (if (favs == 1) "1 Favorit" else "$favs Favoriten") + if (app.zapInGroup) " · Zappen in der Gruppe" else ""
     }
-    "Filme & Serien" -> if (app.vodHidden.isNotEmpty()) "${app.vodHidden.size} Kategorien ausgeblendet" else "Weiterschauen ${app.vodContinue.size} · Merkliste ${app.vodWatch.size}"
+    "Filme & Serien" -> "Weiterschauen ${app.vodContinue.size} · Merkliste ${app.vodWatch.size}"
     "Downloads" -> when (val n = de.aze.iptv.data.Downloader.entries.size) { 0 -> "keine"; 1 -> "1 Download"; else -> "$n Downloads" }
     "Bild & Ton" -> app.aspectMode.label + if (app.subtitlesOn) " · Untertitel an" else ""
     "Fernbedienung" -> if (app.zapInGroup) "Zappen: nur in der Gruppe" else "Zappen: alle Sender"
@@ -2789,9 +2857,10 @@ private fun areaValue(app: AppController, area: String): String? = when (area) {
 private val CATEGORY_HINT = mapOf(
     "Suchen" to "Tippe ein Stichwort – die App zeigt dir, wo die Einstellung ist.",
     "Playlists" to "Playlist hinzufügen (auch vom Handy), ändern, neu laden – und Fernhilfe.",
+    AREA_LISTS to "Live-TV, Filme und Serien an einer Stelle: Ausgeblendetes wieder einblenden, Senderliste sortieren.",
     "Start" to "Womit die App beim Öffnen beginnt, und ob sie beim Einschalten von selbst startet.",
-    "Live-TV" to "Ausgeblendetes wieder einblenden, Favoriten, Zuletzt gesehen, Senderliste sortieren, Programm (EPG).",
-    "Filme & Serien" to "Ausgeblendete Kategorien wieder einblenden, Weiterschauen, Verlauf und Merkliste.",
+    "Live-TV" to "Favoriten, Zuletzt gesehen und Programmzeitschrift (EPG).",
+    "Filme & Serien" to "Weiterschauen, Verlauf, Merkliste und Trailer.",
     "Downloads" to "Heruntergeladene Filme und Folgen: ansehen, anhalten, löschen.",
     "Bild & Ton" to "Bildformat und Untertitel. Bild und Ton richten sich sonst nach deinem Gerät.",
     "Fernbedienung" to "Zappen und die Infoleiste beim Umschalten.",
@@ -2805,8 +2874,9 @@ private val CATEGORY_HINT = mapOf(
 /** Mit „Erweiterte Einstellungen“: was zusätzlich in den Bereichen steht */
 private val CATEGORY_HINT_EXPERT = mapOf(
     "Playlists" to "Playlist hinzufügen (auch vom Handy), neu laden, Fernhilfe – erweitert: freie Sender, YouTube.",
-    "Live-TV" to "Ausgeblendetes, Favoriten, Zuletzt gesehen, sortieren, EPG – erweitert: am Handy/PC bearbeiten, Fußball-Sender.",
-    "Filme & Serien" to "Ausgeblendete Kategorien, Weiterschauen – erweitert: Cover, IMDb, viele Kategorien auf einmal ausblenden.",
+    AREA_LISTS to "Ausgeblendetes, Senderliste sortieren – erweitert: am Handy/PC bearbeiten, viele auf einmal ausblenden.",
+    "Live-TV" to "Favoriten, Zuletzt gesehen, EPG – erweitert: EPG-Quellen, Fußball-Sender.",
+    "Filme & Serien" to "Weiterschauen, Verlauf, Merkliste – erweitert: Cover, IMDb.",
     "Bild & Ton" to "Bildformat, Untertitel – erweitert: Bildqualität, 50 Hz, Puffer, Player, Multi-View, Lippensynchron.",
     "Fernbedienung" to "Zappen, Infoleiste – erweitert: Tasten belegen.",
     "Aussehen" to "Stil und Farben – erweitert: Gerät, Schnellmenü, klassische Farben, Schriftfarbe.",
@@ -2823,14 +2893,14 @@ private val SETTINGS_INDEX = listOf(
     Triple("Fernhilfe", "fernhilfe hilfe helfen andere box code", "Playlists"),
     Triple("Startbildschirm", "start startbildschirm startseite auswahl öffnen beginnen live-tv filme serien home", "Start"),
     Triple("Autostart", "autostart start einschalten", "Start"),
-    Triple("Ausgeblendete Sender & Gruppen wieder einblenden", "einblenden ausgeblendet ausblenden verstecken versteckt wieder zeigen sender gruppe kanal", "Live-TV"),
-    Triple("Senderliste sortieren / umbenennen", "sortieren reihenfolge verschieben umbenennen gruppe kategorie senderliste", "Live-TV"),
-    Triple("Senderliste am Handy/PC bearbeiten", "pc computer browser handy bearbeiten", "Live-TV"),
+    Triple("Ausgeblendete Sender & Gruppen wieder einblenden", "einblenden ausgeblendet ausblenden verstecken versteckt wieder zeigen sender gruppe kanal liste", AREA_LISTS),
+    Triple("Senderliste sortieren / umbenennen", "sortieren reihenfolge verschieben umbenennen gruppe kategorie senderliste liste", AREA_LISTS),
+    Triple("Senderliste am Handy/PC bearbeiten", "pc computer browser handy bearbeiten", AREA_LISTS),
     Triple("Favoriten", "favorit stern nummer", "Live-TV"),
     Triple("Zuletzt gesehen", "zuletzt gesehen verlauf letzte sender geschaut favoriten übernehmen", "Live-TV"),
     Triple("Programmzeitschrift (EPG)", "epg programm sendung zeitschrift", "Live-TV"),
     Triple("Gelernte Fußball-Sender", "fußball fussball liveonsat gelernt tv-plan", "Live-TV"),
-    Triple("Ausgeblendete Kategorien wieder einblenden", "kategorie land ausblenden einblenden ausgeblendet versteckt filme serien", "Filme & Serien"),
+    Triple("Ausgeblendete Kategorien wieder einblenden", "kategorie land ausblenden einblenden ausgeblendet versteckt filme serien liste", AREA_LISTS),
     Triple("Weiterschauen, Verlauf & Merkliste leeren", "weiterschauen merkliste vormerken leeren löschen angefangen verlauf", "Filme & Serien"),
     Triple("Cover schneller laden", "cover bild poster tmdb schnell langsam", "Filme & Serien"),
     Triple("IMDb-Bewertung", "imdb bewertung sterne omdb", "Filme & Serien"),
@@ -2943,6 +3013,7 @@ private fun GuideSection() {
 private val CATEGORY_ICON = mapOf(
     "Suchen" to LineIcon.SEARCH,
     "Playlists" to LineIcon.PLAYLIST,
+    AREA_LISTS to LineIcon.EYE,
     "Start" to LineIcon.HOME,
     "Live-TV" to LineIcon.GUIDE,
     "Filme & Serien" to LineIcon.MOVIE,

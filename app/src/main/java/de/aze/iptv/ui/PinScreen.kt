@@ -72,7 +72,7 @@ fun PinScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Palette.ScreenBrush)
+            .glowScreen()
             .onKeyEvent { e ->
                 if (e.type != KeyEventType.KeyDown) return@onKeyEvent false
                 val code = e.nativeKeyEvent.keyCode
@@ -130,12 +130,12 @@ fun PinScreen(
                                 Box(
                                     modifier = Modifier
                                         .size(width = 76.dp, height = if (low) 44.dp else 56.dp)
-                                        .background(if (focused) Palette.Accent else Palette.Raised, RoundedCornerShape(12.dp)),
+                                        .then(if (focused) Modifier.focusGlow(RoundedCornerShape(12.dp)) else Modifier.background(Palette.Raised, RoundedCornerShape(12.dp))),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Text(
                                         label,
-                                        color = if (focused) Palette.OnAccent else Palette.Text,
+                                        color = if (focused) Palette.OnFocus else Palette.Text,
                                         fontSize = 22.sp,
                                         fontWeight = FontWeight.SemiBold,
                                     )

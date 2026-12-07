@@ -318,9 +318,10 @@ fun ChannelOverlay(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(38.dp + Device.touchPad)
-                                    .background(
-                                        if (focused) Palette.GroupSelect else if (i == groupIndex) Palette.Highlight.copy(alpha = 0.16f) else Palette.GroupBlue.copy(alpha = 0f),
-                                        RoundedCornerShape(Palette.radius),
+                                    // Startauswahl-Look (Aziz 07.12.): Farbschimmer + heller Rahmen statt voller Akzentfläche
+                                    .then(
+                                        if (focused) Modifier.focusGlow(RoundedCornerShape(Palette.radius), Tints.Live)
+                                        else Modifier.background(if (i == groupIndex) Palette.Highlight.copy(alpha = 0.16f) else Palette.GroupBlue.copy(alpha = 0f), RoundedCornerShape(Palette.radius)),
                                     )
                                     .padding(horizontal = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -328,13 +329,13 @@ fun ChannelOverlay(
                                 Column(modifier = Modifier.weight(1f).padding(start = 8.dp)) {
                                     GlyphText(
                                         groupLabel(g),
-                                        color = if (focused) Palette.OnAccent else Palette.TextSoft,
+                                        color = if (focused) Palette.OnFocus else Palette.TextSoft,
                                         fontSize = 15.sp, fontWeight = if (focused) FontWeight.Medium else FontWeight.Normal,
                                         maxLines = 1, overflow = TextOverflow.Ellipsis,
                                     )
                                 }
-                                if (app.isGroupLocked(g)) LineIconView(LineIcon.LOCK, if (focused) Palette.OnAccent else Palette.TextMuted, size = 15.dp, weight = 2f, modifier = Modifier.padding(end = 6.dp))
-                                Text(if (g.isRecent) "${g.channels.size}" else g.range, color = if (focused) Palette.OnAccent else Palette.TextMuted, fontSize = 13.sp)
+                                if (app.isGroupLocked(g)) LineIconView(LineIcon.LOCK, if (focused) Palette.OnFocus else Palette.TextMuted, size = 15.dp, weight = 2f, modifier = Modifier.padding(end = 6.dp))
+                                Text(if (g.isRecent) "${g.channels.size}" else g.range, color = if (focused) Palette.OnFocus else Palette.TextMuted, fontSize = 13.sp)
                             }
                         }
                     }
@@ -795,14 +796,14 @@ private fun ActionRow(label: String, icon: LineIcon, modifier: Modifier = Modifi
             Modifier
                 .fillMaxWidth()
                 .height(44.dp + Device.touchPad)
-                .then(if (focused) Modifier.background(Palette.FocusBrush, shape) else Modifier)
+                .then(if (focused) Modifier.focusGlow(shape) else Modifier)
                 .padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            LineIconView(icon, if (focused) Palette.OnAccent else Palette.Accent, size = 20.dp, weight = 1.9f)
+            LineIconView(icon, if (focused) Palette.OnFocus else Palette.Accent, size = 20.dp, weight = 1.9f)
             Text(
-                label, color = if (focused) Palette.OnAccent else Palette.Text, fontSize = 15.sp,
+                label, color = if (focused) Palette.OnFocus else Palette.Text, fontSize = 15.sp,
                 fontWeight = if (focused) FontWeight.Medium else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
@@ -814,12 +815,12 @@ private fun SmallButton(label: String, onClick: () -> Unit) {
     Focusable(onClick = onClick) { focused ->
         Text(
             label,
-            color = if (focused) Palette.OnAccent else Palette.TextSoft,
+            color = if (focused) Palette.OnFocus else Palette.TextSoft,
             fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
             modifier = Modifier
-                .background(if (focused) Palette.Accent else Palette.Raised, RoundedCornerShape(6.dp))
+                .then(if (focused) Modifier.focusGlow(RoundedCornerShape(6.dp)) else Modifier.background(Palette.Raised, RoundedCornerShape(6.dp)))
                 .padding(horizontal = 8.dp, vertical = 4.dp),
         )
     }
@@ -863,7 +864,8 @@ internal fun SideMenu(
         modifier = Modifier
             .fillMaxHeight()
             .width(236.dp)
-            .background(Palette.Ground.copy(alpha = 0.96f))
+            // Hintergrund wie die Startauswahl (weiches Leuchten oben links)
+            .glowScreen()
             .then(if (short) Modifier.verticalScroll(rememberScrollState()) else Modifier)
             .padding(start = 18.dp, end = 14.dp, top = if (short) 14.dp else 26.dp, bottom = if (short) 10.dp else 18.dp)
             .onPreviewKeyEvent { e ->
@@ -892,17 +894,20 @@ internal fun SideMenu(
                 onClick = action,
                 qaName = "M " + label,
             ) { focused ->
-                val fg = if (focused) Palette.OnAccent else if (danger) Palette.Error else Palette.TextSoft
+                val fg = if (focused) Palette.OnFocus else if (danger) Palette.Error else Palette.TextSoft
+                // Startauswahl-Look (Aziz 07.12.): jedes Ziel mit eigener Farbe, Symbol im getönten Kreis
+                val tint = menuTint(icon)
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier
                         .fillMaxWidth()
+                        .focusGrow(focused, 0.03f)
                         .height(42.dp + Device.touchPad)
-                        .then(if (focused) Modifier.background(Palette.Accent, RoundedCornerShape(12.dp)) else Modifier)
-                        .padding(horizontal = 12.dp),
+                        .then(if (focused) Modifier.focusGlow(RoundedCornerShape(14.dp), tint) else Modifier)
+                        .padding(horizontal = 8.dp),
                 ) {
-                    LineIconView(icon, fg, 20.dp)
+                    IconDisc(icon, tint, 30.dp, focused = focused)
                     Text(
                         label, color = fg, fontSize = 15.sp,
                         fontWeight = if (focused) FontWeight.SemiBold else FontWeight.Normal,

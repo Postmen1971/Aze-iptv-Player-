@@ -150,13 +150,13 @@ fun SearchOverlay(app: AppController, onClose: () -> Unit) {
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(40.dp)
-                                .background(if (focused) Palette.Accent else Palette.Panel.copy(alpha = 0f), RoundedCornerShape(10.dp))
+                                .then(if (focused) Modifier.focusGlow(RoundedCornerShape(10.dp)) else Modifier.background(Palette.Panel.copy(alpha = 0f), RoundedCornerShape(10.dp)))
                                 .padding(horizontal = 14.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
                                 "${nc.number}",
-                                color = if (focused) Palette.OnAccent else if (playing) Palette.Accent else Palette.TextSoft,
+                                color = if (focused) Palette.OnFocus else if (playing) Palette.Accent else Palette.TextSoft,
                                 fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
                                 textAlign = TextAlign.End, modifier = Modifier.width(40.dp),
                             )
@@ -164,17 +164,17 @@ fun SearchOverlay(app: AppController, onClose: () -> Unit) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     nc.channel.name,
-                                    color = if (focused) Palette.OnAccent else Palette.Text,
+                                    color = if (focused) Palette.OnFocus else Palette.Text,
                                     fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
                                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                                 )
                                 Text(
                                     nc.channel.group,
-                                    color = if (focused) Palette.OnAccent else Palette.TextMuted,
+                                    color = if (focused) Palette.OnFocus else Palette.TextMuted,
                                     fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                                 )
                             }
-                            if (nc.favorite) GlyphText("★", color = if (focused) Palette.OnAccent else Palette.Accent, fontSize = 18.sp)
+                            if (nc.favorite) GlyphText("★", color = if (focused) Palette.OnFocus else Palette.Accent, fontSize = 18.sp)
                         }
                     }
                 }

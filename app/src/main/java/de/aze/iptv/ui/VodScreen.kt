@@ -174,7 +174,7 @@ fun VodScreen(
 
     if (vodSources.isEmpty()) {
         BackHandler(onBack = onBackOut)
-        Box(Modifier.fillMaxSize().background(Palette.ScreenBrush).padding(32.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxSize().glowScreen().padding(32.dp), contentAlignment = Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Text("Noch keine Playlist vorhanden.", color = Palette.TextSoft, fontSize = 18.sp)
                 TvButton("Zurück zum Fernsehen", onClick = onExit)
@@ -698,7 +698,7 @@ private fun Browse(
 
     val ctxTouch = LocalContext.current
     val touchDevice = Device.isTouch
-    Column(Modifier.fillMaxSize().background(Palette.ScreenBrush)) {
+    Column(Modifier.fillMaxSize().glowScreen()) {
     // Tablet/Handy: Leiste oben zum Wechseln (auf dem Fernseher über ◀ im Seitenmenü)
     if (touchDevice) {
         Row(
@@ -1049,13 +1049,13 @@ private fun Browse(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .background(
+                                // Startauswahl-Look (Aziz 07.12.): Farbschimmer der Filme bzw. Serien, heller Rahmen
+                                .then(
                                     when {
-                                        focused -> Palette.Accent
-                                        isSel -> Palette.Highlight.copy(alpha = 0.16f)
-                                        else -> Color.Transparent
+                                        focused -> Modifier.focusGlow(RoundedCornerShape(10.dp), if (series) Tints.Series else Tints.Film)
+                                        isSel -> Modifier.background((if (series) Tints.Series else Tints.Film).copy(alpha = 0.18f), RoundedCornerShape(10.dp))
+                                        else -> Modifier
                                     },
-                                    RoundedCornerShape(10.dp),
                                 )
                                 .padding(horizontal = 10.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -1063,7 +1063,7 @@ private fun Browse(
                             GlyphText(
                                 c.name,
                                 // eigene Listen (Weiterschauen, Merkliste, Neu) in der Hervorhebungsfarbe
-                                color = if (focused) Palette.OnAccent else if (own) Palette.Highlight else Palette.TextSoft,
+                                color = if (focused) Palette.OnFocus else if (own) Palette.Highlight else Palette.TextSoft,
                                 fontSize = 15.sp,
                                 fontWeight = if (focused) FontWeight.Medium else FontWeight.Normal,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -1072,7 +1072,7 @@ private fun Browse(
                             if (count != null) {
                                 Text(
                                     "$count",
-                                    color = if (focused) Palette.OnAccent else Palette.TextMuted,
+                                    color = if (focused) Palette.OnFocus else Palette.TextMuted,
                                     fontSize = 13.sp,
                                     modifier = Modifier.padding(start = 6.dp),
                                 )
@@ -1118,7 +1118,7 @@ private fun Browse(
             HideConfirm(
                 kind = "Kategorie", name = c.name.trim(),
                 what = "Die Kategorie verschwindet bei ${if (series) "Serien" else "Filmen"} aus der Liste – ihre Cover werden auch nicht mehr geladen.",
-                where = de.aze.iptv.SHOW_AGAIN_VOD,
+                where = de.aze.iptv.showAgainVod(series),
                 onYes = {
                     hideAsk = null
                     val doHide = { app.hideVodCategory(srcId, series, c.id, c.name.trim()); refocusCats++ }
@@ -1161,13 +1161,12 @@ private fun VodSearchRow(kind: String, query: String?, modifier: Modifier = Modi
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(
+                .then(
                     when {
-                        focused -> Palette.Accent
-                        query != null -> Palette.Highlight.copy(alpha = 0.16f)
-                        else -> Palette.Highlight.copy(alpha = 0.07f)
+                        focused -> Modifier.focusGlow(RoundedCornerShape(10.dp), Tints.Sky)
+                        query != null -> Modifier.background(Palette.Highlight.copy(alpha = 0.16f), RoundedCornerShape(10.dp))
+                        else -> Modifier.background(Palette.Highlight.copy(alpha = 0.07f), RoundedCornerShape(10.dp))
                     },
-                    RoundedCornerShape(10.dp),
                 )
                 .padding(horizontal = 10.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -1176,7 +1175,7 @@ private fun VodSearchRow(kind: String, query: String?, modifier: Modifier = Modi
             Text(
                 if (query != null) "„$query“" else "$kind suchen",
                 color = when {
-                    focused -> Palette.OnAccent
+                    focused -> Palette.OnFocus
                     query != null -> Palette.Highlight
                     else -> Palette.TextSoft
                 },
@@ -1184,7 +1183,7 @@ private fun VodSearchRow(kind: String, query: String?, modifier: Modifier = Modi
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
-            if (query != null && focused) Text("OK ändern", color = Palette.OnAccent, fontSize = 11.sp)
+            if (query != null && focused) Text("OK ändern", color = Palette.OnFocus, fontSize = 11.sp)
         }
     }
 }
@@ -1493,18 +1492,20 @@ private fun PosterCard(
         // Fernseher (Entwurf „Filme-Übersicht neu“): Cover mit gelber Bewertung unten links, darunter der Titel in einer
         // Leiste; markiert = türkiser Rahmen, Leiste türkis, etwas größer
         Focusable(modifier = modifier, onClick = onClick, onLongClick = onLongClick, onFocus = onFocus, qaName = "V $number") { focused ->
-            val shape = RoundedCornerShape(9.dp)
+            val shape = RoundedCornerShape(10.dp)
             val ps by androidx.compose.animation.core.animateFloatAsState(if (focused) 1.06f else 1f, androidx.compose.animation.core.tween(140), label = "ps")
+            // Startauswahl-Look (Aziz 07.12.): markiert = heller Rahmen und farbiger Schatten (Filme blau, Serien violett)
+            val tint = if (series) Tints.Series else Tints.Film
             Column(
                 Modifier
                     .fillMaxWidth()
                     .graphicsLayer {
                         scaleX = ps; scaleY = ps
-                        if (focused) { shadowElevation = 18f; this.shape = shape }
+                        if (focused) { shadowElevation = 22f; this.shape = shape; ambientShadowColor = tint; spotShadowColor = tint }
                     }
                     .clip(shape)
                     .background(Palette.Raised)
-                    .then(if (focused) Modifier.border(3.dp, Palette.Accent, shape) else Modifier),
+                    .then(if (focused) Modifier.border(2.5.dp, Color.White.copy(alpha = 0.92f), shape) else Modifier),
             ) {
                 Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f), contentAlignment = Alignment.Center) {
                     Text(item.name, color = Palette.TextMuted, fontSize = 12.sp, maxLines = 4, modifier = Modifier.padding(8.dp))
@@ -1527,11 +1528,16 @@ private fun PosterCard(
                     if (resumed) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(3.dp).background(Palette.Accent))
                 }
                 Box(
-                    Modifier.fillMaxWidth().height(28.dp).background(if (focused) Palette.Accent else Palette.Raised).padding(horizontal = 8.dp),
+                    Modifier.fillMaxWidth().height(28.dp)
+                        .then(
+                            if (focused) Modifier.background(Brush.linearGradient(listOf(tint.copy(alpha = 0.75f), tint.copy(alpha = 0.35f))))
+                            else Modifier.background(Palette.Raised),
+                        )
+                        .padding(horizontal = 8.dp),
                     contentAlignment = Alignment.CenterStart,
                 ) {
                     Text(
-                        item.name, color = if (focused) Palette.OnAccent else Palette.Text,
+                        item.name, color = if (focused) Palette.OnFocus else Palette.Text,
                         fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                 }
@@ -2283,13 +2289,13 @@ private fun EpisodeRow(app: AppController, e: Episode, sourceId: String, ref: de
     // Entwurf 30.11.: Nummer im Kästchen, Titel, Dauer, rechts der Stand (ab …, Download, gesehen) – ohne Balken
     Focusable(modifier = modifier.fillMaxWidth(), onClick = { onPlay(resume) }, onLongClick = onLong, qaName = "E ${e.season}.${e.number}") { focused ->
         val shape = RoundedCornerShape(10.dp)
-        val soft = if (focused) Palette.OnAccent else Palette.TextMuted
+        val soft = if (focused) Palette.OnFocus else Palette.TextMuted
         Row(
             Modifier
                 .fillMaxWidth()
                 .heightIn(min = 46.dp + Device.touchPad)
                 .then(
-                    if (focused) Modifier.background(Palette.FocusBrush, shape)
+                    if (focused) Modifier.focusGlow(shape)
                     else Modifier.background(Palette.Panel.copy(alpha = 0.85f), shape).border(1.dp, Palette.Line.copy(alpha = 0.6f), shape),
                 )
                 .padding(start = 6.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
@@ -2297,25 +2303,25 @@ private fun EpisodeRow(app: AppController, e: Episode, sourceId: String, ref: de
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Box(
-                Modifier.width(38.dp).height(32.dp).background(if (focused) Palette.OnAccent.copy(alpha = 0.12f) else Palette.Raised, RoundedCornerShape(7.dp)),
+                Modifier.width(38.dp).height(32.dp).background(if (focused) Palette.OnFocus.copy(alpha = 0.12f) else Palette.Raised, RoundedCornerShape(7.dp)),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    "E${e.number}", color = if (focused) Palette.OnAccent else if (seen) Palette.TextMuted else Palette.TextSoft,
+                    "E${e.number}", color = if (focused) Palette.OnFocus else if (seen) Palette.TextMuted else Palette.TextSoft,
                     fontSize = 13.sp, fontWeight = if (resume > 0) FontWeight.SemiBold else FontWeight.Normal,
                 )
             }
             Text(
-                e.title.ifBlank { "Folge ${e.number}" }, color = if (focused) Palette.OnAccent else if (seen) Palette.TextSoft else Palette.Text,
+                e.title.ifBlank { "Folge ${e.number}" }, color = if (focused) Palette.OnFocus else if (seen) Palette.TextSoft else Palette.Text,
                 fontSize = 15.sp, fontWeight = if (focused) FontWeight.SemiBold else FontWeight.Normal,
                 maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
             )
             e.duration?.takeIf { it.isNotBlank() }?.let { Text(it, color = soft, fontSize = 13.sp, maxLines = 1) }
             if (resume > 0) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                LineIconView(LineIcon.PLAY, if (focused) Palette.OnAccent else Palette.Text, size = 14.dp, weight = 2f)
-                Text("ab ${fmtTime(resume)}", color = if (focused) Palette.OnAccent else Palette.Text, fontSize = 12.sp)
+                LineIconView(LineIcon.PLAY, if (focused) Palette.OnFocus else Palette.Text, size = 14.dp, weight = 2f)
+                Text("ab ${fmtTime(resume)}", color = if (focused) Palette.OnFocus else Palette.Text, fontSize = 12.sp)
             }
-            if (dl != null) GlyphText(dlShort(dl), color = if (focused) Palette.OnAccent else if (dl.state == de.aze.iptv.data.DlState.FAIL) Palette.Error else Palette.Highlight, fontSize = 12.sp)
+            if (dl != null) GlyphText(dlShort(dl), color = if (focused) Palette.OnFocus else if (dl.state == de.aze.iptv.data.DlState.FAIL) Palette.Error else Palette.Highlight, fontSize = 12.sp)
             else if (seen) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 LineIconView(LineIcon.CHECK, soft, size = 14.dp, weight = 2f)
                 Text("gesehen", color = soft, fontSize = 12.sp)

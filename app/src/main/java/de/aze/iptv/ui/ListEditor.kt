@@ -171,7 +171,7 @@ fun ListEditor(
     val selected = groups.firstOrNull { it.key == selectedKey } ?: groups.firstOrNull()
     val hidden = app.hiddenChannels
 
-    Column(Modifier.fillMaxSize().background(Palette.ScreenBrush).padding(horizontal = 20.dp, vertical = 16.dp)) {
+    Column(Modifier.fillMaxSize().glowScreen().padding(horizontal = 20.dp, vertical = 16.dp)) {
         // Kopfzeile: auf schmalen Bildschirmen (Handy, Hochformat) Knöpfe unter den Titel, sonst daneben –
         // vorher wurde der Hinweistext so schmal, dass die Kopfzeile den ganzen Bildschirm füllte (Sender-Spalte 0 px hoch)
         val narrow = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 800
@@ -393,7 +393,7 @@ private fun ManageRow(
                     .then(
                         when {
                             moving -> Modifier.background(Palette.Highlight.copy(alpha = 0.35f), shape).border(2.dp, Palette.Highlight, shape)
-                            focused -> Modifier.background(Palette.FocusBrush, shape)
+                            focused -> Modifier.focusGlow(shape)
                             active -> Modifier.background(Palette.Raised, shape)
                             else -> Modifier
                         },
@@ -402,15 +402,15 @@ private fun ManageRow(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                val fg = if (focused && !moving) Palette.OnAccent else if (visible) Palette.Text else Palette.TextMuted
+                val fg = if (focused && !moving) Palette.OnFocus else if (visible) Palette.Text else Palette.TextMuted
                 Text(
                     if (moving) "⇅" else if (visible) "☑" else "☐",
-                    color = if (focused && !moving) Palette.OnAccent else if (visible) Palette.Highlight else Palette.TextMuted,
+                    color = if (focused && !moving) Palette.OnFocus else if (visible) Palette.Highlight else Palette.TextMuted,
                     fontSize = 20.sp, fontWeight = FontWeight.SemiBold,
                 )
                 Column(Modifier.weight(1f)) {
                     Text(title, color = fg, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (subtitle.isNotEmpty()) Text(subtitle, color = if (focused && !moving) Palette.OnAccent else Palette.TextMuted, fontSize = 11.sp, maxLines = 1)
+                    if (subtitle.isNotEmpty()) Text(subtitle, color = if (focused && !moving) Palette.OnFocus else Palette.TextMuted, fontSize = 11.sp, maxLines = 1)
                 }
             }
         }

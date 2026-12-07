@@ -224,12 +224,12 @@ fun FootballGuide(
                             onLongClick = { popup = m },
                             onFocus = { selected = i },
                         ) { focused ->
-                            val fg = if (focused) Palette.OnAccent else Palette.Text
-                            val soft = if (focused) Palette.OnAccent else Palette.TextMuted
+                            val fg = if (focused) Palette.OnFocus else Palette.Text
+                            val soft = if (focused) Palette.OnFocus else Palette.TextMuted
                             Row(
                                 Modifier
                                     .fillMaxWidth()
-                                    .background(if (focused) Palette.Accent else Palette.Panel, RoundedCornerShape(7.dp))
+                                    .then(if (focused) Modifier.focusGlow(RoundedCornerShape(7.dp)) else Modifier.background(Palette.Panel, RoundedCornerShape(7.dp)))
                                     .padding(horizontal = 10.dp, vertical = 7.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -340,12 +340,12 @@ private fun MatchPopup(
                             ) { focused ->
                                 Row(
                                     Modifier.fillMaxWidth()
-                                        .background(if (focused) Palette.Accent else Palette.PanelDark, RoundedCornerShape(8.dp))
+                                        .then(if (focused) Modifier.focusGlow(RoundedCornerShape(8.dp)) else Modifier.background(Palette.PanelDark, RoundedCornerShape(8.dp)))
                                         .padding(horizontal = 12.dp, vertical = 8.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    Text("${nc.number}", color = if (focused) Palette.OnAccent else Palette.Highlight, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(52.dp))
-                                    Text(nc.channel.name, color = if (focused) Palette.OnAccent else Palette.Text, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text("${nc.number}", color = if (focused) Palette.OnFocus else Palette.Highlight, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(52.dp))
+                                    Text(nc.channel.name, color = if (focused) Palette.OnFocus else Palette.Text, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                             }
                         }
@@ -378,13 +378,13 @@ private fun MatchPopup(
                             modifier = Modifier.fillMaxWidth().then(if (i == 0) Modifier.focusRequester(first) else Modifier),
                             onClick = { onPlay(mc.channel) },
                         ) { focused ->
-                            val fg = if (focused) Palette.OnAccent else Palette.Text
+                            val fg = if (focused) Palette.OnFocus else Palette.Text
                             Column(
                                 Modifier
                                     .fillMaxWidth()
-                                    .background(
-                                        if (focused) Palette.Accent else if (mc.channel.channel.key == current) Palette.Raised else Palette.PanelDark,
-                                        RoundedCornerShape(8.dp),
+                                    .then(
+                                        if (focused) Modifier.focusGlow(RoundedCornerShape(8.dp))
+                                        else Modifier.background(if (mc.channel.channel.key == current) Palette.Raised else Palette.PanelDark, RoundedCornerShape(8.dp)),
                                     )
                                     .padding(horizontal = 12.dp, vertical = 8.dp),
                             ) {
@@ -418,9 +418,9 @@ private fun MatchPopup(
                             ) { focused ->
                                 Text(
                                     b.channel,
-                                    color = if (focused) Palette.OnAccent else Palette.TextSoft, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                    color = if (focused) Palette.OnFocus else Palette.TextSoft, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.fillMaxWidth()
-                                        .background(if (focused) Palette.Accent else Palette.PanelDark.copy(alpha = 0.5f), RoundedCornerShape(6.dp))
+                                        .then(if (focused) Modifier.focusGlow(RoundedCornerShape(6.dp)) else Modifier.background(Palette.PanelDark.copy(alpha = 0.5f), RoundedCornerShape(6.dp)))
                                         .padding(horizontal = 10.dp, vertical = 5.dp),
                                 )
                             }
@@ -483,16 +483,16 @@ fun MatchZapPanel(
                         Modifier
                             .fillMaxWidth()
                             .then(
-                                if (focused) Modifier.background(Palette.FocusBrush, RoundedCornerShape(9.dp))
+                                if (focused) Modifier.focusGlow(RoundedCornerShape(9.dp))
                                 else if (playing) Modifier.background(Palette.Raised, RoundedCornerShape(9.dp))
                                 else Modifier,
                             )
                             .padding(horizontal = 10.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text("${nc.number}", color = if (focused) Palette.OnAccent else Palette.Highlight, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(48.dp))
-                        Text(nc.channel.name, color = if (focused) Palette.OnAccent else Palette.Text, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                        if (playing) LineIconView(LineIcon.PLAY, if (focused) Palette.OnAccent else Palette.Highlight, size = 14.dp, weight = 2f)
+                        Text("${nc.number}", color = if (focused) Palette.OnFocus else Palette.Highlight, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(48.dp))
+                        Text(nc.channel.name, color = if (focused) Palette.OnFocus else Palette.Text, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                        if (playing) LineIconView(LineIcon.PLAY, if (focused) Palette.OnFocus else Palette.Highlight, size = 14.dp, weight = 2f)
                     }
                 }
             }
@@ -592,10 +592,10 @@ private fun ListingZap(
                             val known = app.losLearned.containsKey(l.lowercase())
                             GlyphText(
                                 (if (known) "★ " else "") + l,
-                                color = if (focused) Palette.OnAccent else if (i == sel) Palette.Highlight else Palette.TextSoft,
+                                color = if (focused) Palette.OnFocus else if (i == sel) Palette.Highlight else Palette.TextSoft,
                                 fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.fillMaxWidth()
-                                    .background(if (focused) Palette.Accent else if (i == sel) Palette.Accent.copy(alpha = 0.28f) else Palette.PanelDark, RoundedCornerShape(7.dp))
+                                    .then(if (focused) Modifier.focusGlow(RoundedCornerShape(7.dp)) else Modifier.background(if (i == sel) Palette.Accent.copy(alpha = 0.28f) else Palette.PanelDark, RoundedCornerShape(7.dp)))
                                     .padding(horizontal = 10.dp, vertical = 7.dp),
                             )
                         }
@@ -647,11 +647,11 @@ private fun ListingZap(
                         ) { focused ->
                             Row(
                                 Modifier.fillMaxWidth()
-                                    .background(if (focused) Palette.Accent else if (playing) Palette.Raised else Palette.PanelDark, RoundedCornerShape(7.dp))
+                                    .then(if (focused) Modifier.focusGlow(RoundedCornerShape(7.dp)) else Modifier.background(if (playing) Palette.Raised else Palette.PanelDark, RoundedCornerShape(7.dp)))
                                     .padding(horizontal = 10.dp, vertical = 7.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                val fg = if (focused) Palette.OnAccent else Palette.Text
+                                val fg = if (focused) Palette.OnFocus else Palette.Text
                                 Text("${nc.number}", color = if (focused) fg else Palette.Highlight, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(46.dp))
                                 Text(nc.channel.name, color = fg, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                                 if (nc.channel.key == learnedKey) GlyphText("★", color = if (focused) fg else Palette.Highlight, fontSize = 13.sp)

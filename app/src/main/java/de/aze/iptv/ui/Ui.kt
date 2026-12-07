@@ -295,7 +295,8 @@ fun Modifier.rowFocus(focused: Boolean, playing: Boolean, rowShape: androidx.com
     val shape = rowShape
     return when {
     focused -> when (Palette.style) {
-        AppStyle.AZE -> this.background(Palette.FocusTint, shape).border(2.dp, Palette.Accent, shape)
+        // Startauswahl-Look (Aziz 07.12., app-weit): Farbschimmer, heller Rahmen, farbiger Schatten
+        AppStyle.AZE -> this.focusGlow(shape)
         AppStyle.KINO -> this.background(Color.White.copy(alpha = 0.13f), shape).border(2.dp, Color.White.copy(alpha = 0.9f), shape)
         AppStyle.GLAS -> this
             .graphicsLayer { shadowElevation = 10f; this.shape = rowShape; clip = false }
@@ -394,7 +395,7 @@ fun TvButton(
     Focusable(modifier = modifier, onClick = onClick, qaName = label.trim()) { focused ->
         val shape = RoundedCornerShape(Palette.radius + 2.dp)
         val fg = when {
-            focused -> Palette.OnAccent
+            focused -> Palette.OnFocus
             danger -> Palette.Error
             else -> Palette.Text
         }
@@ -403,7 +404,7 @@ fun TvButton(
                 .heightIn(min = 38.dp + Device.touchPad)
                 .then(
                     when {
-                        focused -> Modifier.background(Palette.FocusBrush, shape)
+                        focused -> Modifier.focusGlow(shape)
                         selected -> Modifier
                             .background(Palette.Highlight.copy(alpha = 0.20f), shape)
                             .border(1.5.dp, Palette.Highlight.copy(alpha = 0.85f), shape)

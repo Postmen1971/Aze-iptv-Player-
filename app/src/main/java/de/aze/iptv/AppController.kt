@@ -39,8 +39,8 @@ import kotlinx.coroutines.launch
 
 /** Zentraler Zustand der App: Quellen, Senderliste, Favoriten, aktueller Sender. */
 /** Wo man Ausgeblendetes wieder einblendet (Aziz 07.12.) – steht in Meldungen und Rückfragen */
-const val SHOW_AGAIN_LIVE = "Einstellungen → Live-TV → Ausgeblendete Sender & Gruppen"
-const val SHOW_AGAIN_VOD = "Einstellungen → Filme & Serien → Ausgeblendete Kategorien"
+const val SHOW_AGAIN_LIVE = "Einstellungen → Listen bearbeiten → Live-TV"
+fun showAgainVod(series: Boolean) = "Einstellungen → Listen bearbeiten → " + if (series) "Serien" else "Filme"
 
 /** Ein ausgeblendeter Eintrag für die Einblenden-Liste: Schlüssel, Name, Zusatz (Playlist/Gruppe), Anzahl Sender */
 data class HiddenEntry(val key: String, val name: String, val sub: String, val count: Int?)
@@ -146,7 +146,7 @@ class AppController(context: Context, outerScope: CoroutineScope) : de.aze.iptv.
         if (epgLoading) { epgAgain = true; return }
         val urls = (epgFromSources() + epgExtra).distinct()
         if (urls.isEmpty()) {
-            if (!quiet) message = "Keine EPG-Quelle gefunden. Bei M3U-Listen ohne Programmdaten unter Einstellungen → Live-TV → Programmzeitschrift eine Quelle hinzufügen."
+            if (!quiet) message = "Keine EPG-Quelle gefunden. Bei M3U-Listen ohne Programmdaten unter Einstellungen → Live-TV (mit „Erweiterte Einstellungen“) eine Quelle hinzufügen."
             return
         }
         scope.launch {
@@ -550,7 +550,7 @@ class AppController(context: Context, outerScope: CoroutineScope) : de.aze.iptv.
         store.vodHidden = vodHidden
         vodHiddenNames = vodHiddenNames + (k to name)
         store.vodHiddenNames = vodHiddenNames
-        message = "„${name.trim()}“ ausgeblendet · wieder einblenden: $SHOW_AGAIN_VOD"
+        message = "„${name.trim()}“ ausgeblendet · wieder einblenden: ${showAgainVod(series)}"
     }
 
     fun showVodAgain(key: String) {
@@ -562,11 +562,13 @@ class AppController(context: Context, outerScope: CoroutineScope) : de.aze.iptv.
         store.vodHiddenNames = vodHiddenNames
     }
 
-    fun showAllVodAgain() {
-        de.aze.iptv.ui.qaLog("EINGEBLENDET alle ${vodHidden.size} Kategorien")
-        vodHidden = emptySet(); store.vodHidden = vodHidden
-        vodHiddenNames = emptyMap(); store.vodHiddenNames = vodHiddenNames
-        message = "Alle Kategorien wieder eingeblendet."
+    /** Mehrere Kategorien auf einmal wieder einblenden (z. B. alle Film-Kategorien) */
+    fun showVodAgain(keys: Set<String>) {
+        if (keys.isEmpty()) return
+        de.aze.iptv.ui.qaLog("EINGEBLENDET alle ${keys.size} Kategorien")
+        vodHidden = vodHidden - keys; store.vodHidden = vodHidden
+        vodHiddenNames = vodHiddenNames - keys; store.vodHiddenNames = vodHiddenNames
+        message = "Wieder eingeblendet."
     }
 
     /** Namen nachtragen (für ältere Einträge, die ohne Namen gespeichert wurden) */

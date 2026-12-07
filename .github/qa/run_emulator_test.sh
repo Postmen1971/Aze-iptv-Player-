@@ -855,7 +855,7 @@ open_pane() {
   last_is "SET_PANE" "SET_PANE $c"
 }
 # die 12 Bereiche seit 1.0.380 (Aziz 03.12.)
-for c in "Playlists" "Start" "Live-TV" "Filme & Serien" "Downloads" "Bild & Ton" "Fernbedienung" "Aussehen" "PIN & Kinderschutz" "Sichern & Wiederherstellen" "System & Info" "Suchen"; do
+for c in "Playlists" "Listen bearbeiten" "Start" "Live-TV" "Filme & Serien" "Downloads" "Bild & Ton" "Fernbedienung" "Aussehen" "PIN & Kinderschutz" "Sichern & Wiederherstellen" "System & Info" "Suchen"; do
   open_pane "$c" || { fail "Touch: Bereich „$c“ öffnet sich nicht ($(qa | grep SET_PANE | tail -1 | sed 's/.*: //'))"; shot "test13-bereich"; }
 done
 # Sichern: Code muss erscheinen (Bereich sicher öffnen, Knopf erst nach dem Aufbau antippen)
@@ -887,7 +887,7 @@ adb shell am start -n $PKG/.MainActivity >/dev/null; sleep 3
 open_pane "Playlists"; tap "Handy-Eingabe starten" && { sleep 2; N=$(count "OPEN_URL"); tap "🔗 Hier auf dem Gerät öffnen" || fail "Touch: Handy-Eingabe – Link nicht antippbar"
   sleep 3; [ "$(count "OPEN_URL")" -gt "$N" ] || fail "Touch: Handy-Eingabe – Link öffnet nichts"
   adb shell am start -n $PKG/.MainActivity >/dev/null; sleep 3; tap "Beenden"; }
-open_pane "Live-TV"; tap "Senderliste bearbeiten öffnen" || fail "Touch: „Senderliste bearbeiten öffnen“ nicht antippbar"
+open_pane "Listen bearbeiten"; tap "TAB Live-TV"; sleep 1; tap "Senderliste bearbeiten öffnen" || fail "Touch: „Senderliste bearbeiten öffnen“ nicht antippbar"
 sleep 3; shot "test13-senderliste"
 [ "$(count "SORT_OPEN")" -ge 1 ] || fail "Touch: Senderliste verwalten öffnet sich nicht"
 tap "›" || fail "Touch: „›“ (Sender der Kategorie) nicht antippbar"
@@ -1045,8 +1045,10 @@ if tap "⚙ Einstellungen"; then
     for i in 1 2 3; do pos_visible "ZUGANG Test-VOD" && break; adb shell input swipe $((SW*3/4)) $((SH*3/4)) $((SW*3/4)) $((SH/3)) 600; sleep 1.5; done
     shot "test14-handy-ampel"; pos_visible "ZUGANG Test-VOD" || note "Ampel" "nicht ins Bild gescrollt"; }
   # Kategorien ausblenden am Handy: der Dialog muss in die geringe Höhe passen – „Alle auswählen“ und „OK“ sichtbar
-  if open_pane "Filme & Serien"; then
-    sleep 1; kb=$(qa | grep -o "POS Filme-Kategorien ausblenden[^|]*" | tail -1 | sed 's/^POS //')
+  if open_pane "Listen bearbeiten"; then
+    tap "TAB Filme" || fail "Handy: Unterkategorie „Filme“ in „Listen bearbeiten“ nicht antippbar"
+    sleep 1.5; shot "test14-handy-listen-filme"
+    kb=$(qa | grep -o "POS Filme-Kategorien ausblenden[^|]*" | tail -1 | sed 's/^POS //')
     if [ -n "$kb" ] && tap "$kb"; then
       sleep 4; shot "test14-handy-ausblenden"
       pos_visible "Alle auswählen" || fail "Handy: im Dialog „Kategorien ausblenden“ ist „Alle auswählen“ nicht zu sehen"
@@ -1119,8 +1121,13 @@ fi
 for i in 1 2 3; do adb shell input keyevent KEYCODE_BACK; sleep 2; done
 log "Fernseher: Kategorien ausblenden – „Alle auswählen“ steht oben und hat gleich die Markierung (alles mit der Fernbedienung)"
 adb shell am start -S -n $PKG/.MainActivity --es aze_test_device tv --ez aze_test_settings true >/dev/null; sleep 6
-if focus_to "SET Filme & Serien" KEYCODE_DPAD_DOWN 14; then
+if focus_to "SET Listen bearbeiten" KEYCODE_DPAD_DOWN 14; then
   sleep 1.5; adb shell input keyevent KEYCODE_DPAD_RIGHT; sleep 1
+  # Unterkategorien: ▶ aus der linken Leiste auf „Live-TV“, nochmal ▶ = „Filme“
+  [ "$(qa | grep -o 'FOCUS .*' | tail -1)" = "FOCUS TAB Live-TV" ] || fail "Listen bearbeiten: ▶ landet nicht auf der Unterkategorie „Live-TV“ ($(qa | grep -o 'FOCUS .*' | tail -1))"
+  adb shell input keyevent KEYCODE_DPAD_RIGHT; sleep 1.5
+  [ "$(count "LISTEN_TAB Filme")" -ge 1 ] || fail "Listen bearbeiten: ▶ wechselt nicht zu „Filme“"
+  shot "test15-listen-filme"
   ok=0
   for i in $(seq 1 22); do
     # Filme oder Serien – derselbe Dialog (▼ landet je nach Breite auf dem einen oder anderen Knopf)
@@ -1140,7 +1147,7 @@ if focus_to "SET Filme & Serien" KEYCODE_DPAD_DOWN 14; then
     qa | grep -o "FOCUS .*" | tail -1 | grep -q "^FOCUS H " || fail "Fernseher: ▼ unter „Alle auswählen“ führt nicht in die Liste ($(qa | grep -o 'FOCUS .*' | tail -1))"
     adb shell input keyevent KEYCODE_BACK; sleep 2   # schließt, ohne etwas zu übernehmen
   else fail "Fernseher: Knopf „Filme-Kategorien ausblenden“ mit der Fernbedienung nicht erreicht ($(qa | grep -o 'FOCUS .*' | tail -3 | tr '\n' ' '))"; fi
-else fail "Fernseher: Bereich „Filme & Serien“ mit der Fernbedienung nicht erreicht ($(qa | grep -o 'FOCUS .*' | tail -2 | tr '\n' ' '))"; fi
+else fail "Fernseher: Bereich „Listen bearbeiten“ mit der Fernbedienung nicht erreicht ($(qa | grep -o 'FOCUS .*' | tail -2 | tr '\n' ' '))"; fi
 for i in 1 2 3; do adb shell input keyevent KEYCODE_BACK; sleep 2; done
 c=$(count "VOD_CAT")
 adb shell am start -S -n $PKG/.MainActivity --es aze_test_device tv --es aze_test_xtream "http://10.0.2.2:8090" --ez aze_test_vod true >/dev/null
@@ -2058,7 +2065,7 @@ note "Ausblenden" "Sender: ${chname:-?} · Gruppe: ${gname:-?}"
 s30=$(count "SET_PANE")
 adb shell am start -S -n $PKG/.MainActivity --es aze_test_device tv --ez aze_test_expert false --ez aze_test_pin false --ez aze_test_settings true >/dev/null
 wait_for "SET_PANE" $((s30+1)) 20 >/dev/null; sleep 4
-if focus_to "SET Live-TV" KEYCODE_DPAD_DOWN 8; then
+if focus_to "SET Listen bearbeiten" KEYCODE_DPAD_DOWN 8; then
   sleep 2; shot "test30-einblenden-liste"
   [ -z "$chname" ] || pos_visible "EIN $chname" || fail "Einblenden: „$chname“ fehlt in der Liste"
   if [ -n "$chname" ]; then
@@ -2077,7 +2084,7 @@ if focus_to "SET Live-TV" KEYCODE_DPAD_DOWN 8; then
     focus_to "Einblenden" KEYCODE_DPAD_RIGHT 3 && adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 3
     [ "$(count "EINGEBLENDET alle")" -ge 1 ] || fail "„Alle wieder einblenden“ hat nichts getan"
   else note "Einblenden" "„Alle wieder einblenden“ nicht da (nur noch ein Eintrag?) – $(qa | grep -o 'FOCUS .*' | tail -1)"; fi
-else fail "Einblenden: Bereich „Live-TV“ nicht erreichbar"; fi
+else fail "Einblenden: Bereich „Listen bearbeiten“ nicht erreichbar"; fi
 adb shell input keyevent KEYCODE_BACK; sleep 2
 # d) Filme: langes OK auf eine Kategorie → Rückfrage → ausblenden; Einstellungen → Filme & Serien → wieder einblenden
 f=$(count "FIRST_FRAME"); c=$(count "VOD_CAT")
@@ -2107,15 +2114,17 @@ if [ -n "$cname" ]; then
   s30=$(count "SET_PANE")
   adb shell am start -S -n $PKG/.MainActivity --es aze_test_device tv --ez aze_test_expert false --ez aze_test_pin false --ez aze_test_settings true >/dev/null
   wait_for "SET_PANE" $((s30+1)) 20 >/dev/null; sleep 4
-  if focus_to "SET Filme & Serien" KEYCODE_DPAD_DOWN 8; then
-    sleep 2; shot "test30-kategorien-einblenden"
-    adb shell input keyevent KEYCODE_DPAD_RIGHT; sleep 1
+  if focus_to "SET Listen bearbeiten" KEYCODE_DPAD_DOWN 8; then
+    sleep 2
+    adb shell input keyevent KEYCODE_DPAD_RIGHT; sleep 1   # Unterkategorie „Live-TV“
+    focus_to "TAB Filme" KEYCODE_DPAD_RIGHT 3 || fail "Listen bearbeiten: Unterkategorie „Filme“ nicht erreichbar ($(qa | grep -o 'FOCUS .*' | tail -1))"
+    sleep 1.5; shot "test30-kategorien-einblenden"
     if focus_to "EIN $cname" KEYCODE_DPAD_DOWN 8; then
       ne=$(count "EINGEBLENDET Kategorie")
       adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 3
       [ "$(count "EINGEBLENDET Kategorie")" -gt "$ne" ] || fail "Einblenden: OK hat die Kategorie „$cname“ nicht eingeblendet"
     else fail "Einblenden: Kategorie „$cname“ fehlt in „Ausgeblendete Kategorien“ ($(qa | grep -o 'FOCUS .*' | tail -2 | tr '\n' ' '))"; fi
-  else fail "Einblenden: Bereich „Filme & Serien“ nicht erreichbar"; fi
+  else fail "Einblenden: Bereich „Listen bearbeiten“ nicht erreichbar"; fi
   adb shell input keyevent KEYCODE_BACK; sleep 1
 fi
 adb shell wm size reset; adb shell wm density reset

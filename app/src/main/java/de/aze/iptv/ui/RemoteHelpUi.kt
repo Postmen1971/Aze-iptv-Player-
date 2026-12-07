@@ -56,7 +56,7 @@ fun RemoteHelpGuestScreen(guest: RemoteHelpGuest, onClose: () -> Unit) {
         runCatching { first.requestFocus() }
     }
     Column(
-        Modifier.fillMaxSize().background(Palette.ScreenBrush).verticalScroll(rememberScrollState())
+        Modifier.fillMaxSize().glowScreen().verticalScroll(rememberScrollState())
             .padding(horizontal = 30.dp, vertical = 24.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {

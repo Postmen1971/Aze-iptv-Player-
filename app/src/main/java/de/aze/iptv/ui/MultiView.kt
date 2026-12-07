@@ -706,17 +706,17 @@ private fun PickRow(text: String, modifier: Modifier, onClick: () -> Unit, left:
             Modifier
                 .fillMaxWidth()
                 .height(38.dp + Device.touchPad)
-                .background(if (focused) Palette.Accent else Color.Transparent, RoundedCornerShape(Palette.radius))
+                .then(if (focused) Modifier.focusGlow(RoundedCornerShape(Palette.radius)) else Modifier.background(Color.Transparent, RoundedCornerShape(Palette.radius)))
                 .padding(horizontal = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (left != null) Text(left, color = if (focused) Palette.OnAccent else Palette.TextMuted, fontSize = 13.sp, modifier = Modifier.width(44.dp))
+            if (left != null) Text(left, color = if (focused) Palette.OnFocus else Palette.TextMuted, fontSize = 13.sp, modifier = Modifier.width(44.dp))
             GlyphText(
-                text, color = if (focused) Palette.OnAccent else Palette.TextSoft, fontSize = 15.sp,
+                text, color = if (focused) Palette.OnFocus else Palette.TextSoft, fontSize = 15.sp,
                 fontWeight = if (focused) FontWeight.SemiBold else FontWeight.Normal,
                 maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
             )
-            if (right != null) Text(right, color = if (focused) Palette.OnAccent else Palette.TextMuted, fontSize = 13.sp)
+            if (right != null) Text(right, color = if (focused) Palette.OnFocus else Palette.TextMuted, fontSize = 13.sp)
         }
     }
 }
