@@ -180,10 +180,14 @@ class MainActivity : ComponentActivity() {
                 app.updatePinEnabled(intent?.getBooleanExtra("aze_test_pin", true) ?: true)
                 // Tasten-Hinweis beim ersten Live-TV würde die Fotos der Tests verdecken
                 app.liveTipDone()
+                // Erweiterte Einstellungen: die Tests bedienen auch Technik-Abschnitte → an, außer der Test prüft die
+                // schlichten Einstellungen (Aziz 07.12.)
+                app.updateExpertMode(intent?.getBooleanExtra("aze_test_expert", true) ?: true)
             }
             de.aze.iptv.ui.qaLog(
                 "STANDARD pin=${if (app.pinEnabled) "an" else "aus"} start=${if (app.startScreen == 1) "auswahl" else "live"} " +
-                    "info=${if (app.nameDisplay == 3) "leiste" else app.nameDisplay.toString()} frisch=${if (app.freshInstall) "ja" else "nein"}",
+                    "info=${if (app.nameDisplay == 3) "leiste" else app.nameDisplay.toString()} frisch=${if (app.freshInstall) "ja" else "nein"} " +
+                    "erweitert=${if (app.expertMode) "an" else "aus"}",
             )
             app.testOpenSettings = intent?.getBooleanExtra("aze_test_settings", false) == true
             // Tests tippen direkt auf Knöpfe in den Abschnitten → offen lassen, außer der Test prüft das Zuklappen selbst

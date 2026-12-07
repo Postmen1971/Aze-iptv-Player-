@@ -1,0 +1,177 @@
+package de.aze.iptv.ui
+
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+
+/**
+ * Der Look der Startauswahl (Aziz 07.12.: „das perfekte Design – bitte durch die ganze Bedienung“):
+ * weiches Leuchten im Akzentton, großes blasses Logo, runde Karten mit eigenem Farbschimmer, markierte Karte
+ * etwas größer mit hellem Rahmen und farbigem Schatten, Symbole im getönten Kreis.
+ * Nur Zeichnen – nichts wird geladen, nichts macht die App langsamer.
+ */
+object Tints {
+    val Live = Color(0xFFE5484D)
+    val Film = Color(0xFF5AA9E6)
+    val Series = Color(0xFF8E7CF8)
+    val Mint = Color(0xFF3EE6C1)
+    val Teal = Color(0xFF2EC4B6)
+    val Sky = Color(0xFF4FC3F7)
+    val Green = Color(0xFF7BD389)
+    val Rose = Color(0xFFE57EC4)
+    val Orange = Color(0xFFF2A65A)
+    val Blue = Color(0xFF5C8DFF)
+    val Grey = Color(0xFF9AA4B2)
+}
+
+/** Hintergrund wie die Startauswahl: Grund + Verlauf + Leuchten oben links + blasses Logo unten rechts */
+@Composable
+internal fun GlowBackdrop(modifier: Modifier = Modifier, logo: Boolean = true) {
+    BoxWithConstraints(modifier.fillMaxSize().background(Palette.Ground).background(Palette.ScreenBrush)) {
+        val glowRadius = with(LocalDensity.current) { (maxWidth * 0.75f).toPx() }
+        val portrait = maxHeight > maxWidth
+        Box(
+            Modifier.fillMaxSize().background(
+                Brush.radialGradient(listOf(Palette.Accent.copy(alpha = 0.16f), Color.Transparent), center = Offset(0f, 0f), radius = glowRadius),
+            ),
+        )
+        if (logo) AzeLogo(
+            if (portrait) 300.dp else 420.dp,
+            ring = Palette.Text.copy(alpha = 0.045f), orbit = Palette.Highlight.copy(alpha = 0.06f),
+            modifier = Modifier.align(Alignment.BottomEnd).offset(x = 90.dp, y = 90.dp),
+        )
+    }
+}
+
+/**
+ * Karte im Startauswahl-Stil: Fläche + Farbschimmer (oben links kräftig, nach unten rechts weg), feiner Rand;
+ * markiert: kräftigerer Schimmer, heller Rahmen, farbiger Schatten.
+ */
+internal fun Modifier.glowCard(tint: Color, focused: Boolean = false, shape: Shape = RoundedCornerShape(20.dp), strength: Float = 1f): Modifier =
+    this
+        .shadow(if (focused) 18.dp else 0.dp, shape, ambientColor = tint, spotColor = tint)
+        .clip(shape)
+        .background(Palette.Panel)
+        .background(
+            Brush.linearGradient(
+                listOf(tint.copy(alpha = (if (focused) 0.40f else 0.16f) * strength), tint.copy(alpha = 0.03f * strength), Color.Transparent),
+                start = Offset(0f, 0f), end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY),
+            ),
+        )
+        .border(
+            if (focused) 2.dp else 1.dp,
+            if (focused) Color.White.copy(alpha = 0.9f) else Palette.Text.copy(alpha = 0.08f),
+            shape,
+        )
+
+/** Leichtes Vergrößern der markierten Karte (wie die Startauswahl, nur dezenter für Listen) */
+@Composable
+internal fun Modifier.focusGrow(focused: Boolean, by: Float = 0.025f): Modifier {
+    val s by animateFloatAsState(if (focused) 1f + by else 1f, tween(140), label = "wachsen")
+    return this.graphicsLayer { scaleX = s; scaleY = s }
+}
+
+/** Symbol im getönten Kreis (wie auf den Karten der Startauswahl) */
+@Composable
+internal fun IconDisc(icon: LineIcon, tint: Color, size: Dp, focused: Boolean = false) {
+    Box(
+        Modifier.size(size).clip(CircleShape)
+            .background(tint.copy(alpha = if (focused) 0.32f else 0.20f))
+            .border(1.dp, tint.copy(alpha = if (focused) 0.75f else 0.45f), CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        LineIconView(icon, color = Color.White.copy(alpha = 0.92f), size = size * 0.52f, weight = 1.8f)
+    }
+}
+
+/** Fenster (Dialog) im Startauswahl-Stil */
+@Composable
+internal fun GlowDialog(tint: Color = Palette.Accent, onDismiss: () -> Unit, minWidth: Dp = 320.dp, maxWidth: Dp = 460.dp, spacing: Dp = 10.dp, content: @Composable ColumnScope.() -> Unit) {
+    Dialog(onDismissRequest = onDismiss) {
+        Column(
+            Modifier
+                .widthIn(min = minWidth, max = maxWidth)
+                .glowCard(tint, shape = RoundedCornerShape(24.dp), strength = 1.3f)
+                .padding(22.dp),
+            verticalArrangement = Arrangement.spacedBy(spacing),
+            content = content,
+        )
+    }
+}
+
+/**
+ * Rückfrage vor dem Ausblenden (Aziz 07.12.): „Wirklich ausblenden?“ mit dem Weg zum Wiedereinblenden.
+ * „Abbrechen“ ist vorausgewählt – ein versehentliches OK blendet nichts aus.
+ */
+@Composable
+internal fun HideConfirm(kind: String, name: String, what: String, where: String, onYes: () -> Unit, onNo: () -> Unit) {
+    val noFocus = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        qaLog("AUSBLENDEN_FRAGE $kind $name")
+        androidx.compose.runtime.withFrameNanos { }
+        runCatching { noFocus.requestFocus() }
+    }
+    GlowDialog(tint = Tints.Orange, onDismiss = { qaLog("AUSBLENDEN_NEIN"); onNo() }, maxWidth = 520.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            IconDisc(LineIcon.EYE_OFF, Tints.Orange, 48.dp)
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("$kind ausblenden?", color = Palette.TextMuted, fontSize = Type.Label)
+                Text(
+                    "„$name“", color = Palette.Text, fontSize = Type.Title, fontWeight = Type.Strong,
+                    maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                )
+            }
+        }
+        Text(what, color = Palette.TextSoft, fontSize = Type.Body)
+        // Hinweis, wo es wieder zu holen ist – als ruhige Karte, gut lesbar
+        Row(
+            Modifier.glowCard(Tints.Mint, shape = RoundedCornerShape(14.dp), strength = 0.8f).padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            LineIconView(LineIcon.EYE, Tints.Mint, size = 20.dp, weight = 1.8f)
+            Column {
+                Text("Wieder einblenden geht jederzeit:", color = Palette.TextSoft, fontSize = Type.Hint)
+                Text(where, color = Palette.Text, fontSize = Type.Label, fontWeight = Type.Medium)
+            }
+        }
+        Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            TvButton("Abbrechen", modifier = Modifier.focusRequester(noFocus), onClick = { qaLog("AUSBLENDEN_NEIN"); onNo() })
+            TvButton("Ausblenden", icon = LineIcon.EYE_OFF, onClick = { qaLog("AUSBLENDEN_JA $kind $name"); onYes() })
+        }
+    }
+}

@@ -149,24 +149,39 @@ fun ChannelOverlay(
 
     val group = groups[groupIndex.coerceIn(0, groups.lastIndex)]
 
-    // Aziz 05.12.: langes OK auf einer Gruppe → Fenster (Gruppen ausblenden, sortieren, Gruppe sperren)
+    // Aziz 05.12.: langes OK auf einer Gruppe → Fenster (Gruppe ausblenden, sortieren, Gruppe sperren)
+    // Aziz 07.12.: „Gruppe ausblenden“ blendet genau diese Gruppe aus – nach Rückfrage „Wirklich ausblenden?“ mit dem
+    // Weg zum Wiedereinblenden (Einstellungen → Live-TV → Ausgeblendete Sender & Gruppen)
     var groupActionFor by remember { mutableStateOf<Int?>(null) }
-    var showHideGroups by remember { mutableStateOf(false) }
+    var hideGroupAsk by remember { mutableStateOf<Pair<String, String>?>(null) } // Schlüssel, Name
     val gaIdx = groupActionFor
     val gaGroup = gaIdx?.let { groups.getOrNull(it) }
     if (gaIdx != null && gaGroup == null) groupActionFor = null
+    hideGroupAsk?.let { (key, name) ->
+        HideConfirm(
+            kind = "Gruppe", name = name,
+            what = "Die Gruppe verschwindet mit allen Sendern aus der Senderliste. Beim Umschalten wird sie übersprungen.",
+            where = de.aze.iptv.SHOW_AGAIN_LIVE,
+            onYes = {
+                hideGroupAsk = null
+                // wie die Einstellungen mit PIN geschützt, wenn die PIN-Abfrage an ist
+                if (app.pinEnabled) app.askPin("Gruppe ausblenden", "Mit PIN geschützt wie die Einstellungen") { app.hideGroup(key, name) }
+                else app.hideGroup(key, name)
+            },
+            onNo = { hideGroupAsk = null },
+        )
+    }
     gaGroup?.let { g ->
+        val hideKey = app.groupLockKey(g)
         GroupActions(
             name = groupLabel(g),
             count = g.channels.size,
-            lockable = app.groupLockKey(g) != null,
+            lockable = hideKey != null,
             locked = app.isGroupLocked(g),
-            onHide = {
+            onHide = if (hideKey == null) null else ({
                 groupActionFor = null
-                // wie die Einstellungen mit PIN geschützt, wenn die PIN-Abfrage an ist
-                if (app.pinEnabled) app.askPin("Gruppen ausblenden", "Mit PIN geschützt wie die Einstellungen") { showHideGroups = true }
-                else showHideGroups = true
-            },
+                hideGroupAsk = hideKey to groupLabel(g)
+            }),
             onSort = {
                 groupActionFor = null
                 val at = app.groupLockKey(g) ?: ""
@@ -177,7 +192,6 @@ fun ChannelOverlay(
             onDismiss = { groupActionFor = null },
         )
     }
-    if (showHideGroups) HideGroupsDialog(app) { showHideGroups = false }
 
     // Tablet/Handy: nach rechts wischen = eine Ebene weiter (Sender → Gruppen → Menü), nach links = zurück
     Row(
@@ -411,6 +425,7 @@ fun ChannelOverlay(
                     var ask by remember { mutableStateOf(0) } // 1 = zu Favoriten, 2 = leeren
                     // Langes OK auf einem Sender (Aziz 03.12.): erst ein kleines Fenster – Favorit oben, darunter Ausblenden
                     var actionFor by remember { mutableStateOf<Pair<de.aze.iptv.data.NumberedChannel, Int>?>(null) }
+                    var hideAsk by remember { mutableStateOf<Pair<de.aze.iptv.data.NumberedChannel, Int>?>(null) }
                     // nach Ausblenden/Entfernen verschwindet die Zeile: Markierung danach auf den Nachbarn
                     var refocus by remember { mutableStateOf<Pair<Int, Int>?>(null) } // Stelle, Anzahl vorher
                     if (group.isRecent) {
@@ -425,7 +440,7 @@ fun ChannelOverlay(
                             1 -> ConfirmDialog(
                                 "Alle zu Favoriten hinzufügen?",
                                 "Die ${group.channels.size} Sender kommen hinten an die Favoriten. Sender, die schon Favorit sind, werden übersprungen.",
-                                "Hinzufügen",
+                                "Hinzufügen", danger = false,
                                 onYes = { ask = 0; app.recentToFavorites() }, onNo = { ask = 0 },
                             )
                             2 -> ConfirmDialog(
@@ -433,6 +448,21 @@ fun ChannelOverlay(
                                 onYes = { ask = 0; app.clearRecent() }, onNo = { ask = 0 },
                             )
                         }
+                    }
+                    // Aziz 07.12.: vor dem Ausblenden fragen – mit dem Weg zum Wiedereinblenden
+                    hideAsk?.let { (nc, index) ->
+                        HideConfirm(
+                            kind = "Sender", name = nc.channel.name,
+                            what = "Der Sender verschwindet aus der Gruppe „${groupLabel(group)}“. Beim Umschalten wird er übersprungen.",
+                            where = de.aze.iptv.SHOW_AGAIN_LIVE,
+                            onYes = {
+                                hideAsk = null
+                                val doHide = { app.hideChannel(nc.channel); refocus = index to group.channels.size }
+                                if (app.pinEnabled) app.askPin("Sender ausblenden", "Mit PIN geschützt wie die Einstellungen") { doHide() }
+                                else doHide()
+                            },
+                            onNo = { hideAsk = null },
+                        )
                     }
                     actionFor?.let { (nc, index) ->
                         ChannelActions(
@@ -461,8 +491,7 @@ fun ChannelOverlay(
                             }),
                             onHide = if (group.isFavorites) null else ({
                                 actionFor = null
-                                app.hideChannel(nc.channel)
-                                refocus = index to group.channels.size
+                                hideAsk = nc to index
                             }),
                             locked = app.isChannelLocked(nc.channel),
                             onLock = { actionFor = null; app.toggleChannelLock(nc.channel) },
@@ -693,16 +722,9 @@ private fun ChannelActions(
         withFrameNanos { }
         runCatching { first.requestFocus() }
     }
-    val shape = RoundedCornerShape(16.dp)
-    androidx.compose.ui.window.Dialog(onDismissRequest = { qaLog("SENDER_MENUE zu"); onDismiss() }) {
-        Column(
-            Modifier
-                .widthIn(min = 300.dp, max = 420.dp)
-                .background(Palette.Panel, shape)
-                .border(1.dp, Palette.Line.copy(alpha = 0.6f), shape)
-                .padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
+    // Startauswahl-Look (Aziz 07.12.): Karte mit Farbschimmer
+    GlowDialog(tint = Tints.Live, onDismiss = { qaLog("SENDER_MENUE zu"); onDismiss() }, minWidth = 300.dp, maxWidth = 440.dp, spacing = 6.dp) {
+        run {
             Text(nc.channel.name, color = Palette.Text, fontSize = Type.Title, fontWeight = Type.Strong, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
                 "Nr. ${nc.number} · $groupName", color = Palette.TextMuted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -719,7 +741,7 @@ private fun ChannelActions(
             ActionRow("Abbrechen", LineIcon.CLOSE, onClick = onDismiss)
             if (onHide != null) {
                 Text(
-                    "Ausgeblendete Sender wieder einblenden: Einstellungen → Live-TV → Senderliste bearbeiten",
+                    "Ausgeblendete Sender wieder einblenden: ${de.aze.iptv.SHOW_AGAIN_LIVE}",
                     color = Palette.TextMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp),
                 )
             }
@@ -734,7 +756,7 @@ private fun GroupActions(
     count: Int,
     lockable: Boolean,
     locked: Boolean,
-    onHide: () -> Unit,
+    onHide: (() -> Unit)?,
     onSort: () -> Unit,
     onLock: () -> Unit,
     onDismiss: () -> Unit,
@@ -745,23 +767,16 @@ private fun GroupActions(
         withFrameNanos { }
         runCatching { first.requestFocus() }
     }
-    val shape = RoundedCornerShape(16.dp)
-    androidx.compose.ui.window.Dialog(onDismissRequest = { qaLog("GRUPPEN_MENUE zu"); onDismiss() }) {
-        Column(
-            Modifier
-                .widthIn(min = 300.dp, max = 420.dp)
-                .background(Palette.Panel, shape)
-                .border(1.dp, Palette.Line.copy(alpha = 0.6f), shape)
-                .padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
+    // Startauswahl-Look (Aziz 07.12.): Karte mit Farbschimmer
+    GlowDialog(tint = Tints.Sky, onDismiss = { qaLog("GRUPPEN_MENUE zu"); onDismiss() }, minWidth = 300.dp, maxWidth = 440.dp, spacing = 6.dp) {
+        run {
             Text(name, color = Palette.Text, fontSize = Type.Title, fontWeight = Type.Strong, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
                 if (count == 1) "1 Sender" else "$count Sender", color = Palette.TextMuted, fontSize = 13.sp,
                 modifier = Modifier.padding(bottom = 8.dp),
             )
-            ActionRow("Gruppen ausblenden …", LineIcon.EYE_OFF, Modifier.focusRequester(first), onHide)
-            ActionRow("Gruppen sortieren …", LineIcon.SLIDERS, onClick = onSort)
+            if (onHide != null) ActionRow("Gruppe ausblenden", LineIcon.EYE_OFF, Modifier.focusRequester(first), onHide)
+            ActionRow("Gruppen sortieren …", LineIcon.SLIDERS, if (onHide == null) Modifier.focusRequester(first) else Modifier, onClick = onSort)
             if (lockable) ActionRow(if (locked) "Sperre aufheben (PIN)" else "Gruppe mit PIN sperren", LineIcon.LOCK, onClick = onLock)
             ActionRow("Abbrechen", LineIcon.CLOSE, onClick = onDismiss)
             Text(

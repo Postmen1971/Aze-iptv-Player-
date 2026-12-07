@@ -148,7 +148,9 @@ fun SettingsScreen(app: AppController, onClose: () -> Unit, onOpenVod: (de.aze.i
     LaunchedEffect(cat) { if (shownCat != cat) { kotlinx.coroutines.delay(100); shownCat = cat } }
     // Aziz 03.12.: 12 statt 16 Bereiche, geordnet wie bei großen Apps – Häufiges oben, System & Info ganz unten.
     // In jedem Bereich steht das Wichtige oben und offen, Seltenes zugeklappt, Technik nur bei „Erweitert“.
-    val cats = SETTINGS_AREAS
+    // Aziz 07.12.: schlicht – „Downloads“ nur, wenn es Downloads gibt (oder Erweitert an ist)
+    val hasDl = de.aze.iptv.data.Downloader.entries.isNotEmpty()
+    val cats = visibleAreas(app.expertMode, hasDl)
     var helpVideo by remember { mutableStateOf<HelpVideo?>(null) }
     LaunchedEffect(onTv, cat) { qaLog("SET_PANE " + if (onTv) "TV" else cats.getOrNull(cat)) }
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { qaLog("SET_CLOSE") } }
@@ -179,7 +181,10 @@ fun SettingsScreen(app: AppController, onClose: () -> Unit, onOpenVod: (de.aze.i
     // ▶ aus der linken Leiste landet immer auf der ersten Überschrift oben im Bereich (wie bei großen Apps) –
     // nicht auf irgendeinem Knopf, der zufällig auf gleicher Höhe steht
     val firstSection = remember(shownCat, onTv) { FirstSection(FocusRequester()) }
-    Row(modifier = Modifier.fillMaxSize().background(Palette.ScreenBrush)) {
+    // Hintergrund wie die Startauswahl (Aziz 07.12.): Leuchten oben links, blasses Logo unten rechts
+    Box(Modifier.fillMaxSize()) {
+    GlowBackdrop()
+    Row(modifier = Modifier.fillMaxSize()) {
         // Linke Leiste scrollt mit (auf manchen Fernsehern passten nicht alle Bereiche auf den Bildschirm)
         if (!narrow || !paneOpen) Column(
             modifier = Modifier
@@ -189,7 +194,7 @@ fun SettingsScreen(app: AppController, onClose: () -> Unit, onOpenVod: (de.aze.i
                     else Modifier.width(minOf(300, (setCfg.screenWidthDp * 0.38f).toInt()).dp),
                 )
                 .fillMaxHeight()
-                .background(Palette.PanelDark)
+                .background(Palette.PanelDark.copy(alpha = 0.55f))
                 .verticalScroll(rememberScrollState())
                 // ▶ direkt nach ▼ (Inhalt noch vom vorigen Bereich): erst den richtigen Bereich zeigen
                 .onPreviewKeyEvent { e ->
@@ -213,17 +218,28 @@ fun SettingsScreen(app: AppController, onClose: () -> Unit, onOpenVod: (de.aze.i
                     Text("Version ${BuildConfig.VERSION_NAME}", color = Palette.TextMuted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
-            CategoryItem("Fernsehen", selected = false, icon = LineIcon.TV, value = "zurück zum Bild", modifier = Modifier.focusRequester(firstFocus), onFocus = { if (inLeft && app.hasAnySource) onTv = true; inLeft = true }, onClick = onClose)
+            CategoryItem("Fernsehen", selected = false, icon = LineIcon.TV, tint = Tints.Live, value = "zurück zum Bild", modifier = Modifier.focusRequester(firstFocus), onFocus = { if (inLeft && app.hasAnySource) onTv = true; inLeft = true }, onClick = onClose)
             cats.forEachIndexed { i, name ->
                 // gewählter Bereich nur markiert, solange nicht „Fernsehen“ den Fokus hat (sonst zwei Markierungen gleichzeitig)
-                CategoryItem(name, selected = i == cat && !onTv, icon = CATEGORY_ICON[name], value = areaValue(app, name), modifier = if (i == cat) Modifier.focusRequester(catFocus) else Modifier, onFocus = { if (inLeft) { onTv = false; cat = i }; inLeft = true }, onClick = { onTv = false; cat = i; shownCat = i; inLeft = true; if (narrow) paneOpen = true; qaLog("SET_CAT $name") })
+                CategoryItem(name, selected = i == cat && !onTv, icon = CATEGORY_ICON[name], tint = areaTint(name), value = areaValue(app, name), modifier = if (i == cat) Modifier.focusRequester(catFocus) else Modifier, onFocus = { if (inLeft) { onTv = false; cat = i }; inLeft = true }, onClick = { onTv = false; cat = i; shownCat = i; inLeft = true; if (narrow) paneOpen = true; qaLog("SET_CAT $name") })
             }
             Spacer(Modifier.height(Space.M))
+            // Aziz 07.12.: alles, was nur zum Ausprobieren/Fehlersuchen da war, steht erst nach „Erweitert“ in den Bereichen
             CategoryItem(
-                if (app.expertMode) "Erweitert: an" else "Erweitert: aus",
-                selected = app.expertMode, icon = LineIcon.SLIDERS, onFocus = {},
-                value = "Technik: Netzwerk, Messzeile",
-                onClick = { app.updateExpertMode(!app.expertMode); onTv = false; cat = cats.indexOf(AREA_SYSTEM) },
+                "Erweiterte Einstellungen",
+                selected = app.expertMode, icon = LineIcon.SLIDERS, tint = Tints.Grey, onFocus = {},
+                value = if (app.expertMode) "an · alle Technik-Einstellungen" else "aus · nur das Wichtigste",
+                onClick = {
+                    val here = cats.getOrNull(cat)
+                    val on = !app.expertMode
+                    app.updateExpertMode(on)
+                    qaLog("ERWEITERT ${if (on) "an" else "aus"}")
+                    val next = visibleAreas(on, hasDl)
+                    cat = here?.let { next.indexOf(it) }?.takeIf { it >= 0 } ?: next.indexOf(AREA_SYSTEM)
+                    shownCat = cat
+                    app.message = if (on) "Erweiterte Einstellungen an – zusätzliche Punkte stehen jetzt in den Bereichen (markiert mit „Erweitert“)."
+                    else "Erweiterte Einstellungen aus – nur noch das Wichtigste."
+                },
             )
         }
         if (narrow && !paneOpen) return@Row
@@ -256,12 +272,21 @@ fun SettingsScreen(app: AppController, onClose: () -> Unit, onOpenVod: (de.aze.i
                 }
                 return@Column
             }
-            // Seitentitel des gewählten Bereichs
-            cats.getOrNull(shownCat)?.let { Text(it, color = Palette.Text, fontSize = Type.Page, fontWeight = Type.Strong, modifier = Modifier.padding(bottom = Space.XS)) }
-            CATEGORY_HINT[cats.getOrNull(shownCat)]?.let { Text(it, color = Palette.TextMuted, fontSize = Type.Label) }
-            androidx.compose.runtime.CompositionLocalProvider(LocalFirstSection provides firstSection) {
+            // Seitentitel des gewählten Bereichs – Symbol im Farbkreis wie auf den Karten der Startauswahl
+            val areaName = cats.getOrNull(shownCat)
+            areaName?.let { name ->
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.L), modifier = Modifier.padding(bottom = Space.XS)) {
+                    CATEGORY_ICON[name]?.let { IconDisc(it, areaTint(name), 46.dp) }
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(name, color = Palette.Text, fontSize = Type.Page, fontWeight = Type.Strong)
+                        (if (app.expertMode) CATEGORY_HINT_EXPERT[name] ?: CATEGORY_HINT[name] else CATEGORY_HINT[name])?.let { Text(it, color = Palette.TextMuted, fontSize = Type.Label) }
+                    }
+                }
+            }
+            androidx.compose.runtime.CompositionLocalProvider(LocalFirstSection provides firstSection, LocalAreaTint provides areaTint(areaName)) {
             when (cats.getOrNull(shownCat)) {
-                "Suchen" -> SettingsSearch(onGo = { name -> onTv = false; cat = cats.indexOf(name).coerceAtLeast(0); shownCat = cat; if (narrow) paneOpen = true })
+                "Suchen" -> SettingsSearch(app, onGo = { name -> onTv = false; cat = cats.indexOf(name).coerceAtLeast(0); shownCat = cat; if (narrow) paneOpen = true })
+                // Aziz 07.12.: schlicht – normal nur das Nötigste, alles für Technik/Fehlersuche erst bei „Erweitert“
                 "Playlists" -> {
                     // Neu ohne Liste: erst „Willkommen“ und der leichteste Weg (Handy-Eingabe), dann die Playlists
                     if (!app.hasAnySource) { WelcomeSection(); PhoneInputSection(app) }
@@ -270,39 +295,37 @@ fun SettingsScreen(app: AppController, onClose: () -> Unit, onOpenVod: (de.aze.i
                     PlaylistSection(app)
                     if (app.hasAnySource) PhoneInputSection(app)
                     RefreshSection(app)
-                    FreeListSection(app)
-                    YouTubeSection(app)
                     RemoteHelpSection(app, onGive = { code -> guest = app.remoteGuest(code) })
+                    if (app.expertMode) ExpertBlock { FreeListSection(app); YouTubeSection(app) }
                 }
                 "Start" -> {
                     StartScreenSection(app)
                     AutostartSection(app)
                 }
                 "Live-TV" -> {
-                    ListEditSection(app, onEditList = { editingList = true })
-                    PlaybackSection(app, onEditList = { editingList = true }, part = 1)
+                    HiddenLiveSection(app)
                     FavoritesSection(app)
                     RecentSection(app)
+                    ListEditSection(app, onEditList = { editingList = true })
                     EpgSection(app)
-                    LearnedChannelsSection(app)
+                    if (app.expertMode) ExpertBlock {
+                        PlaybackSection(app, onEditList = { editingList = true }, part = 1)
+                        LearnedChannelsSection(app)
+                    }
                 }
                 "Filme & Serien" -> {
-                    Section("Kategorien ausblenden", startOpen = true) {
-                        Text(
-                            "Kategorien, die du nicht brauchst, verschwinden aus der Liste – ihre Cover werden auch nicht geladen.",
-                            color = Palette.TextMuted, fontSize = Type.Hint,
-                        )
-                        VodHideButtons(app)
-                    }
+                    HiddenVodSection(app)
                     VodListsSection(app)
-                    VodCoverSection(app)
-                    PlaybackSection(app, onEditList = { editingList = true }, part = 3)
+                    if (app.expertMode) ExpertBlock {
+                        VodCoverSection(app)
+                        PlaybackSection(app, onEditList = { editingList = true }, part = 3)
+                    }
                 }
                 // eigener Bereich, damit man Heruntergeladenes wiederfindet (Aziz 30.11.)
                 "Downloads" -> DownloadsSection(onOpen = onOpenVod)
                 "Bild & Ton" -> {
-                    PipSection(app)
                     PlaybackSection(app, onEditList = { editingList = true }, part = 2)
+                    PipSection(app)
                 }
                 "Fernbedienung" -> ControlsSection(app)
                 "Aussehen" -> AppearanceSection(app)
@@ -317,8 +340,8 @@ fun SettingsScreen(app: AppController, onClose: () -> Unit, onOpenVod: (de.aze.i
                     UpdateSection()
                     GuideSection()
                     HelpVideosSection(onPlay = { helpVideo = it })
-                    AboutSection(app, help = true)
-                    Section("Tempo ausprobieren") {
+                    if (app.expertMode) ExpertBlock { AboutSection(app, help = true) }
+                    if (app.expertMode) Section("Tempo ausprobieren", expert = true) {
                         Text(
                             "Zum Vergleichen: einschalten, eine Weile fernsehen, bei Problemen wieder ausschalten. Wirkt sofort beim nächsten Umschalten.",
                             color = Palette.TextMuted, fontSize = Type.Hint,
@@ -339,7 +362,7 @@ fun SettingsScreen(app: AppController, onClose: () -> Unit, onOpenVod: (de.aze.i
                             app.freezeFast,
                         ) { app.updateFreezeFast(!app.freezeFast) }
                     }
-                    if (app.expertMode) NetworkSection(app)
+                    if (app.expertMode) ExpertBlock { NetworkSection(app) }
                     // Version und Hinweise ganz unten
                     AboutSection(app)
                 }
@@ -347,6 +370,7 @@ fun SettingsScreen(app: AppController, onClose: () -> Unit, onOpenVod: (de.aze.i
             }
             }
         }
+    }
     }
 }
 
@@ -356,6 +380,8 @@ private fun CategoryItem(
     selected: Boolean,
     modifier: Modifier = Modifier,
     icon: LineIcon? = null,
+    /** Farbe des Bereichs (Farbschimmer und Symbol-Kreis wie auf den Karten der Startauswahl) */
+    tint: androidx.compose.ui.graphics.Color = Tints.Mint,
     /** aktueller Wert in kleiner Schrift unter dem Namen (z. B. „Live-TV · Autostart“) */
     value: String? = null,
     onFocus: () -> Unit,
@@ -363,28 +389,34 @@ private fun CategoryItem(
 ) {
     // Test-Name mit „SET “ davor – sonst verwechselt der Touch-Test z. B. „Suchen“ mit dem Seitenmenü hinter den Einstellungen
     Focusable(modifier = modifier.fillMaxWidth(), onClick = onClick, onFocus = onFocus, qaName = "SET $label") { focused ->
-        // Aurora: Fokus = gefüllte Akzent-Pille, gewählter Bereich leicht im Akzentton, Punkt vorn
-        val fg = if (focused) Palette.OnAccent else if (selected) Palette.Highlight else Palette.TextSoft
+        // Startauswahl-Look (Aziz 07.12.): markiert = Karte mit kräftigem Farbschimmer, hellem Rahmen und farbigem
+        // Schatten, leicht größer; gewählter Bereich = zarter Schimmer; Symbol im getönten Kreis
+        val shape = RoundedCornerShape(16.dp)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(
-                    if (focused) Palette.Accent else if (selected) Palette.Highlight.copy(alpha = 0.14f) else Palette.PanelDark.copy(alpha = 0f),
-                    RoundedCornerShape(14.dp),
+                .focusGrow(focused, 0.03f)
+                .then(
+                    when {
+                        focused -> Modifier.glowCard(tint, focused = true, shape = shape)
+                        selected -> Modifier.glowCard(tint, shape = shape, strength = 0.9f)
+                        else -> Modifier
+                    },
                 )
-                .padding(horizontal = 14.dp, vertical = if (value != null) 7.dp else 11.dp),
+                .padding(horizontal = 10.dp, vertical = if (value != null) 6.dp else 9.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Space.M),
         ) {
-            if (icon != null) LineIconView(icon, fg, 20.dp)
-            else Box(Modifier.size(8.dp).background(if (focused) Palette.OnAccent else if (selected) Palette.Highlight else Palette.Line, androidx.compose.foundation.shape.CircleShape))
+            if (icon != null) IconDisc(icon, tint, 32.dp, focused = focused || selected)
+            else Box(Modifier.size(8.dp).background(if (focused || selected) tint else Palette.Line, androidx.compose.foundation.shape.CircleShape))
             Column {
                 Text(
-                    label, color = fg, fontSize = Type.Body, fontWeight = if (focused || selected) Type.Strong else Type.Medium, maxLines = 1,
+                    label, color = if (focused || selected) Palette.Text else Palette.TextSoft, fontSize = Type.Body,
+                    fontWeight = if (focused || selected) Type.Strong else Type.Medium, maxLines = 1,
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 )
                 if (!value.isNullOrBlank()) Text(
-                    value, color = if (focused) Palette.OnAccent.copy(alpha = 0.75f) else Palette.TextMuted,
+                    value, color = if (focused) Palette.TextSoft else Palette.TextMuted,
                     fontSize = Type.Small, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 )
             }
@@ -405,29 +437,52 @@ internal var testSectionsOpen = false
 private class FirstSection(val req: FocusRequester) { var taken = false }
 private val LocalFirstSection = androidx.compose.runtime.staticCompositionLocalOf<FirstSection?> { null }
 
+/** Farbe des gerade gezeigten Bereichs – die Abschnitte schimmern darin (Startauswahl-Look, Aziz 07.12.) */
+private val LocalAreaTint = androidx.compose.runtime.staticCompositionLocalOf { Tints.Mint }
+/** Abschnitte, die nur bei „Erweitert“ zu sehen sind, tragen ein kleines Schild „Erweitert“ */
+private val LocalExpertMark = androidx.compose.runtime.staticCompositionLocalOf { false }
+
+/** Nur bei „Erweiterte Einstellungen“: die Abschnitte darin bekommen das Schild „Erweitert“ */
 @Composable
-private fun Section(title: String, startOpen: Boolean = false, keepOpen: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
+private fun ExpertBlock(content: @Composable () -> Unit) {
+    androidx.compose.runtime.CompositionLocalProvider(LocalExpertMark provides true) { content() }
+}
+
+@Composable
+private fun Section(title: String, startOpen: Boolean = false, keepOpen: Boolean = false, expert: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
     var open by remember(title) { mutableStateOf(startOpen || testSectionsOpen) }
     val slot = LocalFirstSection.current
     val firstReq = remember(slot) { slot?.takeIf { !it.taken }?.let { it.taken = true; it.req } }
     val shown = open || keepOpen
+    val tint = LocalAreaTint.current
+    val mark = expert || LocalExpertMark.current
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(Palette.Panel, RoundedCornerShape(Palette.barRadius.coerceAtMost(20.dp)))
-            .border(1.dp, Palette.Line.copy(alpha = 0.5f), RoundedCornerShape(Palette.barRadius.coerceAtMost(20.dp)))
+            // Karte im Startauswahl-Stil: Farbschimmer des Bereichs, runde Ecken, feiner Rand
+            .glowCard(if (mark) Tints.Grey else tint, shape = RoundedCornerShape(22.dp), strength = if (shown) 0.75f else 0.55f)
             .padding(horizontal = if (Device.isPhone) Space.L else Space.XL, vertical = Space.L),
         verticalArrangement = Arrangement.spacedBy(Space.M),
     ) {
         Focusable(modifier = Modifier.fillMaxWidth().then(if (firstReq != null) Modifier.focusRequester(firstReq) else Modifier), qaName = "SEC $title", onClick = { open = !shown; qaLog("SEC_${if (open) "AUF" else "ZU"} $title") }) { focused ->
+            val hs = RoundedCornerShape(14.dp)
             Row(
                 Modifier.fillMaxWidth()
-                    .then(if (focused) Modifier.background(Palette.FocusBrush, RoundedCornerShape(10.dp)) else Modifier)
-                    .heightIn(min = if (Device.isTouch) 48.dp else 0.dp).padding(horizontal = 6.dp, vertical = 4.dp),
+                    .then(
+                        if (focused) Modifier.background(tint.copy(alpha = 0.30f), hs).border(2.dp, androidx.compose.ui.graphics.Color.White.copy(alpha = 0.9f), hs)
+                        else Modifier,
+                    )
+                    .heightIn(min = if (Device.isTouch) 48.dp else 0.dp).padding(horizontal = 10.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Space.S),
             ) {
-                Text(title, color = if (focused) Palette.OnAccent else Palette.Text, fontSize = Type.Heading, fontWeight = Type.Strong, modifier = Modifier.weight(1f))
-                Text(if (shown) "▾" else "▸", color = if (focused) Palette.OnAccent else Palette.TextMuted, fontSize = 18.sp)
+                Text(title, color = Palette.Text, fontSize = Type.Heading, fontWeight = Type.Strong, modifier = Modifier.weight(1f, fill = false))
+                if (mark) Text(
+                    "Erweitert", color = Palette.TextSoft, fontSize = Type.Small,
+                    modifier = Modifier.background(Palette.Text.copy(alpha = 0.10f), RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 2.dp),
+                )
+                Spacer(Modifier.weight(1f))
+                LineIconView(if (shown) LineIcon.UP else LineIcon.DOWN, if (focused) Palette.Text else Palette.TextMuted, size = 16.dp, weight = 2f)
             }
         }
         if (shown) content()
@@ -484,7 +539,7 @@ private fun ControlsSection(app: AppController) {
             if (app.infoTransparency != 15) TvButton("Zurück auf Standard (15 %)", onClick = { app.updateInfoTransparency(15) })
         }
     }
-    Section("Tastenbelegung der Fernbedienung") {
+    if (app.expertMode) Section("Tastenbelegung der Fernbedienung", expert = true) {
         Text(
             "OK auf einer Taste wählt die nächste Aktion. Zifferntasten und Zurück bleiben fest.",
             color = Palette.TextMuted, fontSize = 13.sp,
@@ -922,7 +977,7 @@ private fun EditSourceDialog(src: PlaylistSource, onSave: (PlaylistSource) -> Un
     var pass by remember { mutableStateOf(src.pass) }
     Dialog(onDismissRequest = onCancel) {
         Column(
-            Modifier.widthIn(max = 640.dp).fillMaxWidth().background(Palette.Panel, RoundedCornerShape(16.dp))
+            Modifier.widthIn(max = 640.dp).fillMaxWidth().glowCard(Tints.Teal, shape = RoundedCornerShape(22.dp), strength = 1.2f)
                 .verticalScroll(rememberScrollState()).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -1075,17 +1130,21 @@ private fun EpgSection(app: AppController) {
                     "Empfohlen, wenn du das laufende Programm nicht brauchst.",
             color = Palette.TextMuted, fontSize = 13.sp,
         )
-        Text(
-            "Das Programm wird automatisch zugeordnet: zuerst über tvg-id aus der Senderliste, dann über tvg-name und den Sendernamen " +
-                "(„DE: Das Erste HD“ passt auch zu „Das Erste“). Fehlt ein Programm, im Bild OK lang → „Programm (EPG)“ den Sender von Hand zuordnen.",
-            color = Palette.TextMuted, fontSize = 13.sp,
-        )
-        val own = remember(app.sources) { app.epgFromSources() }
-        Text("Vom Anbieter / aus der Playlist", color = Palette.TextSoft, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-        if (own.isEmpty()) Text("Keine – die Playlist enthält keine EPG-Adresse (url-tvg).", color = Palette.TextMuted, fontSize = 13.sp)
-        own.forEach { EpgSourceRow(app, it, removable = false) }
+        // Aziz 07.12.: Technisches (Zuordnung, Quellen, Zeitverschiebung, Status) nur bei „Erweiterte Einstellungen“
+        if (app.expertMode) {
+            Text(
+                "Das Programm wird automatisch zugeordnet: zuerst über tvg-id aus der Senderliste, dann über tvg-name und den Sendernamen " +
+                    "(„DE: Das Erste HD“ passt auch zu „Das Erste“). Fehlt ein Programm, im Bild OK lang → „Programm (EPG)“ den Sender von Hand zuordnen.",
+                color = Palette.TextMuted, fontSize = 13.sp,
+            )
+            val own = remember(app.sources) { app.epgFromSources() }
+            Text("Vom Anbieter / aus der Playlist", color = Palette.TextSoft, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            if (own.isEmpty()) Text("Keine – die Playlist enthält keine EPG-Adresse (url-tvg).", color = Palette.TextMuted, fontSize = 13.sp)
+            own.forEach { EpgSourceRow(app, it, removable = false) }
+        }
     }
-    Section("Weitere EPG-Quellen") {
+    if (!app.expertMode) return
+    Section("Weitere EPG-Quellen", expert = true) {
         Text(
             "Für Listen ohne oder mit lückenhaftem Programm: XMLTV-Adressen anderer Anbieter oder öffentliche Listen hinzufügen (.xml oder .xml.gz). " +
                 "Alle Quellen werden zusammengeführt.",
@@ -1104,7 +1163,7 @@ private fun EpgSection(app: AppController) {
             }
         }
     }
-    Section("EPG-Status") {
+    Section("EPG-Status", expert = true) {
         // im Hintergrund zählen – bei sehr großen Listen stand sonst die Bedienung
         val withEpg by androidx.compose.runtime.produceState(-1, app.epg, app.lineup) {
             val epg = app.epg; val all = app.lineup.all
@@ -1359,6 +1418,17 @@ private fun AppearanceSection(app: AppController) {
             }
         }
         Text(app.appStyle.desc + ". Farben lassen sich danach frei ändern.", color = Palette.TextMuted, fontSize = 13.sp)
+        // Aurora-Farben (neues Design) gleich hier – das reicht den meisten
+        val auroraFirst = Schemes.withIndex().filter { it.value.name.startsWith("Aurora") }
+        Text("Farbe", color = Palette.TextSoft, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            auroraFirst.forEach { (i, sc) ->
+                TvButton("● " + sc.name.removePrefix("Aurora").trim().ifEmpty { "Minz" }, selected = app.schemeIndex == i, onClick = { app.updateScheme(i) })
+            }
+        }
+    }
+    // Aziz 07.12.: alles Weitere nur bei „Erweiterte Einstellungen“
+    if (app.expertMode) Section("Aussehen – mehr", expert = true) {
         // Geräteart: wird selbst erkannt, lässt sich aber festlegen (z. B. TV-Box, die sich als Tablet meldet)
         Text("Gerät", color = Palette.TextSoft, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
         Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1382,15 +1452,8 @@ private fun AppearanceSection(app: AppController) {
             "Das Menü bei OK lang: große Kacheln unten im Bild oder eine Liste am rechten Rand. Selten Gebrauchtes steht unter „Mehr …“.",
             color = Palette.TextMuted, fontSize = 13.sp,
         )
-        // Aurora-Familie (neues Design) in eigener Reihe, darunter die bisherigen Farbschemata
-        val aurora = Schemes.withIndex().filter { it.value.name.startsWith("Aurora") }
+        // bisherige Farbschemata (die Aurora-Farben stehen oben unter „Farbe“)
         val classic = Schemes.withIndex().filter { !it.value.name.startsWith("Aurora") }
-        Text("Farbschema – Aurora (neues Design)", color = Palette.TextSoft, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-        Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            aurora.forEach { (i, sc) ->
-                TvButton("● " + sc.name.removePrefix("Aurora").trim().ifEmpty { "Minz" }, selected = app.schemeIndex == i, onClick = { app.updateScheme(i) })
-            }
-        }
         Text("Farbschema – klassisch", color = Palette.TextSoft, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
         Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             classic.forEach { (i, sc) ->
@@ -1499,6 +1562,181 @@ private fun VodHideButtons(app: AppController) {
     loading?.let { Text(it, color = Palette.TextMuted, fontSize = 13.sp) }
 }
 
+/**
+ * Einblenden (Aziz 07.12.): Ausgeblendet wird direkt in der Liste (langes OK + Rückfrage). Hier steht alles, was
+ * ausgeblendet ist – OK auf einen Eintrag blendet ihn wieder ein. Markierung rückt danach auf den nächsten Eintrag.
+ */
+@Composable
+private fun HiddenLiveSection(app: AppController) {
+    var bulk by remember { mutableStateOf(false) }
+    var askAll by remember { mutableStateOf(false) }
+    val groups = app.hiddenGroupList()
+    val chans = app.hiddenChannelList()
+    val rows = groups.map { g -> Triple(g, true, listOfNotNull(g.sub.takeIf { app.sources.size > 1 && it.isNotBlank() }, g.count?.let { if (it == 1) "1 Sender" else "$it Sender" }).joinToString(" · ")) } +
+        chans.map { c -> Triple(c, false, "in „${c.sub}“") }
+    val refocus = rememberRefocus(rows.size)
+    Section("Ausgeblendete Sender & Gruppen", startOpen = true) {
+        if (rows.isEmpty()) {
+            NothingHidden(
+                "Nichts ausgeblendet.",
+                Device.hint("Ausblenden: in der Senderliste lange OK auf einen Sender oder eine Gruppe drücken.", "Ausblenden: in der Senderliste lange auf einen Sender oder eine Gruppe tippen."),
+            )
+        } else {
+            Text(Device.hint("OK auf einen Eintrag = wieder einblenden. Er ist sofort wieder in der Senderliste.", "Eintrag antippen = wieder einblenden."), color = Palette.TextMuted, fontSize = Type.Hint)
+            rows.forEachIndexed { i, (e, isGroup, sub) ->
+                if (i == 0 && isGroup) SubHead("Gruppen (${groups.size})")
+                if (!isGroup && (i == 0 || rows[i - 1].second)) SubHead("Sender (${chans.size})")
+                HiddenRow(e.name, sub, isGroup, Modifier.focusRequester(refocus.req(i))) {
+                    refocus.after(i, rows.size)
+                    if (isGroup) app.showGroupAgain(e.key) else app.showChannelAgain(e.key)
+                    app.message = "„${e.name}“ ist wieder in der Senderliste."
+                }
+            }
+            if (rows.size > 1) TvButton("Alle wieder einblenden", icon = LineIcon.EYE, onClick = { askAll = true })
+        }
+        if (app.expertMode) {
+            SubHead("Erweitert: viele Gruppen auf einmal")
+            TvButton("Gruppen ausblenden (Liste) …", onClick = { bulk = true })
+        }
+    }
+    if (bulk) HideGroupsDialog(app) { bulk = false }
+    if (askAll) ConfirmDialog(
+        "Alles wieder einblenden?", "${rows.size} Einträge erscheinen wieder in der Senderliste.", "Einblenden", danger = false,
+        onYes = { askAll = false; app.showAllLiveAgain() }, onNo = { askAll = false },
+    )
+}
+
+/** Filme & Serien: ausgeblendete Kategorien wieder einblenden (Aziz 07.12.) */
+@Composable
+private fun HiddenVodSection(app: AppController) {
+    var askAll by remember { mutableStateOf(false) }
+    val keys = app.vodHidden
+    val names = app.vodHiddenNames
+    // Ältere Einträge (aus dem Sammel-Dialog) haben keinen Namen gespeichert: Kategorien einmal nachladen
+    LaunchedEffect(keys) {
+        val missing = keys.filter { it !in names }.groupBy { it.substringBeforeLast('|') } // "playlist|m"
+        missing.forEach { (pk, list) ->
+            val src = app.sources.firstOrNull { it.id == pk.substringBefore('|') } ?: return@forEach
+            val series = pk.endsWith("|s")
+            val cats = runCatching { val p = app.vodProvider(src); if (series) p.seriesCategories() else p.movieCategories() }.getOrDefault(emptyList())
+            val byId = cats.associate { it.id to it.name.trim() }
+            app.rememberVodNames(list.mapNotNull { k -> byId[k.substringAfterLast('|')]?.let { k to it } }.toMap())
+        }
+    }
+    val multi = app.vodSources.size > 1
+    // sortiert: erst Filme, dann Serien, je Playlist, dann Name
+    val rows = keys.map { k ->
+        val parts = k.split('|')
+        val series = parts.getOrNull(1) == "s"
+        val head = (if (series) "Serien" else "Filme") + if (multi) " · " + app.playlistName(parts.getOrNull(0)) else ""
+        Triple(k, head, names[k] ?: "Kategorie ${parts.drop(2).joinToString("|")}")
+    }.sortedWith(compareBy({ it.second }, { it.third.lowercase() }))
+    val refocus = rememberRefocus(rows.size)
+    Section("Ausgeblendete Kategorien", startOpen = true) {
+        if (rows.isEmpty()) {
+            NothingHidden(
+                "Keine Kategorie ausgeblendet.",
+                Device.hint("Ausblenden: bei Filmen oder Serien lange OK auf eine Kategorie drücken.", "Ausblenden: bei Filmen oder Serien lange auf eine Kategorie tippen."),
+            )
+        } else {
+            Text(Device.hint("OK auf eine Kategorie = wieder einblenden.", "Kategorie antippen = wieder einblenden."), color = Palette.TextMuted, fontSize = Type.Hint)
+            rows.forEachIndexed { i, (k, head, name) ->
+                if (i == 0 || rows[i - 1].second != head) SubHead(head)
+                HiddenRow(name, null, true, Modifier.focusRequester(refocus.req(i))) {
+                    refocus.after(i, rows.size)
+                    app.showVodAgain(k)
+                    app.message = "„$name“ ist wieder da."
+                }
+            }
+            if (rows.size > 1) TvButton("Alle wieder einblenden", icon = LineIcon.EYE, onClick = { askAll = true })
+        }
+        if (app.expertMode) {
+            SubHead("Erweitert: viele Kategorien auf einmal")
+            VodHideButtons(app)
+        }
+    }
+    if (askAll) ConfirmDialog(
+        "Alle Kategorien wieder einblenden?", "${rows.size} Kategorien erscheinen wieder bei Filmen und Serien.", "Einblenden", danger = false,
+        onYes = { askAll = false; app.showAllVodAgain() }, onNo = { askAll = false },
+    )
+}
+
+/** Markierung nach dem Einblenden auf den nächsten Eintrag (die Zeile verschwindet ja) */
+private class Refocus(n0: Int) {
+    var reqs: List<FocusRequester> = List(n0) { FocusRequester() }
+    var pendingIdx = -1
+    var pendingN = -1
+    fun req(i: Int) = reqs.getOrElse(i) { FocusRequester() }
+    fun after(i: Int, n: Int) { pendingIdx = i; pendingN = n }
+}
+
+@Composable
+private fun rememberRefocus(n: Int): Refocus {
+    val r = remember { Refocus(n) }
+    if (r.reqs.size != n) r.reqs = List(n) { FocusRequester() }
+    val head = LocalFirstSection.current
+    LaunchedEffect(n) {
+        // erst wenn die Liste wirklich kürzer geworden ist (das Neuaufbauen der Senderliste läuft im Hintergrund)
+        if (r.pendingIdx < 0 || n == r.pendingN) return@LaunchedEffect
+        val target = minOf(r.pendingIdx, n - 1)
+        r.pendingIdx = -1
+        repeat(6) {
+            androidx.compose.runtime.withFrameNanos { }
+            val ok = if (target >= 0) runCatching { r.req(target).requestFocus() }.isSuccess
+            else head?.let { h -> runCatching { h.req.requestFocus() }.isSuccess } == true
+            if (ok) return@LaunchedEffect
+        }
+    }
+    return r
+}
+
+/** Kleine Zwischenüberschrift in einem Abschnitt */
+@Composable
+private fun SubHead(text: String) {
+    Text(text, color = Palette.TextSoft, fontSize = Type.Label, fontWeight = Type.Strong, modifier = Modifier.padding(top = Space.XS))
+}
+
+/** „Nichts ausgeblendet“ mit Hinweis, wie man ausblendet */
+@Composable
+private fun NothingHidden(title: String, hint: String) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.M)) {
+        IconDisc(LineIcon.EYE, LocalAreaTint.current, 40.dp)
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, color = Palette.Text, fontSize = Type.Body, fontWeight = Type.Medium)
+            Text(hint, color = Palette.TextMuted, fontSize = Type.Hint)
+        }
+    }
+}
+
+/** Ein ausgeblendeter Eintrag: OK = wieder einblenden */
+@Composable
+private fun HiddenRow(name: String, sub: String?, isGroup: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val tint = LocalAreaTint.current
+    Focusable(modifier = modifier.fillMaxWidth(), onClick = onClick, qaName = "EIN $name") { focused ->
+        val shape = RoundedCornerShape(14.dp)
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .focusGrow(focused, 0.015f)
+                .then(if (focused) Modifier.glowCard(tint, focused = true, shape = shape) else Modifier.background(Palette.Text.copy(alpha = 0.04f), shape))
+                .heightIn(min = 46.dp + Device.touchPad)
+                .padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Space.M),
+        ) {
+            LineIconView(if (isGroup) LineIcon.PLAYLIST else LineIcon.TV, if (focused) Palette.Text else Palette.TextMuted, size = 18.dp, weight = 1.8f)
+            Column(Modifier.weight(1f)) {
+                Text(name, color = Palette.Text, fontSize = Type.Body, fontWeight = if (focused) Type.Strong else Type.Regular, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                if (!sub.isNullOrBlank()) Text(sub, color = Palette.TextMuted, fontSize = Type.Small, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                LineIconView(LineIcon.EYE, if (focused) Palette.Text else tint, size = 18.dp, weight = 1.8f)
+                Text("Einblenden", color = if (focused) Palette.Text else Palette.TextSoft, fontSize = Type.Label, fontWeight = Type.Medium)
+            }
+        }
+    }
+}
+
 /** Senderliste bearbeiten – gut sichtbar ganz oben unter „Senderliste“. */
 @Composable
 private fun ListEditSection(app: AppController, onEditList: () -> Unit) {
@@ -1542,6 +1780,16 @@ private fun PlaybackSection(app: AppController, onEditList: () -> Unit, part: In
             TvButton("Aus", selected = !app.subtitlesOn, onClick = { app.updateSubtitles(false) })
             TvButton("An (wenn vorhanden)", selected = app.subtitlesOn, onClick = { app.updateSubtitles(true) })
         }
+        // Aziz 07.12.: alles Weitere richtet sich nach dem Gerät (z. B. 50/60 Hz wie am Fernseher eingestellt) und steht
+        // nur bei „Erweiterte Einstellungen“
+        if (!app.expertMode) {
+            Text(
+                "Bildqualität, Bildwiederholrate (50/60 Hz) und Ton richten sich nach deinem Gerät – so, wie Fernseher oder Stick " +
+                    "eingestellt sind. Nichts schaltet um, keine Wartezeiten.",
+                color = Palette.TextMuted, fontSize = Type.Hint,
+            )
+        }
+        if (app.expertMode) {
         Text("Bildqualität", color = Palette.TextSoft, fontSize = Type.Label, fontWeight = Type.Strong)
         Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(Space.S)) {
             TvButton("Immer beste Stufe", selected = app.forceHighest, onClick = { app.updateForceHighest(true) })
@@ -1581,13 +1829,14 @@ private fun PlaybackSection(app: AppController, onEditList: () -> Unit, part: In
         )
         TvSwitch("Multi-View (Beta)", "2 Sender gleichzeitig – jedes Bild ist eine eigene Verbindung; aus = nicht im Schnellmenü", app.multiViewOn) { app.updateMultiViewOn(!app.multiViewOn) }
         if (app.expertMode || app.showDiag) TvSwitch("Fehlersuche-Anzeige", "Messzeile oben links (Bilder/s, Vorrat, Zustand) – nur bei „Erweitert“ zu sehen", app.showDiag) { app.updateShowDiag(!app.showDiag) }
+        }
         Text(
             "Schnell im Bild ändern: OK lang drücken oder Menütaste (Touch: lange tippen). " +
-                "Dort gibt es Bild, Ton, Fußball-Videotext, Player und Puffer.",
+                "Dort gibt es Bild, Ton und Fußball-Videotext.",
             color = Palette.TextMuted, fontSize = Type.Hint,
         )
     }
-    if (part == 0 || part == 2) Section("Ton-Bild-Synchron (alle Sender)") {
+    if ((part == 0 || part == 2) && app.expertMode) Section("Ton-Bild-Synchron (alle Sender)", expert = true) {
         Text(
             "Ist der Ton bei allen Sendern versetzt (z. B. durch Soundbar oder AV-Receiver), hier einstellen. " +
                 "Für einzelne Sender: im Bild OK lang → „Lippensynchron“ – das gilt dann zusätzlich nur für diesen Sender.",
@@ -1939,7 +2188,7 @@ internal fun InputDialog(
                 .fillMaxWidth()
                 // Handy quer mit Tastatur: Knöpfe nicht verdecken – Platz für die Tastatur lassen und scrollbar
                 .imePadding()
-                .background(Palette.Panel, RoundedCornerShape(16.dp))
+                .glowCard(Palette.Accent, shape = RoundedCornerShape(22.dp), strength = 1.2f)
                 .verticalScroll(rememberScrollState())
                 .padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -2480,6 +2729,28 @@ internal val SETTINGS_AREAS = (if (BuildConfig.SELFTEST) listOf(AREA_SELFTEST) e
     "Fernbedienung", "Aussehen", "PIN & Kinderschutz", AREA_BACKUP, AREA_SYSTEM,
 )
 
+/** Sichtbare Bereiche (Aziz 07.12.: schlicht) – „Downloads“ nur, wenn es Downloads gibt oder Erweitert an ist */
+internal fun visibleAreas(expert: Boolean, hasDownloads: Boolean): List<String> =
+    SETTINGS_AREAS.filter { it != "Downloads" || expert || hasDownloads }
+
+/** Farbe je Bereich – ruhig, nur als Schimmer und im Symbol-Kreis (wie die Karten der Startauswahl) */
+internal fun areaTint(area: String?): androidx.compose.ui.graphics.Color = when (area) {
+    "Suchen" -> Tints.Grey
+    "Playlists" -> Tints.Teal
+    "Start" -> Tints.Mint
+    "Live-TV" -> Tints.Live
+    "Filme & Serien" -> Tints.Film
+    "Downloads" -> Tints.Series
+    "Bild & Ton" -> Tints.Sky
+    "Fernbedienung" -> Tints.Green
+    "Aussehen" -> Tints.Rose
+    "PIN & Kinderschutz" -> Tints.Orange
+    AREA_BACKUP -> Tints.Blue
+    AREA_SYSTEM -> Tints.Grey
+    AREA_SELFTEST -> Tints.Mint
+    else -> Tints.Mint
+}
+
 /** Aktueller Wert unter dem Bereichsnamen links (z. B. „Live-TV · Autostart an“) – nur Lesen, nichts wird geladen */
 @Composable
 private fun areaValue(app: AppController, area: String): String? = when (area) {
@@ -2491,11 +2762,12 @@ private fun areaValue(app: AppController, area: String): String? = when (area) {
     "Start" -> (if (app.startScreen == 0) "Gleich Live-TV" else "Erst die Auswahl") + if (app.autostart) " · Autostart an" else ""
     "Live-TV" -> {
         val favs = app.lineup.groups.firstOrNull { it.isFavorites }?.channels?.size ?: 0
-        (if (favs == 1) "1 Favorit" else "$favs Favoriten") + if (app.zapInGroup) " · Zappen in der Gruppe" else ""
+        val hidden = app.hiddenLiveCount
+        (if (favs == 1) "1 Favorit" else "$favs Favoriten") + if (hidden > 0) " · $hidden ausgeblendet" else ""
     }
-    "Filme & Serien" -> "Weiterschauen ${app.vodContinue.size} · Merkliste ${app.vodWatch.size}"
+    "Filme & Serien" -> if (app.vodHidden.isNotEmpty()) "${app.vodHidden.size} Kategorien ausgeblendet" else "Weiterschauen ${app.vodContinue.size} · Merkliste ${app.vodWatch.size}"
     "Downloads" -> when (val n = de.aze.iptv.data.Downloader.entries.size) { 0 -> "keine"; 1 -> "1 Download"; else -> "$n Downloads" }
-    "Bild & Ton" -> "${app.aspectMode.label} · Puffer ${app.bufferLevel.label}"
+    "Bild & Ton" -> app.aspectMode.label + if (app.subtitlesOn) " · Untertitel an" else ""
     "Fernbedienung" -> if (app.zapInGroup) "Zappen: nur in der Gruppe" else "Zappen: alle Sender"
     "Aussehen" -> app.appStyle.title + " · " + Palette.scheme.name
     "PIN & Kinderschutz" -> (if (app.pinEnabled) "PIN an" else "PIN aus") + if (app.adultFilter) " · Filter an" else " · Filter aus"
@@ -2513,21 +2785,32 @@ private fun areaValue(app: AppController, area: String): String? = when (area) {
     else -> null
 }
 
-/** Was in welchem Bereich steht – eine Zeile unter dem Titel */
+/** Was in welchem Bereich steht – eine Zeile unter dem Titel (normal: nur das Wichtigste) */
 private val CATEGORY_HINT = mapOf(
     "Suchen" to "Tippe ein Stichwort – die App zeigt dir, wo die Einstellung ist.",
-    "Playlists" to "Playlist hinzufügen (auch vom Handy), neu laden, freie Sender, YouTube, Fernhilfe.",
+    "Playlists" to "Playlist hinzufügen (auch vom Handy), ändern, neu laden – und Fernhilfe.",
     "Start" to "Womit die App beim Öffnen beginnt, und ob sie beim Einschalten von selbst startet.",
-    "Live-TV" to "Senderliste bearbeiten, Favoriten, Zuletzt gesehen, Programmzeitschrift (EPG), Fußball-Sender.",
-    "Filme & Serien" to "Kategorien ausblenden, Weiterschauen und Merkliste, Cover, IMDb.",
-    "Downloads" to "Heruntergeladene Filme und Folgen: wo sie gespeichert sind, ansehen, löschen.",
-    "Bild & Ton" to "Bildformat, Untertitel, Bildqualität, 50 Hz, Puffer, Player, Lippensynchron.",
-    "Fernbedienung" to "Zappen, Infoleiste beim Umschalten (Dauer, Durchsichtigkeit), Tasten belegen.",
-    "Aussehen" to "Stil, Farben und Schnellmenü.",
-    "PIN & Kinderschutz" to "PIN für die Einstellungen, gesperrte Sender und Gruppen, Erwachsenen-Filter, Datenschutz.",
+    "Live-TV" to "Ausgeblendetes wieder einblenden, Favoriten, Zuletzt gesehen, Senderliste sortieren, Programm (EPG).",
+    "Filme & Serien" to "Ausgeblendete Kategorien wieder einblenden, Weiterschauen, Verlauf und Merkliste.",
+    "Downloads" to "Heruntergeladene Filme und Folgen: ansehen, anhalten, löschen.",
+    "Bild & Ton" to "Bildformat und Untertitel. Bild und Ton richten sich sonst nach deinem Gerät.",
+    "Fernbedienung" to "Zappen und die Infoleiste beim Umschalten.",
+    "Aussehen" to "Stil und Farben.",
+    "PIN & Kinderschutz" to "PIN für die Einstellungen, gesperrte Sender und Gruppen, Erwachsenen-Filter.",
     AREA_BACKUP to "Alle Einstellungen per Code sichern und auf ein anderes Gerät holen.",
-    AREA_SYSTEM to "App-Update, Anleitung und Erklär-Videos, Zwischenspeicher, Hänger-Protokoll, Version.",
+    AREA_SYSTEM to "App-Update, Anleitung und Erklär-Videos, Version.",
     AREA_SELFTEST to "Prüft dieses Gerät mit deinen echten Playlists und lädt einen Bericht für Claude hoch.",
+)
+
+/** Mit „Erweiterte Einstellungen“: was zusätzlich in den Bereichen steht */
+private val CATEGORY_HINT_EXPERT = mapOf(
+    "Playlists" to "Playlist hinzufügen (auch vom Handy), neu laden, Fernhilfe – erweitert: freie Sender, YouTube.",
+    "Live-TV" to "Ausgeblendetes, Favoriten, Zuletzt gesehen, sortieren, EPG – erweitert: am Handy/PC bearbeiten, Fußball-Sender.",
+    "Filme & Serien" to "Ausgeblendete Kategorien, Weiterschauen – erweitert: Cover, IMDb, viele Kategorien auf einmal ausblenden.",
+    "Bild & Ton" to "Bildformat, Untertitel – erweitert: Bildqualität, 50 Hz, Puffer, Player, Multi-View, Lippensynchron.",
+    "Fernbedienung" to "Zappen, Infoleiste – erweitert: Tasten belegen.",
+    "Aussehen" to "Stil und Farben – erweitert: Gerät, Schnellmenü, klassische Farben, Schriftfarbe.",
+    AREA_SYSTEM to "App-Update, Anleitung, Videos – erweitert: Zwischenspeicher, Hänger-Protokoll, Tempo, Netzwerk.",
 )
 
 /** Stichwörter → Bereich (für „Suchen“) – nichts darf fehlen, was es in den Bereichen gibt */
@@ -2540,13 +2823,14 @@ private val SETTINGS_INDEX = listOf(
     Triple("Fernhilfe", "fernhilfe hilfe helfen andere box code", "Playlists"),
     Triple("Startbildschirm", "start startbildschirm startseite auswahl öffnen beginnen live-tv filme serien home", "Start"),
     Triple("Autostart", "autostart start einschalten", "Start"),
-    Triple("Sender sortieren / ausblenden / umbenennen", "sortieren reihenfolge verschieben ausblenden verstecken umbenennen gruppe kategorie senderliste", "Live-TV"),
+    Triple("Ausgeblendete Sender & Gruppen wieder einblenden", "einblenden ausgeblendet ausblenden verstecken versteckt wieder zeigen sender gruppe kanal", "Live-TV"),
+    Triple("Senderliste sortieren / umbenennen", "sortieren reihenfolge verschieben umbenennen gruppe kategorie senderliste", "Live-TV"),
     Triple("Senderliste am Handy/PC bearbeiten", "pc computer browser handy bearbeiten", "Live-TV"),
     Triple("Favoriten", "favorit stern nummer", "Live-TV"),
     Triple("Zuletzt gesehen", "zuletzt gesehen verlauf letzte sender geschaut favoriten übernehmen", "Live-TV"),
     Triple("Programmzeitschrift (EPG)", "epg programm sendung zeitschrift", "Live-TV"),
     Triple("Gelernte Fußball-Sender", "fußball fussball liveonsat gelernt tv-plan", "Live-TV"),
-    Triple("Film-Kategorien ausblenden", "kategorie land ausblenden filme serien", "Filme & Serien"),
+    Triple("Ausgeblendete Kategorien wieder einblenden", "kategorie land ausblenden einblenden ausgeblendet versteckt filme serien", "Filme & Serien"),
     Triple("Weiterschauen, Verlauf & Merkliste leeren", "weiterschauen merkliste vormerken leeren löschen angefangen verlauf", "Filme & Serien"),
     Triple("Cover schneller laden", "cover bild poster tmdb schnell langsam", "Filme & Serien"),
     Triple("IMDb-Bewertung", "imdb bewertung sterne omdb", "Filme & Serien"),
@@ -2564,6 +2848,8 @@ private val SETTINGS_INDEX = listOf(
     Triple("Infoleiste durchsichtig (Schieber)", "infoleiste durchsichtig transparenz transparent deckend schieber", "Fernbedienung"),
     Triple("Tastenbelegung", "taste fernbedienung belegen rot grün gelb blau lang", "Fernbedienung"),
     Triple("Stil / Farben", "farbe design aussehen aurora thema stil kino glas klar", "Aussehen"),
+    Triple("Gerät (Fernseher, Tablet, Handy)", "gerät fernseher tablet handy touch erkennung", "Aussehen"),
+    Triple("Weitere EPG-Quellen", "epg quelle xmltv adresse zeit verschoben", "Live-TV"),
     Triple("Schnellmenü", "schnellmenü menü kacheln leiste seitenleiste ok lang", "Aussehen"),
     Triple("PIN ändern", "pin passwort sperre", "PIN & Kinderschutz"),
     Triple("Erwachsenen-Filter", "erwachsene kinder filter schutz", "PIN & Kinderschutz"),
@@ -2581,14 +2867,26 @@ private val SETTINGS_INDEX = listOf(
     Triple("Version / Über", "version über lizenz", AREA_SYSTEM),
 )
 
+/** Nur bei „Erweiterte Einstellungen“ zu sehen (Aziz 07.12.) – die Suche zeigt sie sonst nicht */
+private val EXPERT_INDEX = setOf(
+    "Freie Sender", "YouTube Live", "Senderliste am Handy/PC bearbeiten", "Gelernte Fußball-Sender", "Weitere EPG-Quellen",
+    "Cover schneller laden", "IMDb-Bewertung", "Bildqualität", "Bildwiederholrate (50 Hz)", "Puffer / Player", "Multi-View",
+    "Lippensynchron (Ton-Bild)", "Tastenbelegung", "Gerät (Fernseher, Tablet, Handy)", "Schnellmenü", "Zwischenspeicher leeren",
+    "Hänger-Protokoll", "Tempo ausprobieren", "Netzwerk / Proxy (Erweitert)", "Fehlersuche-Anzeige (Erweitert)",
+)
+
 @Composable
-private fun SettingsSearch(onGo: (String) -> Unit) {
+private fun SettingsSearch(app: AppController, onGo: (String) -> Unit) {
     var query by remember { mutableStateOf("") }
     var entering by remember { mutableStateOf(false) }
+    val areas = visibleAreas(app.expertMode, de.aze.iptv.data.Downloader.entries.isNotEmpty())
+    val index = SETTINGS_INDEX.filter { (t, _, a) -> (app.expertMode || t !in EXPERT_INDEX) && a in areas }
     Section("Einstellung suchen", startOpen = true) {
         TvButton(if (query.isBlank()) "Stichwort eingeben …" else "Suche: $query", selected = true, onClick = { entering = true })
         val q = query.trim().lowercase()
-        val hits = if (q.isEmpty()) SETTINGS_INDEX else SETTINGS_INDEX.filter { (t, k, _) -> t.lowercase().contains(q) || k.contains(q) }
+        val hits = if (q.isEmpty()) index else index.filter { (t, k, _) -> t.lowercase().contains(q) || k.contains(q) }
+        if (q.isNotEmpty() && !app.expertMode && hits.isEmpty() && SETTINGS_INDEX.any { (t, k, _) -> t in EXPERT_INDEX && (t.lowercase().contains(q) || k.contains(q)) })
+            Text("Das steht bei den „Erweiterten Einstellungen“ (links ganz unten einschalten).", color = Palette.TextSoft, fontSize = 14.sp)
         if (hits.isEmpty()) Text("Nichts gefunden – versuch ein anderes Wort.", color = Palette.TextMuted, fontSize = 14.sp)
         hits.forEach { (title, _, area) ->
             TvButton("$title  →  $area", onClick = { onGo(area) })
@@ -2661,19 +2959,15 @@ private val CATEGORY_ICON = mapOf(
 
 /** Sicherheitsfrage mit „Ja“ / „Abbrechen“ (Abbrechen ist vorausgewählt) */
 @Composable
-internal fun ConfirmDialog(question: String, detail: String, yes: String, onYes: () -> Unit, onNo: () -> Unit) {
+internal fun ConfirmDialog(question: String, detail: String, yes: String, danger: Boolean = true, onYes: () -> Unit, onNo: () -> Unit) {
     val noFocus = remember { androidx.compose.ui.focus.FocusRequester() }
-    Dialog(onDismissRequest = onNo) {
-        Column(
-            Modifier.background(Palette.Panel, RoundedCornerShape(16.dp)).padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            Text(question, color = Palette.Text, fontSize = Type.Title, fontWeight = Type.Strong)
-            Text(detail, color = Palette.TextSoft, fontSize = 15.sp)
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                TvButton("Abbrechen", modifier = Modifier.focusRequester(noFocus), onClick = onNo)
-                TvButton(yes, danger = true, onClick = onYes)
-            }
+    // Startauswahl-Look (Aziz 07.12.): Karte mit Farbschimmer – Rot nur, wenn etwas gelöscht wird
+    GlowDialog(tint = if (danger) Palette.Error else Tints.Mint, onDismiss = onNo, spacing = 14.dp) {
+        Text(question, color = Palette.Text, fontSize = Type.Title, fontWeight = Type.Strong)
+        Text(detail, color = Palette.TextSoft, fontSize = 15.sp)
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            TvButton("Abbrechen", modifier = Modifier.focusRequester(noFocus), onClick = onNo)
+            TvButton(yes, danger = danger, onClick = onYes)
         }
     }
     LaunchedEffect(Unit) { runCatching { noFocus.requestFocus() } }

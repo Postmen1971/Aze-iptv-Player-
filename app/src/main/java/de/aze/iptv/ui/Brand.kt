@@ -84,6 +84,8 @@ enum class LineIcon {
     HOME,
     // Sender/Gruppe mit PIN gesperrt (Aziz 05.12.)
     LOCK,
+    // Wieder einblenden (Aziz 07.12.)
+    EYE,
 }
 
 @Composable
@@ -170,6 +172,10 @@ internal fun DrawScope.drawLineIcon(kind: LineIcon, color: Color, weight: Float 
             poly(13f, 4f, 5f, 4f, 5f, 20f, 13f, 20f)
             line(10f, 12f, 20.5f, 12f)
             poly(17.5f, 9f, 20.5f, 12f, 17.5f, 15f)
+        }
+        LineIcon.EYE -> {
+            poly(2.5f, 12f, 6f, 7.5f, 12f, 6f, 18f, 7.5f, 21.5f, 12f, 18f, 16.5f, 12f, 18f, 6f, 16.5f, closed = true)
+            drawCircle(color, radius = 2.8f * s, center = o(12f, 12f), style = stroke)
         }
         LineIcon.EYE_OFF -> {
             poly(2.5f, 12f, 6f, 7.5f, 12f, 6f, 18f, 7.5f, 21.5f, 12f, 18f, 16.5f, 12f, 18f, 6f, 16.5f, closed = true)

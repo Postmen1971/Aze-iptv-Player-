@@ -83,6 +83,11 @@ CHAPTERS = [
         ]),
     ]),
     ("Senderliste ordnen", [
+        ("ausblenden", "Ausblenden und wieder einblenden", [
+            "Ausblenden geht direkt in der Liste: lange OK auf einen Sender, eine Gruppe oder (bei Filmen und Serien) eine Kategorie drücken.",
+            "Die App fragt „Wirklich ausblenden?“ – „Abbrechen“ ist vorgewählt, es passiert also nichts aus Versehen.",
+            "Wieder einblenden: Einstellungen → „Live-TV“ → „Ausgeblendete Sender & Gruppen“ bzw. „Filme & Serien“ → „Ausgeblendete Kategorien“ – OK auf den Eintrag.",
+        ]),
         ("editor", "Senderliste bearbeiten", [
             "Einstellungen → „Live-TV“ → „Senderliste bearbeiten öffnen“.",
             "Links die Gruppen, rechts ihre Sender. Der Haken ☑ heißt: wird angezeigt.",
@@ -101,19 +106,20 @@ CHAPTERS = [
         ]),
         ("einst-start", "Übersicht", [
             "Links die Bereiche, rechts ihr Inhalt. „Fernsehen“ ganz oben bringt dich zurück zum Bild.",
+            "Normal steht nur das Wichtigste da. Technik (Puffer, Player, 50 Hz, Hänger-Protokoll …) erscheint erst, wenn du links ganz unten „Erweiterte Einstellungen“ einschaltest.",
         ]),
         ("einst-suchen", "Suchen", ["Tippe ein Wort, z. B. „PIN“ – die App zeigt dir, wo die Einstellung steht."]),
-        ("einst-playlists", "Playlists", ["Playlists hinzufügen (auch mit dem Handy), neu laden, freie Sender, YouTube-Livesender, Fernhilfe."]),
+        ("einst-playlists", "Playlists", ["Playlists hinzufügen (auch mit dem Handy), ändern, neu laden, Fernhilfe."]),
         ("einst-startbereich", "Start", ["Womit die App beginnt (gleich Live-TV oder erst die Auswahl) und Autostart beim Einschalten."]),
-        ("einst-live-tv", "Live-TV", ["Senderliste bearbeiten, Favoriten mit eigener Nummer (1, 2, 3 …), Zuletzt gesehen, Programmzeitschrift, Fußball-Sender."]),
-        ("einst-filme-serien", "Filme & Serien", ["Kategorien ausblenden, Weiterschauen und Merkliste, Cover."]),
+        ("einst-live-tv", "Live-TV", ["Ausgeblendete Sender und Gruppen wieder einblenden, Favoriten mit eigener Nummer (1, 2, 3 …), Zuletzt gesehen, Senderliste sortieren, Programmzeitschrift."]),
+        ("einst-filme-serien", "Filme & Serien", ["Ausgeblendete Kategorien wieder einblenden, Weiterschauen, Verlauf und Merkliste."]),
         ("einst-downloads", "Downloads", ["Heruntergeladene Filme und Folgen ansehen und löschen."]),
-        ("einst-bild-ton", "Bild & Ton", ["Bildformat, Untertitel, 50 Hz, Puffer, Player, Ton-Verzögerung (wenn Lippen und Ton nicht passen)."]),
-        ("einst-fernbedienung", "Fernbedienung", ["Zappen, Infoleiste und welche Taste was macht."]),
+        ("einst-bild-ton", "Bild & Ton", ["Bildformat und Untertitel. Alles andere richtet sich nach deinem Gerät (z. B. 50 oder 60 Hz wie am Fernseher eingestellt)."]),
+        ("einst-fernbedienung", "Fernbedienung", ["Zappen und die Infoleiste beim Umschalten."]),
         ("einst-aussehen", "Aussehen", ["Stil und Farben der App."]),
         ("einst-pin-kinderschutz", "PIN & Kinderschutz", ["PIN ändern, Erwachsenen-Inhalte ausblenden, Datenschutz."]),
         ("einst-sichern", "Sichern & Wiederherstellen", ["Alle Einstellungen sichern. Du bekommst einen Code – damit holst du alles auf einem anderen Gerät zurück."]),
-        ("einst-system", "System & Info", ["App-Update, Erklär-Videos und diese Anleitung, Speicher leeren, Version."]),
+        ("einst-system", "System & Info", ["App-Update, Erklär-Videos und diese Anleitung, Version."]),
     ]),
 ]
 

@@ -38,6 +38,13 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 
 /** Zentraler Zustand der App: Quellen, Senderliste, Favoriten, aktueller Sender. */
+/** Wo man Ausgeblendetes wieder einblendet (Aziz 07.12.) – steht in Meldungen und Rückfragen */
+const val SHOW_AGAIN_LIVE = "Einstellungen → Live-TV → Ausgeblendete Sender & Gruppen"
+const val SHOW_AGAIN_VOD = "Einstellungen → Filme & Serien → Ausgeblendete Kategorien"
+
+/** Ein ausgeblendeter Eintrag für die Einblenden-Liste: Schlüssel, Name, Zusatz (Playlist/Gruppe), Anzahl Sender */
+data class HiddenEntry(val key: String, val name: String, val sub: String, val count: Int?)
+
 class AppController(context: Context, outerScope: CoroutineScope) : de.aze.iptv.data.ListEditTarget, de.aze.iptv.data.PlaylistTarget {
 
     /**
@@ -470,12 +477,104 @@ class AppController(context: Context, outerScope: CoroutineScope) : de.aze.iptv.
         saveLayout(layout.copy(hiddenChannels = if (channelKey in h) h - channelKey else h + channelKey))
     }
 
-    /** Senderliste: langes OK → „Ausblenden“ (Aziz 03.12.). Wieder einblenden in Einstellungen → Senderliste bearbeiten. */
+    /** Senderliste: langes OK → „Ausblenden“ (Aziz 03.12., ab 07.12. mit Rückfrage). Wieder einblenden: Einstellungen. */
     fun hideChannel(channel: Channel) {
         if (channel.key in layout.hiddenChannels) return
         de.aze.iptv.ui.qaLog("SENDER_AUSGEBLENDET ${channel.name}")
-        message = "„${channel.name}“ ausgeblendet · wieder einblenden: Einstellungen → Live-TV → Senderliste bearbeiten"
+        message = "„${channel.name}“ ausgeblendet · wieder einblenden: $SHOW_AGAIN_LIVE"
         toggleChannelHidden(channel.key)
+    }
+
+    // ---- Aziz 07.12.: Ausblenden direkt in der Liste (langes OK + Rückfrage), Einblenden in den Einstellungen ----
+    /** Eine Gruppe ausblenden (langes OK auf die Gruppe → „Gruppe ausblenden“ → Rückfrage) */
+    fun hideGroup(key: String, name: String) {
+        if (key in layout.hiddenGroups) return
+        de.aze.iptv.ui.qaLog("GRUPPE_AUSGEBLENDET $name")
+        message = "„$name“ ausgeblendet · wieder einblenden: $SHOW_AGAIN_LIVE"
+        saveLayout(layout.copy(hiddenGroups = layout.hiddenGroups + key))
+    }
+
+    /** Anzahl ausgeblendeter Gruppen und Sender (liest [editGroups] mit, damit die Anzeige nach Änderungen neu zeichnet) */
+    val hiddenLiveCount: Int get() { editGroups.size; return layout.hiddenGroups.size + layout.hiddenChannels.size }
+
+    /** Ausgeblendete Gruppen (auch aus pausierten Playlists – dann ohne Namen aus der Liste) */
+    fun hiddenGroupList(): List<HiddenEntry> {
+        val known = editGroups.associateBy { it.key }
+        return layout.hiddenGroups.map { k ->
+            val g = known[k]
+            HiddenEntry(k, g?.name ?: k.substringAfter('|'), playlistName(k.substringBefore('|')).takeIf { it.isNotBlank() } ?: "", g?.channels?.size)
+        }.sortedBy { it.name.lowercase() }
+    }
+
+    /** Ausgeblendete Sender mit Gruppe; Sender, die es in keiner Playlist mehr gibt, fehlen (Schlüssel = Adresse) */
+    fun hiddenChannelList(): List<HiddenEntry> {
+        val h = layout.hiddenChannels
+        if (h.isEmpty()) return emptyList()
+        val out = ArrayList<HiddenEntry>()
+        val seen = HashSet<String>()
+        editGroups.forEach { g -> g.channels.forEach { c -> if (c.key in h && seen.add(c.key)) out += HiddenEntry(c.key, c.name, g.name, null) } }
+        return out.sortedBy { it.name.lowercase() }
+    }
+
+    fun showGroupAgain(key: String) {
+        if (key !in layout.hiddenGroups) return
+        de.aze.iptv.ui.qaLog("EINGEBLENDET Gruppe ${key.substringAfter('|')}")
+        saveLayout(layout.copy(hiddenGroups = layout.hiddenGroups - key))
+    }
+
+    fun showChannelAgain(key: String) {
+        if (key !in layout.hiddenChannels) return
+        de.aze.iptv.ui.qaLog("EINGEBLENDET Sender")
+        saveLayout(layout.copy(hiddenChannels = layout.hiddenChannels - key))
+    }
+
+    /** Alles wieder einblenden (nur was es noch gibt; Einträge pausierter Playlists bleiben) */
+    fun showAllLiveAgain() {
+        val groups = hiddenGroupList().map { it.key }.toSet()
+        val chans = hiddenChannelList().map { it.key }.toSet()
+        de.aze.iptv.ui.qaLog("EINGEBLENDET alle ${groups.size} Gruppen ${chans.size} Sender")
+        saveLayout(layout.copy(hiddenGroups = layout.hiddenGroups - groups, hiddenChannels = layout.hiddenChannels - chans))
+        message = "Alles wieder eingeblendet."
+    }
+
+    /** Namen ausgeblendeter Film-/Serien-Kategorien (für die Einblenden-Liste; der Schlüssel enthält nur die id) */
+    var vodHiddenNames by mutableStateOf(store.vodHiddenNames)
+        private set
+
+    /** Filme & Serien: langes OK auf eine Kategorie → Rückfrage → ausblenden */
+    fun hideVodCategory(sourceId: String, series: Boolean, catId: String, name: String) {
+        val k = vodKey(sourceId, series, catId)
+        if (k in vodHidden) return
+        de.aze.iptv.ui.qaLog("KATEGORIE_AUSGEBLENDET $name")
+        vodHidden = vodHidden + k
+        store.vodHidden = vodHidden
+        vodHiddenNames = vodHiddenNames + (k to name)
+        store.vodHiddenNames = vodHiddenNames
+        message = "„${name.trim()}“ ausgeblendet · wieder einblenden: $SHOW_AGAIN_VOD"
+    }
+
+    fun showVodAgain(key: String) {
+        if (key !in vodHidden) return
+        de.aze.iptv.ui.qaLog("EINGEBLENDET Kategorie ${vodHiddenNames[key] ?: key.substringAfterLast('|')}")
+        vodHidden = vodHidden - key
+        store.vodHidden = vodHidden
+        vodHiddenNames = vodHiddenNames - key
+        store.vodHiddenNames = vodHiddenNames
+    }
+
+    fun showAllVodAgain() {
+        de.aze.iptv.ui.qaLog("EINGEBLENDET alle ${vodHidden.size} Kategorien")
+        vodHidden = emptySet(); store.vodHidden = vodHidden
+        vodHiddenNames = emptyMap(); store.vodHiddenNames = vodHiddenNames
+        message = "Alle Kategorien wieder eingeblendet."
+    }
+
+    /** Namen nachtragen (für ältere Einträge, die ohne Namen gespeichert wurden) */
+    fun rememberVodNames(names: Map<String, String>) {
+        val add = names.filterKeys { it in vodHidden && it !in vodHiddenNames }
+        if (add.isEmpty()) return
+        vodHiddenNames = vodHiddenNames + add
+        store.vodHiddenNames = vodHiddenNames
     }
 
     /** Eigene Anordnung einer Gruppe verwerfen. */

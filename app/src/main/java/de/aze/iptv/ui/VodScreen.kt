@@ -399,10 +399,10 @@ private fun Browse(
     // Cover, auf das die Markierung zurückgeht, wenn die Kategorien-Leiste zugeht
     val posterFirst = remember { FocusRequester() }
     var askSearch by remember { mutableStateOf(false) }
-    val openSearch: () -> Unit = {
-        qaLog("VOD_SUCHE_LANG")
-        askSearch = true
-    }
+    // Aziz 07.12.: langes OK = ausblenden (mit Rückfrage), nicht mehr Suche. Die Suche bleibt ganz oben über den
+    // Kategorien und im Menü.
+    var hideAsk by remember { mutableStateOf<Pair<String, VodCategory>?>(null) } // Playlist-id, Kategorie
+    var refocusCats by remember { mutableStateOf(0) }
     var query by remember(api, series) { mutableStateOf<String?>(mem.query) }
     var results by remember(api, series) { mutableStateOf<List<VodItem>?>(null) }
     mem.query = query
@@ -903,8 +903,6 @@ private fun Browse(
                                 // gleiche Karte auf Fernseher, Tablet und Handy (einheitlich, 02.12.)
                                 tvBar = true,
                                 onFocus = { heroState.value = item; focusedIdx.intValue = idx },
-                                // OK lang gedrückt: Suche öffnen, egal wie weit unten man in den Kacheln ist
-                                onLongClick = openSearch,
                                 modifier = Modifier
                                     .then(if (idx == restore) Modifier.focusRequester(openFocus) else Modifier)
                                     .then(if (idx == 0 && q != null) Modifier.focusRequester(firstHitFocus) else Modifier)
@@ -1028,8 +1026,12 @@ private fun Browse(
                             if (tvLook) { catsOpen = false; qaLog("VOD_KATEGORIEN zu") }
                             if (portraitLook) { catsShown = false; qaLog("VOD_KATEGORIEN zu") }
                         },
-                        // OK lang gedrückt: gleich die Suche (Aziz 25.11. – nicht erst nach oben zur Suchzeile)
-                        onLongClick = openSearch,
+                        // OK lang gedrückt (Aziz 07.12.): Kategorie ausblenden – erst eine Rückfrage. Eigene Listen
+                        // (Weiterschauen, Verlauf, Merkliste, Neu, Heruntergeladen) lassen sich nicht ausblenden.
+                        onLongClick = {
+                            if (own) { app.message = "„${c.name.trim()}“ ist eine eigene Liste und lässt sich nicht ausblenden."; qaLog("KATEGORIE_EIGENE ${c.name}") }
+                            else hideAsk = r.srcId to c
+                        },
                         // Nur beim Wechsel der Kategorie die Suche beenden (nicht wenn der Fokus nach der Suche zurückkommt)
                         onFocus = {
                             if (!r.active) { query = null; onSelectSource(r.src, c.id) }
@@ -1112,6 +1114,29 @@ private fun Browse(
         }
 
 
+        hideAsk?.let { (srcId, c) ->
+            HideConfirm(
+                kind = "Kategorie", name = c.name.trim(),
+                what = "Die Kategorie verschwindet bei ${if (series) "Serien" else "Filmen"} aus der Liste – ihre Cover werden auch nicht mehr geladen.",
+                where = de.aze.iptv.SHOW_AGAIN_VOD,
+                onYes = {
+                    hideAsk = null
+                    val doHide = { app.hideVodCategory(srcId, series, c.id, c.name.trim()); refocusCats++ }
+                    if (app.pinEnabled) app.askPin("Kategorie ausblenden", "Mit PIN geschützt wie die Einstellungen") { doHide() }
+                    else doHide()
+                },
+                onNo = { hideAsk = null; refocusCats++ },
+            )
+        }
+        // nach dem Ausblenden (oder Abbrechen) die Markierung zurück in die Kategorien
+        LaunchedEffect(refocusCats) {
+            if (refocusCats == 0) return@LaunchedEffect
+            while (app.pinRequest != null) kotlinx.coroutines.delay(100)
+            repeat(10) {
+                androidx.compose.runtime.withFrameNanos { }
+                if (runCatching { catFocus.requestFocus() }.isSuccess) return@LaunchedEffect
+            }
+        }
         if (askSearch) {
             InputDialog("$kind suchen – in allen Kategorien", query.orEmpty(), password = false, keyboard = KeyboardType.Text, onDone = {
                 askSearch = false

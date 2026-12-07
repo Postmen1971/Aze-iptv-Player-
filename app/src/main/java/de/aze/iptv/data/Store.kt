@@ -307,6 +307,14 @@ class Store(context: Context) {
         }.getOrDefault(emptySet())
         set(v) = prefs.edit().putString("vodHidden", JSONArray(v.toList()).toString()).apply()
 
+    /** Namen ausgeblendeter Kategorien (Schlüssel wie [vodHidden]) – nur für die Einblenden-Liste in den Einstellungen */
+    var vodHiddenNames: Map<String, String>
+        get() = runCatching {
+            val o = org.json.JSONObject(prefs.getString("vodHiddenNames", "{}") ?: "{}")
+            o.keys().asSequence().associateWith { o.getString(it) }
+        }.getOrDefault(emptyMap())
+        set(v) = prefs.edit().putString("vodHiddenNames", org.json.JSONObject(v as Map<*, *>).toString()).apply()
+
     /** Filme & Serien: zugeklappte Playlists in der Kategorienliste (Einträge "playlistId|m" bzw. "|s") */
     var vodCollapsed: Set<String>
         get() = runCatching {
