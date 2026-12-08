@@ -2090,7 +2090,8 @@ adb shell am start -S -n $PKG/.MainActivity --es aze_test_device tv --ez aze_tes
 wait_for "SET_PANE" $((s30+1)) 20 >/dev/null; sleep 4
 if focus_to "SET Listen bearbeiten" KEYCODE_DPAD_DOWN 8; then
   sleep 2; shot "test30-einblenden-liste"
-  [ -z "$chname" ] || pos_visible "EIN $chname" || fail "Einblenden: „$chname“ fehlt in der Liste"
+  # nur „da“ prüfen, nicht „sichtbar“: im kleinen Fernseher-Fenster steht die 3. Zeile unter dem Rand (402: sichtbar=0)
+  [ -z "$chname" ] || qa | grep -qF "POS EIN $chname|" || fail "Einblenden: „$chname“ fehlt in der Liste"
   if [ -n "$chname" ]; then
     adb shell input keyevent KEYCODE_DPAD_RIGHT; sleep 1
     if focus_to "EIN $chname" KEYCODE_DPAD_DOWN 12; then
