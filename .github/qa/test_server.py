@@ -310,11 +310,13 @@ class Handler(BaseHTTPRequestHandler):
             data = {"info": {"plot": "Ein Test-Film für die Anleitung: Zwei Freunde suchen einen verlorenen Schatz und erleben dabei ein großes Abenteuer.",
                              "genre": "Abenteuer, Familie", "cast": "Anna Beispiel, Max Muster", "director": "Erika Test",
                              "duration": "01:42:00", "releasedate": "2024-05-01", "rating": "7.1",
-                             "youtube_trailer": "aqz-KE-bpKQ"}, "movie_data": {}}
+                             "youtube_trailer": "aqz-KE-bpKQ",
+                             # Bildgröße wie bei echten Anbietern (ffprobe) – die App zeigt „1080p · Full HD“, bis sie selbst gemessen hat
+                             "video": {"index": 0, "codec_name": "h264", "width": 1920, "height": 800}}, "movie_data": {}}
         elif action == "get_series_info":
             data = {"info": {"plot": "Eine Test-Serie für die Anleitung.", "genre": "Familie", "rating": "8.0", "releaseDate": "2023-01-01"},
                     # zwei Staffeln: ▼ auf der letzten Folge von Staffel 1 springt in Staffel 2 (Emulator-Test 20)
-                    "episodes": {"1": [{"id": "9%02d" % e, "title": "Folge %d" % e, "container_extension": "mp4", "info": {"duration": "00:45:00"}} for e in range(1, 7)],
+                    "episodes": {"1": [{"id": "9%02d" % e, "title": "Folge %d" % e, "container_extension": "mp4", "info": {"duration": "00:45:00", "video": {"width": 1280, "height": 720}}} for e in range(1, 7)],
                                  "2": [{"id": "92%02d" % e, "title": "Folge %d" % e, "season": 2, "episode_num": e, "container_extension": "mp4", "info": {"duration": "00:45:00"}} for e in range(1, 4)]}}
         elif action == "":
             # wie echte Anbieter: Ablaufdatum (in 109 Tagen) und Verbindungen – die App zeigt das in der Playlist

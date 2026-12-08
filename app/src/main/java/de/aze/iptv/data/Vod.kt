@@ -39,6 +39,8 @@ class VodDetails(
     val trailer: String? = null,
     /** TMDB-Nummer (vom Anbieter) – für weitere Trailer, z. B. auf Deutsch */
     val tmdbId: String? = null,
+    /** Bildgröße laut Anbieter („1920x1080“, siehe [VideoRes]) – null, wenn der Anbieter nichts sagt */
+    val video: String? = null,
 )
 
 class Episode(
@@ -50,6 +52,8 @@ class Episode(
     val plot: String?,
     val image: String?,
     val duration: String?,
+    /** Bildgröße laut Anbieter („1920x1080“) */
+    val video: String? = null,
 )
 
 class SeriesDetails(val info: VodDetails, val seasons: Map<Int, List<Episode>>)
@@ -265,6 +269,7 @@ class XtreamVod(private val src: PlaylistSource) : VodProvider {
                     plot = ei.str("plot"),
                     image = ei.str("movie_image"),
                     duration = ei.str("duration"),
+                    video = VideoRes.fromProvider(ei),
                 )
             }.sortedBy { it.number }
         }
@@ -296,6 +301,7 @@ class XtreamVod(private val src: PlaylistSource) : VodProvider {
             originalName = i.str("o_name") ?: i.str("original_name"),
             trailer = VodLibrary.trailerId(i.str("youtube_trailer") ?: i.str("trailer")),
             tmdbId = (i.str("tmdb_id") ?: i.str("tmdb"))?.trim()?.takeIf { it.all(Char::isDigit) && it != "0" },
+            video = VideoRes.fromProvider(i),
         )
     }
 

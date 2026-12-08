@@ -1661,10 +1661,9 @@ private fun HiddenVodSection(app: AppController, series: Boolean) {
             }
             if (rows.size > 1) TvButton("Alle wieder einblenden", icon = LineIcon.EYE, onClick = { askAll = true })
         }
-        if (app.expertMode) {
-            SubHead("Erweitert: viele Kategorien auf einmal")
-            VodHideButtons(app, only = series)
-        }
+        // Aziz 08.12.: wird oft gebraucht – immer da, nicht erst mit „Erweitert“
+        SubHead("Viele Kategorien auf einmal ausblenden")
+        VodHideButtons(app, only = series)
     }
     if (askAll) ConfirmDialog(
         "Alle wieder einblenden?", "${rows.size} Kategorien erscheinen wieder bei $kind.", "Einblenden", danger = false,
@@ -2874,7 +2873,7 @@ private val CATEGORY_HINT = mapOf(
 /** Mit „Erweiterte Einstellungen“: was zusätzlich in den Bereichen steht */
 private val CATEGORY_HINT_EXPERT = mapOf(
     "Playlists" to "Playlist hinzufügen (auch vom Handy), neu laden, Fernhilfe – erweitert: freie Sender, YouTube.",
-    AREA_LISTS to "Ausgeblendetes, Senderliste sortieren – erweitert: am Handy/PC bearbeiten, viele auf einmal ausblenden.",
+    AREA_LISTS to "Ausblenden, Einblenden, Senderliste sortieren – erweitert: am Handy/PC bearbeiten.",
     "Live-TV" to "Favoriten, Zuletzt gesehen, EPG – erweitert: EPG-Quellen, Fußball-Sender.",
     "Filme & Serien" to "Weiterschauen, Verlauf, Merkliste – erweitert: Cover, IMDb.",
     "Bild & Ton" to "Bildformat, Untertitel – erweitert: Bildqualität, 50 Hz, Puffer, Player, Multi-View, Lippensynchron.",
@@ -2901,6 +2900,7 @@ private val SETTINGS_INDEX = listOf(
     Triple("Programmzeitschrift (EPG)", "epg programm sendung zeitschrift", "Live-TV"),
     Triple("Gelernte Fußball-Sender", "fußball fussball liveonsat gelernt tv-plan", "Live-TV"),
     Triple("Ausgeblendete Kategorien wieder einblenden", "kategorie land ausblenden einblenden ausgeblendet versteckt filme serien liste", AREA_LISTS),
+    Triple("Filme-/Serien-Kategorien ausblenden (viele auf einmal)", "kategorie kategorien ausblenden abwählen abwahl haken alle filme serien liste land sprache", AREA_LISTS),
     Triple("Weiterschauen, Verlauf & Merkliste leeren", "weiterschauen merkliste vormerken leeren löschen angefangen verlauf", "Filme & Serien"),
     Triple("Cover schneller laden", "cover bild poster tmdb schnell langsam", "Filme & Serien"),
     Triple("IMDb-Bewertung", "imdb bewertung sterne omdb", "Filme & Serien"),

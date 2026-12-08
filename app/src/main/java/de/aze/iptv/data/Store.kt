@@ -209,6 +209,19 @@ class Store(context: Context) {
         prefs.edit().putString("seenEp", JSONArray(s.toList().takeLast(2000)).toString()).apply()
     }
 
+    /** Beim Abspielen gemessene Bildgröße je Film/Folge (Schlüssel wie Weiterschauen „m:…“/„e:…“ → „1920x1080“), alt → neu */
+    fun vodResolutions(): LinkedHashMap<String, String> {
+        val o = runCatching { JSONObject(prefs.getString("vodRes", "{}") ?: "{}") }.getOrDefault(JSONObject())
+        return LinkedHashMap<String, String>().apply { o.keys().forEach { k -> o.optString(k).takeIf { it.isNotBlank() }?.let { put(k, it) } } }
+    }
+
+    fun saveVodResolutions(m: Map<String, String>) {
+        val o = JSONObject()
+        // höchstens 1000 behalten (die neuesten)
+        m.entries.toList().takeLast(1000).forEach { (k, v) -> o.put(k, v) }
+        prefs.edit().putString("vodRes", o.toString()).apply()
+    }
+
     var playerEngine: String?
         get() = prefs.getString("engine", null)
         set(v) = prefs.edit().putString("engine", v).apply()

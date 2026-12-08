@@ -644,16 +644,27 @@ if wait_for "FOCUS Abspielen" 1 15 >/dev/null; then
   sleep 1; shot "test10c-film-details"
   pos_visible "Trailer" || fail "Trailer: Knopf fehlt in den Film-Details (Anbieter liefert einen Trailer)"
   pos_visible "Vormerken" || fail "Merkliste: Knopf „Vormerken“ fehlt in den Film-Details"
+  qhas "POS DETAIL_RES " || fail "Details: keine Auflösung (Anbieter liefert 1920×800)"
+  nres=$(count "POS DETAIL_RES 270p")
   np=$(count "VOD_READY")
   adb shell input keyevent KEYCODE_DPAD_CENTER
   wait_for "VOD_READY" $((np+1)) 40 >/dev/null
   note "Film läuft" "$(qa | grep -E "VOD_PLAY|VOD_READY" | tail -2 | tr '\n' ' ')"
+  # Auflösung (Aziz 08.12.): beim Start oben in der Leiste neben dem Titel, danach in den Details
+  if wait_for "VOD_AUFLOESUNG" 1 10 >/dev/null; then
+    note "Film-Auflösung" "$(qa | grep -E "VOD_AUFLOESUNG|POS VOD_RES" | tail -2 | tr '\n' ' ')"
+    qhas "POS VOD_RES" || fail "Film: Auflösung steht beim Start nicht in der Leiste"
+    shot "test10c-film-aufloesung"
+  fi
   sleep 2; adb shell input keyevent KEYCODE_2; sleep 4; shot "test10c-film-laeuft"
   nw=$(count "WEITERSCHAUEN_NEU")
   for i in 1 2 3; do adb shell input keyevent KEYCODE_BACK; sleep 2; [ "$(count "WEITERSCHAUEN_NEU")" -gt "$nw" ] && break; done
   [ "$(count "WEITERSCHAUEN_NEU")" -gt "$nw" ] || fail "Weiterschauen: angefangener Film wurde nicht aufgenommen ($(qa | grep -E 'WEITERSCHAUEN|VOD_' | tail -3 | tr '\n' ' '))"
   sleep 2
   qhas "POS Weiterschauen ab" || fail "Weiterschauen: Knopf „Weiterschauen ab …“ fehlt nach dem Zurückkommen"
+  # gemessen (Testfilm 480×270) geht vor der Anbieter-Angabe
+  [ "$(count "POS DETAIL_RES 270p")" -gt "$nres" ] || fail "Details: gemessene Auflösung fehlt nach dem Abspielen ($(qa | grep -E 'VOD_AUFLOESUNG|DETAIL_RES' | tail -2 | tr '\n' ' '))"
+  note "Details-Auflösung" "$(qa | grep -o 'POS DETAIL_RES [^|]*' | tail -1)"
   # Trailer (YouTube) öffnen und mit Zurück schließen
   if focus_btn "Trailer"; then
     nt=$(count "TRAILER "); nl=$(count "TRAILER_LAEUFT")
@@ -2144,8 +2155,11 @@ if [ -n "$cname" ]; then
   if focus_to "SET Listen bearbeiten" KEYCODE_DPAD_DOWN 8; then
     sleep 2
     adb shell input keyevent KEYCODE_DPAD_RIGHT; sleep 1   # Unterkategorie „Live-TV“
+    nkb=$(count "POS Filme-Kategorien ausblenden")
     focus_to "TAB Filme" KEYCODE_DPAD_RIGHT 3 || fail "Listen bearbeiten: Unterkategorie „Filme“ nicht erreichbar ($(qa | grep -o 'FOCUS .*' | tail -1))"
     sleep 1.5; shot "test30-kategorien-einblenden"
+    # Aziz 08.12.: „viele Kategorien auf einmal ausblenden“ auch ohne „Erweitert“
+    [ "$(count "POS Filme-Kategorien ausblenden")" -gt "$nkb" ] || fail "Listen bearbeiten: ohne „Erweitert“ fehlt „Filme-Kategorien ausblenden“"
     if focus_to "EIN $cname" KEYCODE_DPAD_DOWN 8; then
       ne=$(count "EINGEBLENDET Kategorie")
       adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 3

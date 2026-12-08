@@ -82,6 +82,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.C
 import de.aze.iptv.data.VodProbe
+import de.aze.iptv.data.VideoRes
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -1293,7 +1294,9 @@ private fun VodHeroSlot(
                 else -> null
             }
         }
-        VodHeroBig(item = item, series = series, resumeLine = resumeLine, details = details, seasons = seasons)
+        val res = if (series) VideoRes.best(null, null, item.name)
+        else VideoRes.best(app.measuredRes("m:$sourceId:${item.id}"), details?.video, item.name)
+        VodHeroBig(item = item, series = series, resumeLine = resumeLine, details = details, seasons = seasons, res = res?.badge)
     } else {
         VodHero(item = item, series = series, resumeMs = if (series) 0L else app.resumeOf("m:$sourceId:${item.id}"), category = category, details = details)
         Spacer(Modifier.height(12.dp))
@@ -1333,7 +1336,7 @@ private fun ratingDe(r: String?): String? =
  * Das Szenenbild kommt erst, wenn die Auswahl 0,6 s ruht (vorher das Cover aus dem Zwischenspeicher).
  */
 @Composable
-private fun VodHeroBig(item: VodItem, series: Boolean, resumeLine: String?, details: VodDetails?, seasons: Int?) {
+private fun VodHeroBig(item: VodItem, series: Boolean, resumeLine: String?, details: VodDetails?, seasons: Int?, res: String? = null) {
     val ctx = LocalContext.current
     val cfg = androidx.compose.ui.platform.LocalConfiguration.current
     val h = (cfg.screenHeightDp * 0.52f).coerceIn(240f, 330f)
@@ -1375,6 +1378,7 @@ private fun VodHeroBig(item: VodItem, series: Boolean, resumeLine: String?, deta
                         Text(r, color = Palette.Ground, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
+                res?.let { ResBadge(it, height = 22.dp) }
                 val meta = listOfNotNull(
                     (details?.year ?: item.year)?.trim()?.takeIf { it.isNotEmpty() }?.take(4),
                     if (series) seasons?.takeIf { it > 0 }?.let { if (it == 1) "1 Staffel" else "$it Staffeln" }
@@ -1824,6 +1828,12 @@ private fun DetailView(
                     )
                     // Bewertungen (IMDb falls Schlüssel, die des Anbieters – meist TMDB) und Eckdaten in einer Zeile
                     val meta = listOfNotNull(i?.year ?: item.year, i?.duration, i?.genre).filter { it.isNotBlank() }.joinToString("  ·  ")
+                    // Auflösung (Aziz 08.12.): Film – gemessen beim letzten Abspielen, sonst Anbieter, sonst Titel;
+                    // Serie – die erste Folge, zu der es eine Angabe gibt
+                    val res = if (!series) VideoRes.best(app.measuredRes("m:$sourceId:${item.id}"), i?.video, item.name)
+                    else sd?.seasons?.values?.asSequence()?.flatten()
+                        ?.mapNotNull { e -> VideoRes.best(app.measuredRes("e:$sourceId:${e.id}"), e.video, null) }?.firstOrNull()
+                        ?: VideoRes.best(null, null, item.name)
                     androidx.compose.foundation.layout.FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -1841,6 +1851,7 @@ private fun DetailView(
                                 GlyphText("★ ${String.format(java.util.Locale.GERMANY, "%.1f", r)}/10", color = Palette.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                             }
                         }
+                        res?.let { ResBadge(it.badge, qa = "DETAIL_RES ${it.badge}") }
                         if (meta.isNotEmpty()) Box(Modifier.height(26.dp), contentAlignment = Alignment.CenterStart) {
                             Text(meta, color = Palette.TextSoft, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
@@ -1990,6 +2001,7 @@ private fun DetailView(
                         val rows = listOfNotNull(
                             i?.director?.takeIf { it.isNotBlank() }?.let { "Regie" to it },
                             i?.cast?.takeIf { it.isNotBlank() }?.let { "Besetzung" to it },
+                            res?.let { "Auflösung" to it.line },
                         )
                         if (rows.isNotEmpty()) Column(Modifier.padding(top = 2.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                             rows.forEach { (label, value) ->
@@ -2316,6 +2328,7 @@ private fun EpisodeRow(app: AppController, e: Episode, sourceId: String, ref: de
                 fontSize = 15.sp, fontWeight = if (focused) FontWeight.SemiBold else FontWeight.Normal,
                 maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
             )
+            VideoRes.best(app.measuredRes(key), e.video, null)?.let { Text(it.short, color = soft, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
             e.duration?.takeIf { it.isNotBlank() }?.let { Text(it, color = soft, fontSize = 13.sp, maxLines = 1) }
             if (resume > 0) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 LineIconView(LineIcon.PLAY, if (focused) Palette.OnFocus else Palette.Text, size = 14.dp, weight = 2f)
@@ -2327,6 +2340,18 @@ private fun EpisodeRow(app: AppController, e: Episode, sourceId: String, ref: de
                 Text("gesehen", color = soft, fontSize = 12.sp)
             }
         }
+    }
+}
+
+/** Auflösung als kleines Abzeichen („1080p · Full HD“) – Film-Player, Details, großes Bild oben */
+@Composable
+private fun ResBadge(text: String, qa: String? = null, height: androidx.compose.ui.unit.Dp = 26.dp) {
+    val shape = RoundedCornerShape(6.dp)
+    Box(
+        Modifier.height(height).qaPos(qa).background(Palette.Raised.copy(alpha = 0.9f), shape).border(1.dp, Palette.Line, shape).padding(horizontal = 9.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(text, color = Palette.Text, fontSize = if (height < 26.dp) 13.sp else 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
 }
 
@@ -2516,6 +2541,8 @@ private fun VodPlayer(
     // Format-Fehler: einmal nachsehen, was der Anbieter schickt (VodProbe)
     var formatTried by remember { mutableStateOf(false) }
     var probed by remember { mutableStateOf<VodProbe.Kind?>(null) }
+    // Auflösung, in der der Film gerade läuft (Aziz 08.12.) – oben in der Leiste neben dem Titel
+    var videoSize by remember { mutableStateOf<String?>(null) }
 
     val player = remember {
         val http = DefaultHttpDataSource.Factory().setUserAgent(Http.USER_AGENT).setAllowCrossProtocolRedirects(true)
@@ -2693,6 +2720,15 @@ private fun VodPlayer(
 
             override fun onTracksChanged(tracks: Tracks) {
                 tracksVersion++
+            }
+
+            override fun onVideoSizeChanged(vs: androidx.media3.common.VideoSize) {
+                val size = VideoRes.encode(vs.width, vs.height) ?: return
+                if (size == videoSize) return
+                videoSize = size
+                qaLog("VOD_AUFLOESUNG $size ${VideoRes.info(size, VideoRes.From.MEASURED)?.badge}")
+                // gemerkt: die Details zeigen beim nächsten Mal, in welcher Auflösung der Film kam
+                app.noteMeasuredRes(p.resumeKey, size)
             }
         }
         player.addListener(l)
@@ -2911,7 +2947,12 @@ private fun VodPlayer(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(p.title, color = Palette.Text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    Text(p.title, color = Palette.Text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    VideoRes.info(videoSize, VideoRes.From.MEASURED)?.let { r ->
+                        Spacer(Modifier.width(12.dp))
+                        ResBadge(r.badge, qa = "VOD_RES")
+                    }
+                    Spacer(Modifier.weight(1f))
                     if (!isPlaying && target == null) Text("Pause", color = Palette.Highlight, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                 }
                 // Zeitleiste: antippen oder ziehen springt an die Stelle (Tablet/Handy)

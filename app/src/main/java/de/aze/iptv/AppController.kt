@@ -704,6 +704,25 @@ class AppController(context: Context, outerScope: CoroutineScope) : de.aze.iptv.
         resumeVersion++
     }
 
+    /** Bildgröße, die beim Abspielen eines Films/einer Folge gemessen wurde (Aziz 08.12.: Auflösung in den Details) */
+    private val vodRes = store.vodResolutions()
+    var vodResVersion by mutableStateOf(0)
+        private set
+
+    fun measuredRes(key: String): String? {
+        @Suppress("UNUSED_VARIABLE") val v = vodResVersion
+        return vodRes[key]
+    }
+
+    fun noteMeasuredRes(key: String, size: String) {
+        if (vodRes[key] == size) return
+        vodRes.remove(key)
+        vodRes[key] = size
+        val copy = LinkedHashMap(vodRes)
+        scope.launch(Dispatchers.IO) { store.saveVodResolutions(copy) }
+        vodResVersion++
+    }
+
     // ---- Weiterschauen-Reihe und Merkliste (siehe VodLibrary) ----
     var vodContinue by mutableStateOf(de.aze.iptv.data.VodLibrary.continueFromJson(store.vodContinue))
         private set
