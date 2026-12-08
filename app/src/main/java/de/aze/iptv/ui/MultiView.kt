@@ -658,11 +658,15 @@ private fun MvPicker(
                 .onFocusChanged { hasFocus = it.hasFocus; onFocus(it.hasFocus) }
                 .fillMaxHeight()
                 .width(340.dp)
-                .background(Palette.Ground.copy(alpha = 0.96f))
+                // Aziz 08.12.: im neuen Look – Leiste mit Farbschimmer, Kopf mit Symbol im Farbkreis
+                .glowCard(Tints.Blue, shape = androidx.compose.foundation.shape.RoundedCornerShape(topEnd = 24.dp, bottomEnd = 24.dp), strength = 1.2f)
                 .padding(horizontal = 14.dp, vertical = 18.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Text(title, color = Palette.Text, fontSize = 17.sp, fontWeight = FontWeight.Medium)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                IconDisc(LineIcon.MULTIVIEW, Tints.Blue, 38.dp)
+                Text(title, color = Palette.Text, fontSize = 17.sp, fontWeight = FontWeight.Medium, maxLines = 2)
+            }
             SectionLabel(if (group == null) "Gruppen" else groups.getOrNull(group!!)?.name ?: "", modifier = Modifier.padding(top = 6.dp, bottom = 4.dp))
             // Touch: zurück zu den Gruppen ohne Zurück-Taste
             if (group != null && Device.isTouch) PickRow(text = "‹ Gruppen", modifier = Modifier, right = "", onClick = { group = null })
@@ -706,7 +710,7 @@ private fun PickRow(text: String, modifier: Modifier, onClick: () -> Unit, left:
             Modifier
                 .fillMaxWidth()
                 .height(38.dp + Device.touchPad)
-                .then(if (focused) Modifier.focusGlow(RoundedCornerShape(Palette.radius)) else Modifier.background(Color.Transparent, RoundedCornerShape(Palette.radius)))
+                .then(if (focused) Modifier.focusGlow(RoundedCornerShape(Palette.radius), Tints.Blue) else Modifier.background(Color.Transparent, RoundedCornerShape(Palette.radius)))
                 .padding(horizontal = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {

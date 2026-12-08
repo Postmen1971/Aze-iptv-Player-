@@ -38,6 +38,11 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 
 /**
  * Der Look der Startauswahl (Aziz 07.12.: „das perfekte Design – bitte durch die ganze Bedienung“):
@@ -165,18 +170,123 @@ internal fun IconDisc(icon: LineIcon, tint: Color, size: Dp, focused: Boolean = 
     }
 }
 
-/** Fenster (Dialog) im Startauswahl-Stil */
+/**
+ * Farbe des offenen Fensters (Aziz 08.12.: „alles, was Fenster ist, im neuen Look“). Knöpfe darin ([TvButton])
+ * werden zu Karten mit Farbschimmer und Symbol im Farbkreis – wie Schnellmenü und Startauswahl.
+ */
+internal val LocalWindowTint = androidx.compose.runtime.staticCompositionLocalOf<Color?> { null }
+
+/** Inhalt im Fenster-Look zeichnen (für Fenster, die nicht über [GlowDialog] laufen) */
+@Composable
+internal fun WindowLook(tint: Color, content: @Composable () -> Unit) {
+    androidx.compose.runtime.CompositionLocalProvider(LocalWindowTint provides tint, content = content)
+}
+
+/** Fenster-Karte im Startauswahl-Stil */
+internal fun Modifier.windowCard(tint: Color, radius: Dp = 24.dp): Modifier =
+    glowCard(tint, shape = RoundedCornerShape(radius), strength = 1.3f)
+
+/** Fenster (Dialog) im Startauswahl-Stil – nie höher als der Bildschirm (Handy quer), notfalls scrollbar */
 @Composable
 internal fun GlowDialog(tint: Color = Palette.Accent, onDismiss: () -> Unit, minWidth: Dp = 320.dp, maxWidth: Dp = 460.dp, spacing: Dp = 10.dp, content: @Composable ColumnScope.() -> Unit) {
+    val cfg = androidx.compose.ui.platform.LocalConfiguration.current
     Dialog(onDismissRequest = onDismiss) {
-        Column(
+        WindowLook(tint) {
+            Column(
+                Modifier
+                    .widthIn(min = minOf(minWidth.value, cfg.screenWidthDp - 32f).dp, max = maxWidth)
+                    .heightIn(max = (cfg.screenHeightDp - 24).dp)
+                    .windowCard(tint)
+                    .verticalScroll(rememberScrollState())
+                    .padding(22.dp),
+                verticalArrangement = Arrangement.spacedBy(spacing),
+                content = content,
+            )
+        }
+    }
+}
+
+/** Kopf eines Fensters: Symbol im Farbkreis, darüber klein [kicker], Überschrift, darunter [sub] */
+@Composable
+internal fun WindowHeader(icon: LineIcon, tint: Color, title: String, sub: String? = null, kicker: String? = null) {
+    Row(
+        Modifier.padding(bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        IconDisc(icon, tint, 46.dp)
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            kicker?.let { Text(it, color = Palette.TextMuted, fontSize = Type.Label, maxLines = 1) }
+            Text(
+                title, color = Palette.Text, fontSize = Type.Title, fontWeight = Type.Strong,
+                maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            )
+            sub?.let {
+                Text(it, color = Palette.TextMuted, fontSize = Type.Hint, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            }
+        }
+    }
+}
+
+/**
+ * Eintrag in einem Fenster als Karte (wie die Kacheln im Schnellmenü): Symbol im Farbkreis + Text,
+ * markiert heller Rahmen, farbiger Schatten, etwas größer.
+ */
+@Composable
+internal fun WindowAction(label: String, icon: LineIcon, tint: Color, modifier: Modifier = Modifier, qaName: String? = null, onClick: () -> Unit) {
+    Focusable(modifier = modifier.fillMaxWidth(), onClick = onClick, qaName = qaName ?: label) { focused ->
+        Row(
             Modifier
-                .widthIn(min = minWidth, max = maxWidth)
-                .glowCard(tint, shape = RoundedCornerShape(24.dp), strength = 1.3f)
-                .padding(22.dp),
-            verticalArrangement = Arrangement.spacedBy(spacing),
-            content = content,
-        )
+                .fillMaxWidth()
+                .heightIn(min = 46.dp + Device.touchPad)
+                .focusGrow(focused, 0.02f)
+                .glowCard(tint, focused, shape = RoundedCornerShape(14.dp), strength = 0.8f)
+                .padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            IconDisc(icon, tint, 30.dp, focused)
+            Text(
+                label, color = Palette.Text, fontSize = 15.sp,
+                fontWeight = if (focused) Type.Strong else Type.Medium,
+                maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+/** Farbe je Symbol in Fenstern (gleiche Bedeutung = gleiche Farbe, app-weit) */
+internal fun actionTint(icon: LineIcon, fallback: Color): Color = when (icon) {
+    LineIcon.STAR -> Tints.Orange
+    LineIcon.RECENT -> Tints.Sky
+    LineIcon.SLIDERS -> Tints.Blue
+    LineIcon.EYE_OFF -> Tints.Coral
+    LineIcon.EYE -> Tints.Mint
+    LineIcon.LOCK -> Tints.Rose
+    LineIcon.CLOSE -> Tints.Grey
+    LineIcon.CHECK -> Tints.Green
+    else -> fallback
+}
+
+private val CANCEL_WORDS = setOf("abbrechen", "schließen", "nein", "zurück", "später")
+
+/** Knopf in einem Fenster: Farbe (Abbrechen grau, Löschen rot, sonst Farbe des Fensters) */
+internal fun windowButtonTint(label: String, danger: Boolean, window: Color): Color = when {
+    danger -> Palette.Error
+    label.trim().lowercase() in CANCEL_WORDS -> Tints.Grey
+    else -> window
+}
+
+/** Knopf in einem Fenster ohne eigenes Symbol: passendes Symbol nach der Aufschrift (sonst keins) */
+internal fun windowButtonIcon(label: String): LineIcon? {
+    val l = label.trim().lowercase()
+    return when {
+        l in CANCEL_WORDS -> LineIcon.CLOSE
+        l == "ok" || l == "übernehmen" || l == "speichern" || l == "fertig" || l == "ja" || l.startsWith("hinzufügen") -> LineIcon.CHECK
+        l.startsWith("einblenden") -> LineIcon.EYE
+        l.startsWith("alle auswählen") || l.startsWith("alle abwählen") -> LineIcon.CHECK
+        l.startsWith("löschen") || l.startsWith("leeren") || l.startsWith("entfernen") -> LineIcon.CLOSE
+        else -> null
     }
 }
 

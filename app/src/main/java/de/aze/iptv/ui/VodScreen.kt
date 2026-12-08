@@ -3025,12 +3025,16 @@ private fun VodPlayer(
                 Modifier
                     .align(Alignment.BottomEnd)
                     .padding(end = 32.dp, bottom = 130.dp)
-                    .width(300.dp)
-                    .background(Palette.Panel.copy(alpha = 0.97f), RoundedCornerShape(10.dp))
-                    .padding(10.dp),
+                    .width(320.dp)
+                    // Aziz 08.12.: Fenster im neuen Look (Farbe wie „Ton“ im Schnellmenü)
+                    .windowCard(Tints.Sky, radius = 20.dp)
+                    .padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Text(if (pk == C.TRACK_TYPE_AUDIO) "Tonspur" else "Untertitel", color = Palette.TextSoft, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            ) { WindowLook(Tints.Sky) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    IconDisc(if (pk == C.TRACK_TYPE_AUDIO) LineIcon.SOUND else LineIcon.INFOBAR, Tints.Sky, 32.dp)
+                    Text(if (pk == C.TRACK_TYPE_AUDIO) "Tonspur" else "Untertitel", color = Palette.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                }
                 if (pk == C.TRACK_TYPE_TEXT) {
                     TvButton("Aus", selected = textOff, modifier = Modifier.fillMaxWidth().focusRequester(first), onClick = {
                         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
@@ -3055,42 +3059,48 @@ private fun VodPlayer(
                         )
                     }
                 }
-            }
+            } }
         }
 
         error?.let {
             val retryFocus = remember { androidx.compose.ui.focus.FocusRequester() }
             Column(
-                Modifier.align(Alignment.Center).background(Color.Black.copy(alpha = 0.7f), RoundedCornerShape(Palette.radius)).padding(24.dp),
+                Modifier.align(Alignment.Center).widthIn(max = 560.dp).windowCard(Palette.Error).padding(24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
+            ) { WindowLook(Palette.Error) {
+                IconDisc(LineIcon.INFO, Palette.Error, 46.dp)
                 Text(it, color = Palette.Text, fontSize = 18.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    TvButton("Nochmal versuchen", modifier = Modifier.focusRequester(retryFocus), onClick = {
+                    TvButton("Nochmal versuchen", icon = LineIcon.RECENT, modifier = Modifier.focusRequester(retryFocus), onClick = {
                         error = null
                         player.prepare(); player.play()
                     })
                     TvButton("Zurück", onClick = { exit() })
                 }
-            }
+            } }
             LaunchedEffect(it) { androidx.compose.runtime.withFrameNanos { }; runCatching { retryFocus.requestFocus() } }
         }
 
         // Serie: „Nächste Folge in 10 Sekunden“ – unten rechts, Zurück oder „Abbrechen“ schließt den Hinweis
         if (nextHint && error == null) {
+            // Aziz 08.12.: Fenster im neuen Look (Farbe wie „Serien“)
             Column(
-                Modifier.align(Alignment.BottomEnd).padding(28.dp).widthIn(max = 420.dp)
-                    .background(Palette.Panel.copy(alpha = 0.95f), RoundedCornerShape(12.dp))
-                    .border(1.dp, Palette.Highlight.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
+                Modifier.align(Alignment.BottomEnd).padding(28.dp).widthIn(max = 440.dp)
+                    .windowCard(Tints.Series, radius = 20.dp)
                     .padding(16.dp)
                     .qaPos("NAECHSTE FOLGE"),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Text(
-                    "Nächste Folge in $countdown " + if (countdown == 1) "Sekunde" else "Sekunden",
-                    color = Palette.Highlight, fontSize = 18.sp, fontWeight = FontWeight.SemiBold,
-                )
-                p.nextLabel?.let { Text(it, color = Palette.Text, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+            ) { WindowLook(Tints.Series) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    IconDisc(LineIcon.FORWARD, Tints.Series, 40.dp)
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            "Nächste Folge in $countdown " + if (countdown == 1) "Sekunde" else "Sekunden",
+                            color = Palette.Text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold,
+                        )
+                        p.nextLabel?.let { Text(it, color = Palette.TextSoft, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+                    }
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     TvButton("▶ Jetzt ansehen", modifier = Modifier.focusRequester(nextFocus), onClick = {
                         nextHint = false
@@ -3098,7 +3108,7 @@ private fun VodPlayer(
                     })
                     TvButton("Abbrechen", onClick = { dismissNext() })
                 }
-            }
+            } }
         }
     }
 }

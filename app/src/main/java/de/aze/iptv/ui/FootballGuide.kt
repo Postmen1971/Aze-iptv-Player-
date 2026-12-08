@@ -308,21 +308,21 @@ private fun MatchPopup(
         runCatching { first.requestFocus() }
     }
     val time = remember { SimpleDateFormat("HH:mm", Locale.GERMANY) }
-    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.5f)), contentAlignment = Alignment.Center) {
+    // Aziz 08.12.: Fenster im neuen Look (Karte mit Farbschimmer, Kopf mit Symbol im Farbkreis, Knöpfe als Karten)
+    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.5f)), contentAlignment = Alignment.Center) { WindowLook(Tints.Green) {
         Column(
             Modifier
-                .widthIn(max = 480.dp)
-                .heightIn(max = 420.dp)
-                .background(Palette.Panel, RoundedCornerShape(12.dp))
+                .widthIn(max = 500.dp)
+                .heightIn(max = 440.dp)
+                .windowCard(Tints.Green)
                 // Handy quer: Inhalt kann höher sein als der Bildschirm → scrollen, damit „Schließen“ erreichbar bleibt
                 .verticalScroll(rememberScrollState())
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text("${match.home} – ${match.away}", color = Palette.Text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 2)
-            Text(
-                match.league + " · " + (if (match.live) "läuft (${match.status})" else time.format(Date(match.kickoff)) + " Uhr"),
-                color = Palette.TextMuted, fontSize = 13.sp,
+            WindowHeader(
+                LineIcon.FOOTBALL, Tints.Green, "${match.home} – ${match.away}",
+                sub = match.league + " · " + (if (match.live) "läuft (${match.status})" else time.format(Date(match.kickoff)) + " Uhr"),
             )
             val picked = pick
             if (picked != null) {
@@ -340,7 +340,7 @@ private fun MatchPopup(
                             ) { focused ->
                                 Row(
                                     Modifier.fillMaxWidth()
-                                        .then(if (focused) Modifier.focusGlow(RoundedCornerShape(8.dp)) else Modifier.background(Palette.PanelDark, RoundedCornerShape(8.dp)))
+                                        .then(if (focused) Modifier.focusGlow(RoundedCornerShape(8.dp), Tints.Green) else Modifier.background(Palette.PanelDark, RoundedCornerShape(8.dp)))
                                         .padding(horizontal = 12.dp, vertical = 8.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
@@ -383,7 +383,7 @@ private fun MatchPopup(
                                 Modifier
                                     .fillMaxWidth()
                                     .then(
-                                        if (focused) Modifier.focusGlow(RoundedCornerShape(8.dp))
+                                        if (focused) Modifier.focusGlow(RoundedCornerShape(8.dp), Tints.Green)
                                         else Modifier.background(if (mc.channel.channel.key == current) Palette.Raised else Palette.PanelDark, RoundedCornerShape(8.dp)),
                                     )
                                     .padding(horizontal = 12.dp, vertical = 8.dp),
@@ -420,7 +420,7 @@ private fun MatchPopup(
                                     b.channel,
                                     color = if (focused) Palette.OnFocus else Palette.TextSoft, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.fillMaxWidth()
-                                        .then(if (focused) Modifier.focusGlow(RoundedCornerShape(6.dp)) else Modifier.background(Palette.PanelDark.copy(alpha = 0.5f), RoundedCornerShape(6.dp)))
+                                        .then(if (focused) Modifier.focusGlow(RoundedCornerShape(6.dp), Tints.Green) else Modifier.background(Palette.PanelDark.copy(alpha = 0.5f), RoundedCornerShape(6.dp)))
                                         .padding(horizontal = 10.dp, vertical = 5.dp),
                                 )
                             }
@@ -429,7 +429,7 @@ private fun MatchPopup(
                 }
             }
         }
-    }
+    } }
 }
 
 

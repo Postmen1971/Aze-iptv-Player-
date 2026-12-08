@@ -984,13 +984,13 @@ private fun EditSourceDialog(src: PlaylistSource, onSave: (PlaylistSource) -> Un
     var url by remember { mutableStateOf(src.url) }
     var user by remember { mutableStateOf(src.user) }
     var pass by remember { mutableStateOf(src.pass) }
-    Dialog(onDismissRequest = onCancel) {
+    Dialog(onDismissRequest = onCancel) { WindowLook(Tints.Teal) {
         Column(
-            Modifier.widthIn(max = 640.dp).fillMaxWidth().glowCard(Tints.Teal, shape = RoundedCornerShape(22.dp), strength = 1.2f)
+            Modifier.widthIn(max = 640.dp).fillMaxWidth().windowCard(Tints.Teal)
                 .verticalScroll(rememberScrollState()).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text("Playlist ändern", color = Palette.Text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+            WindowHeader(LineIcon.PLAYLIST, Tints.Teal, "Playlist ändern", sub = src.name)
             InputRow("Name", name) { name = it }
             when (src.type) {
                 SourceType.M3U -> InputRow("M3U-Link (komplett)", url, placeholder = "http://…", keyboard = KeyboardType.Uri) { url = it }
@@ -1005,14 +1005,14 @@ private fun EditSourceDialog(src: PlaylistSource, onSave: (PlaylistSource) -> Un
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                TvButton("Speichern und neu laden", onClick = {
+                TvButton("Speichern und neu laden", icon = LineIcon.CHECK, onClick = {
                     if (url.isBlank()) return@TvButton
                     onSave(src.copy(name = name.trim().ifEmpty { src.name }, url = url.trim(), user = user.trim(), pass = pass))
                 })
                 TvButton("Abbrechen", onClick = onCancel)
             }
         }
-    }
+    } }
 }
 
 /**
@@ -2246,18 +2246,28 @@ internal fun InputDialog(
                 w.attributes = w.attributes.apply { y = topPx }
             }
         }
+        // Aziz 08.12.: Fenster im neuen Look – Kopf mit Symbol im Farbkreis, Knöpfe als Karten
+        val tint = if (password) Tints.Rose else Tints.Sky
+        WindowLook(tint) {
         Column(
             modifier = Modifier
                 .widthIn(max = 640.dp)
                 .fillMaxWidth()
                 // Handy quer mit Tastatur: Knöpfe nicht verdecken – Platz für die Tastatur lassen und scrollbar
                 .imePadding()
-                .glowCard(Palette.Accent, shape = RoundedCornerShape(22.dp), strength = 1.2f)
+                .windowCard(tint)
                 .verticalScroll(rememberScrollState())
                 .padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Text(label, color = Palette.Text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+            WindowHeader(
+                when {
+                    password -> LineIcon.LOCK
+                    label.contains("such", ignoreCase = true) -> LineIcon.SEARCH
+                    else -> LineIcon.SLIDERS
+                },
+                tint, label,
+            )
             OutlinedTextField(
                 value = text,
                 onValueChange = { text = it },
@@ -2268,9 +2278,9 @@ internal fun InputDialog(
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedTextColor = Palette.Text,
                     unfocusedTextColor = Palette.Text,
-                    focusedBorderColor = Palette.Accent,
+                    focusedBorderColor = tint,
                     unfocusedBorderColor = Palette.Line,
-                    cursorColor = Palette.Accent,
+                    cursorColor = tint,
                 ),
                 modifier = Modifier.fillMaxWidth().focusRequester(focus),
             )
@@ -2278,6 +2288,7 @@ internal fun InputDialog(
                 TvButton("Übernehmen", onClick = { onDone(text) })
                 TvButton("Abbrechen", onClick = onCancel)
             }
+        }
         }
     }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
@@ -3032,9 +3043,11 @@ private val CATEGORY_ICON = mapOf(
 @Composable
 internal fun ConfirmDialog(question: String, detail: String, yes: String, danger: Boolean = true, onYes: () -> Unit, onNo: () -> Unit) {
     val noFocus = remember { androidx.compose.ui.focus.FocusRequester() }
-    // Startauswahl-Look (Aziz 07.12.): Karte mit Farbschimmer – Rot nur, wenn etwas gelöscht wird
-    GlowDialog(tint = if (danger) Palette.Error else Tints.Mint, onDismiss = onNo, spacing = 14.dp) {
-        Text(question, color = Palette.Text, fontSize = Type.Title, fontWeight = Type.Strong)
+    // Startauswahl-Look (Aziz 07.12.): Karte mit Farbschimmer – Rot nur, wenn etwas gelöscht wird;
+    // Aziz 08.12.: Kopf mit Symbol im Farbkreis, Knöpfe als Karten (über LocalWindowTint)
+    val tint = if (danger) Palette.Error else Tints.Mint
+    GlowDialog(tint = tint, onDismiss = onNo, spacing = 14.dp) {
+        WindowHeader(if (danger) LineIcon.CLOSE else LineIcon.INFO, tint, question)
         Text(detail, color = Palette.TextSoft, fontSize = 15.sp)
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             TvButton("Abbrechen", modifier = Modifier.focusRequester(noFocus), onClick = onNo)

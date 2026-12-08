@@ -3,6 +3,8 @@ package de.aze.iptv.ui
 import android.view.KeyEvent as AndroidKeyEvent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -99,13 +101,16 @@ fun PinScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(if (low) 8.dp else 18.dp),
         ) {
+            // Aziz 08.12.: im neuen Look – Schloss im Farbkreis, Tasten als Karten mit Farbschimmer
+            if (!low) IconDisc(LineIcon.LOCK, PIN_TINT, 56.dp)
             Text(title, color = Palette.Text, fontSize = if (low) 20.sp else 26.sp, fontWeight = FontWeight.SemiBold)
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 repeat(4) { i ->
                     Box(
                         modifier = Modifier
                             .size(18.dp)
-                            .background(if (i < pin.length) Palette.Accent else Palette.Line, CircleShape),
+                            .background(if (i < pin.length) PIN_TINT else Palette.Line, CircleShape)
+                            .border(1.dp, if (i < pin.length) Color.White.copy(alpha = 0.7f) else Color.Transparent, CircleShape),
                     )
                 }
             }
@@ -130,12 +135,15 @@ fun PinScreen(
                                 Box(
                                     modifier = Modifier
                                         .size(width = 76.dp, height = if (low) 44.dp else 56.dp)
-                                        .then(if (focused) Modifier.focusGlow(RoundedCornerShape(12.dp)) else Modifier.background(Palette.Raised, RoundedCornerShape(12.dp))),
+                                        .focusGrow(focused, 0.05f)
+                                        .glowCard(if (label == "✕") Tints.Grey else PIN_TINT, focused, RoundedCornerShape(14.dp), strength = 0.8f),
                                     contentAlignment = Alignment.Center,
                                 ) {
-                                    Text(
+                                    if (label == "✕" || label == "←") {
+                                        LineIconView(if (label == "✕") LineIcon.CLOSE else LineIcon.LEFT, Palette.Text, size = 22.dp, weight = 2f)
+                                    } else Text(
                                         label,
-                                        color = if (focused) Palette.OnFocus else Palette.Text,
+                                        color = Palette.Text,
                                         fontSize = 22.sp,
                                         fontWeight = FontWeight.SemiBold,
                                     )
@@ -148,3 +156,6 @@ fun PinScreen(
         }
     }
 }
+
+/** Farbe der PIN-Abfrage – wie „Mit PIN sperren“ in den Sender-/Gruppen-Fenstern */
+private val PIN_TINT get() = Tints.Rose

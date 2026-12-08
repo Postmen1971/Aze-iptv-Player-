@@ -30,6 +30,7 @@ import de.aze.iptv.ui.VodScreen
 import de.aze.iptv.ui.PlayerScreen
 import de.aze.iptv.ui.SettingsScreen
 import de.aze.iptv.ui.StartChooser
+import de.aze.iptv.ui.windowCard
 
 private enum class Screen { PLAYER, PIN, SETTINGS, VOD,
     /** Startauswahl Live-TV / Filme / Serien (Einstellungen → Startbildschirm, Aziz 02.12.) – hier läuft kein Sender */
@@ -489,14 +490,15 @@ class MainActivity : ComponentActivity() {
                         androidx.compose.foundation.layout.Row(
                             verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
                             horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp),
+                            // Aziz 08.12.: im neuen Look (Karte mit Farbschimmer)
                             modifier = Modifier
-                                .background(Palette.Ground.copy(alpha = 0.88f), androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
+                                .windowCard(de.aze.iptv.ui.Tints.Mint, radius = 16.dp)
                                 .padding(horizontal = 14.dp, vertical = 10.dp),
                         ) {
                             de.aze.iptv.ui.AzeLogo(20.dp)
                             androidx.compose.material3.Text(
                                 "Update ${updateHint.orEmpty()} verfügbar · Einstellungen → System & Info",
-                                color = Palette.TextSoft, fontSize = 13.sp,
+                                color = Palette.Text, fontSize = 13.sp,
                             )
                         }
                     }

@@ -85,7 +85,7 @@ fun HideListDialog(
 
     val cfg = androidx.compose.ui.platform.LocalConfiguration.current
     val low = cfg.screenHeightDp < 520
-    Dialog(onDismissRequest = onClose) {
+    Dialog(onDismissRequest = onClose) { WindowLook(Tints.Orange) {
         Column(
             Modifier
                 .width(minOf(560, cfg.screenWidthDp - 32).dp)
@@ -96,13 +96,12 @@ fun HideListDialog(
                 .padding(horizontal = 22.dp, vertical = if (low) 12.dp else 20.dp),
             verticalArrangement = Arrangement.spacedBy(if (low) 8.dp else 12.dp),
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(title, color = Palette.Text, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
-                Text(
-                    if (warn) "Mindestens ein Eintrag muss sichtbar bleiben." else hint,
-                    color = if (warn) Palette.Error else Palette.TextMuted, fontSize = 13.sp,
-                )
-            }
+            // Aziz 08.12.: Kopf mit Symbol im Farbkreis wie alle Fenster
+            WindowHeader(
+                LineIcon.EYE_OFF, Tints.Orange, title,
+                sub = if (warn) null else hint,
+            )
+            if (warn) Text("Mindestens ein Eintrag muss sichtbar bleiben.", color = Palette.Error, fontSize = 13.sp)
             // „Alle auswählen“ auch oben – unten steht es zusätzlich neben OK
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Box(Modifier.qaPos("ALLE OBEN")) {
@@ -126,11 +125,7 @@ fun HideListDialog(
                             Modifier
                                 .fillMaxWidth()
                                 .height(40.dp)
-                                .background(
-                                    if (focused) Palette.Highlight.copy(alpha = 0.16f) else Palette.Panel.copy(alpha = 0f),
-                                    RoundedCornerShape(10.dp),
-                                )
-                                .then(if (focused) Modifier.border(1.5.dp, Palette.Highlight, RoundedCornerShape(10.dp)) else Modifier)
+                                .then(if (focused) Modifier.focusGlow(RoundedCornerShape(10.dp), Tints.Orange) else Modifier)
                                 .padding(horizontal = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -147,8 +142,8 @@ fun HideListDialog(
                             Box(
                                 Modifier
                                     .size(20.dp)
-                                    .background(if (on) Palette.Highlight else Palette.Panel.copy(alpha = 0f), RoundedCornerShape(5.dp))
-                                    .border(1.5.dp, if (on) Palette.Highlight else Palette.TextMuted, RoundedCornerShape(5.dp)),
+                                    .background(if (on) Tints.Orange else Palette.Panel.copy(alpha = 0f), RoundedCornerShape(5.dp))
+                                    .border(1.5.dp, if (on) Tints.Orange else Palette.TextMuted, RoundedCornerShape(5.dp)),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 if (on) GlyphText("✓", color = Palette.Ground, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
@@ -175,5 +170,5 @@ fun HideListDialog(
                 })
             }
         }
-    }
+    } }
 }

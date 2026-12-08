@@ -1600,9 +1600,11 @@ fun PlayerScreen(
             if (skorLoading) {
                 Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f)), contentAlignment = Alignment.Center) {
                     Column(
-                        Modifier.background(Palette.PanelDark.copy(alpha = 0.92f), RoundedCornerShape(18.dp)).padding(horizontal = 34.dp, vertical = 22.dp),
+                        Modifier.windowCard(Tints.Green).padding(horizontal = 34.dp, vertical = 22.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
+                        IconDisc(LineIcon.SKORTEXT, Tints.Green, 46.dp)
                         Text("SkorText startet …", color = Palette.Text, fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
                         Text("einen Moment bitte – Zurück bricht ab", color = Palette.TextMuted, fontSize = 14.sp)
                     }
@@ -1779,11 +1781,15 @@ private fun LiveTip(app: AppController, visible: Boolean, modifier: Modifier) {
     Column(
         modifier
             .padding(top = 20.dp, start = 28.dp)
-            .background(Palette.PanelDark.copy(alpha = 0.92f), RoundedCornerShape(Palette.radius + 4.dp))
+            // Aziz 08.12.: im neuen Look (Karte mit Farbschimmer, Symbol im Farbkreis)
+            .windowCard(Tints.Live, radius = 20.dp)
             .padding(horizontal = 18.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Text("So bedienst du Live-TV", color = Palette.Text, fontSize = Type.Heading, fontWeight = Type.Strong)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            IconDisc(LineIcon.REMOTE, Tints.Live, 34.dp)
+            Text("So bedienst du Live-TV", color = Palette.Text, fontSize = Type.Heading, fontWeight = Type.Strong)
+        }
         rows.forEach { (k, v) ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 GlyphText(k, color = Palette.Accent, fontSize = Type.Label, fontWeight = Type.Strong, modifier = Modifier.width(84.dp))

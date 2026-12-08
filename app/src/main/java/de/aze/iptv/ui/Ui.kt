@@ -392,6 +392,12 @@ fun TvButton(
     icon: LineIcon? = null,
     onClick: () -> Unit,
 ) {
+    // in einem Fenster (Aziz 08.12.): Karte mit Farbschimmer + Symbol im Farbkreis, wie Schnellmenü/Startauswahl
+    val window = LocalWindowTint.current
+    if (window != null) {
+        WindowButton(label, modifier, selected, danger, icon, window, onClick)
+        return
+    }
     Focusable(modifier = modifier, onClick = onClick, qaName = label.trim()) { focused ->
         val shape = RoundedCornerShape(Palette.radius + 2.dp)
         val fg = when {
@@ -425,6 +431,33 @@ fun TvButton(
     }
 }
 
+
+/** [TvButton] in einem Fenster: Karte mit Farbschimmer, Symbol im Farbkreis, markiert heller Rahmen + farbiger Schatten */
+@Composable
+private fun WindowButton(
+    label: String, modifier: Modifier, selected: Boolean, danger: Boolean, icon: LineIcon?, window: androidx.compose.ui.graphics.Color, onClick: () -> Unit,
+) {
+    val tint = windowButtonTint(label, danger, window)
+    val ic = icon ?: windowButtonIcon(label)
+    Focusable(modifier = modifier, onClick = onClick, qaName = label.trim()) { focused ->
+        val shape = RoundedCornerShape(14.dp)
+        Row(
+            Modifier
+                .heightIn(min = 42.dp + Device.touchPad)
+                .focusGrow(focused, 0.04f)
+                .glowCard(tint, focused, shape, strength = if (selected) 1.4f else 0.9f)
+                .padding(start = if (ic != null) 7.dp else 16.dp, end = 16.dp, top = 5.dp, bottom = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(9.dp),
+        ) {
+            if (ic != null) IconDisc(ic, tint, 28.dp, focused)
+            GlyphText(
+                label, color = if (danger && !focused) Palette.Error else Palette.Text, fontSize = 14.sp,
+                fontWeight = if (focused || selected) FontWeight.SemiBold else FontWeight.Medium,
+            )
+        }
+    }
+}
 
 /** Nur im Test-Build: Position eines antippbaren Elements ins Protokoll (Emulator-Test tippt dort hin). */
 @Composable
@@ -475,15 +508,18 @@ fun MessageToast(app: de.aze.iptv.AppController) {
         var last by remember { mutableStateOf("") }
         if (msg != null) last = msg
         Box(Modifier.fillMaxSize().padding(bottom = 28.dp, start = 24.dp, end = 24.dp), contentAlignment = Alignment.BottomCenter) {
-            GlyphText(
-                last,
-                color = Palette.Text, fontSize = 15.sp, maxLines = 3, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
+            // Aziz 08.12.: Meldung im neuen Look – Karte mit Farbschimmer, Symbol im Farbkreis
+            Row(
+                Modifier
                     .widthIn(max = 720.dp)
-                    .background(Palette.Panel.copy(alpha = 0.96f), RoundedCornerShape(Palette.radius))
-                    .border(1.dp, Palette.Accent.copy(alpha = 0.5f), RoundedCornerShape(Palette.radius))
-                    .padding(horizontal = 18.dp, vertical = 12.dp),
-            )
+                    .windowCard(Tints.Mint, radius = 18.dp)
+                    .padding(start = 10.dp, end = 18.dp, top = 9.dp, bottom = 9.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                IconDisc(LineIcon.INFO, Tints.Mint, 32.dp)
+                GlyphText(last, color = Palette.Text, fontSize = 15.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            }
         }
     }
 }

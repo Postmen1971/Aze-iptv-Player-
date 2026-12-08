@@ -60,18 +60,20 @@ fun AudioSyncPanel(app: AppController, channel: Channel, onClose: () -> Unit) {
     val own = app.channelDelay(channel.key)
     fun set(v: Int) = app.updateChannelDelay(channel.key, v)
 
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
-        val shape = RoundedCornerShape(16.dp)
+    // Aziz 08.12.: Fenster im neuen Look (Farbe wie „Lippensynchron“ im Schnellmenü)
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) { WindowLook(Tints.Sky) {
         Column(
             Modifier
                 .padding(bottom = 18.dp, start = 12.dp, end = 12.dp)
                 .widthIn(max = 760.dp)
-                .background(Palette.PanelBrush, shape)
-                .border(1.dp, Palette.Raised, shape)
+                .windowCard(Tints.Sky, radius = 20.dp)
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text("Ton-Bild-Synchron · ${channel.name}", color = Palette.Text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                IconDisc(LineIcon.LIPSYNC, Tints.Sky, 36.dp)
+                Text("Ton-Bild-Synchron · ${channel.name}", color = Palette.Text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
             Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 Text(msLabel(own), color = Palette.Highlight, fontSize = 30.sp, fontWeight = FontWeight.SemiBold)
                 Text(
@@ -92,7 +94,7 @@ fun AudioSyncPanel(app: AppController, channel: Channel, onClose: () -> Unit) {
                 color = Palette.TextMuted, fontSize = 12.sp,
             )
         }
-    }
+    } }
 }
 
 /** Wörter eines Sendernamens für den Vergleich („TR: Show TV HD“ → [show, tv]). */
@@ -158,19 +160,21 @@ fun EpgMapDialog(app: AppController, channel: Channel, onClose: () -> Unit) {
         runCatching { first.requestFocus() }
     }
 
-    Box(Modifier.fillMaxSize().background(Palette.Ground.copy(alpha = 0.82f)), contentAlignment = Alignment.Center) {
-        val shape = RoundedCornerShape(16.dp)
+    // Aziz 08.12.: Fenster im neuen Look (Farbe wie „Programm“ im Schnellmenü)
+    Box(Modifier.fillMaxSize().background(Palette.Ground.copy(alpha = 0.82f)), contentAlignment = Alignment.Center) { WindowLook(Tints.Orange) {
         Column(
             Modifier
                 .padding(20.dp)
                 .widthIn(max = 820.dp)
                 .fillMaxHeight(0.9f)
-                .background(Palette.PanelBrush, shape)
-                .border(1.dp, Palette.Raised, shape)
+                .windowCard(Tints.Orange)
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text("Programm zuordnen · ${channel.name}", color = Palette.Text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                IconDisc(LineIcon.EPG, Tints.Orange, 38.dp)
+                Text("Programm zuordnen · ${channel.name}", color = Palette.Text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
             Text(
                 when {
                     current != null -> "Eigene Zuordnung: $current"
@@ -206,7 +210,7 @@ fun EpgMapDialog(app: AppController, channel: Channel, onClose: () -> Unit) {
                                 Modifier
                                     .fillMaxWidth()
                                     .then(
-                                        if (focused) Modifier.focusGlow(RoundedCornerShape(10.dp))
+                                        if (focused) Modifier.focusGlow(RoundedCornerShape(10.dp), Tints.Orange)
                                         else Modifier.background(if (sel) Palette.Raised else androidx.compose.ui.graphics.Color.Transparent, RoundedCornerShape(10.dp)),
                                     )
                                     .padding(horizontal = 12.dp, vertical = 7.dp),
@@ -222,7 +226,7 @@ fun EpgMapDialog(app: AppController, channel: Channel, onClose: () -> Unit) {
                 }
             }
         }
-    }
+    } }
 
     search?.let { s ->
         InputDialog(

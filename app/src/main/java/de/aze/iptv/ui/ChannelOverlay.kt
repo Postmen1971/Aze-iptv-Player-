@@ -724,13 +724,9 @@ private fun ChannelActions(
         runCatching { first.requestFocus() }
     }
     // Startauswahl-Look (Aziz 07.12.): Karte mit Farbschimmer
-    GlowDialog(tint = Tints.Live, onDismiss = { qaLog("SENDER_MENUE zu"); onDismiss() }, minWidth = 300.dp, maxWidth = 440.dp, spacing = 6.dp) {
+    GlowDialog(tint = Tints.Live, onDismiss = { qaLog("SENDER_MENUE zu"); onDismiss() }, minWidth = 320.dp, maxWidth = 460.dp, spacing = 8.dp) {
         run {
-            Text(nc.channel.name, color = Palette.Text, fontSize = Type.Title, fontWeight = Type.Strong, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(
-                "Nr. ${nc.number} · $groupName", color = Palette.TextMuted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(bottom = 8.dp),
-            )
+            WindowHeader(LineIcon.TV, Tints.Live, nc.channel.name, sub = "Nr. ${nc.number} · $groupName")
             ActionRow(
                 if (nc.favorite || inFavoritesGroup) "Aus Favoriten entfernen" else "Zu Favoriten hinzufügen",
                 LineIcon.STAR, Modifier.focusRequester(first), onFavorite,
@@ -769,13 +765,9 @@ private fun GroupActions(
         runCatching { first.requestFocus() }
     }
     // Startauswahl-Look (Aziz 07.12.): Karte mit Farbschimmer
-    GlowDialog(tint = Tints.Sky, onDismiss = { qaLog("GRUPPEN_MENUE zu"); onDismiss() }, minWidth = 300.dp, maxWidth = 440.dp, spacing = 6.dp) {
+    GlowDialog(tint = Tints.Sky, onDismiss = { qaLog("GRUPPEN_MENUE zu"); onDismiss() }, minWidth = 320.dp, maxWidth = 460.dp, spacing = 8.dp) {
         run {
-            Text(name, color = Palette.Text, fontSize = Type.Title, fontWeight = Type.Strong, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(
-                if (count == 1) "1 Sender" else "$count Sender", color = Palette.TextMuted, fontSize = 13.sp,
-                modifier = Modifier.padding(bottom = 8.dp),
-            )
+            WindowHeader(LineIcon.PLAYLIST, Tints.Sky, name, sub = if (count == 1) "1 Sender" else "$count Sender", kicker = "Gruppe")
             if (onHide != null) ActionRow("Gruppe ausblenden", LineIcon.EYE_OFF, Modifier.focusRequester(first), onHide)
             ActionRow("Gruppen sortieren …", LineIcon.SLIDERS, if (onHide == null) Modifier.focusRequester(first) else Modifier, onClick = onSort)
             if (lockable) ActionRow(if (locked) "Sperre aufheben (PIN)" else "Gruppe mit PIN sperren", LineIcon.LOCK, onClick = onLock)
@@ -788,26 +780,10 @@ private fun GroupActions(
     }
 }
 
+/** Eintrag im Sender-/Gruppen-Fenster: Karte mit Symbol im Farbkreis (Aziz 08.12.: Fenster im neuen Look) */
 @Composable
 private fun ActionRow(label: String, icon: LineIcon, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Focusable(modifier = modifier.fillMaxWidth(), onClick = onClick, qaName = "A $label") { focused ->
-        val shape = RoundedCornerShape(Palette.radius)
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .height(44.dp + Device.touchPad)
-                .then(if (focused) Modifier.focusGlow(shape) else Modifier)
-                .padding(horizontal = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            LineIconView(icon, if (focused) Palette.OnFocus else Palette.Accent, size = 20.dp, weight = 1.9f)
-            Text(
-                label, color = if (focused) Palette.OnFocus else Palette.Text, fontSize = 15.sp,
-                fontWeight = if (focused) FontWeight.Medium else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
+    WindowAction(label, icon, actionTint(icon, Palette.Accent), modifier, qaName = "A $label", onClick = onClick)
 }
 
 @Composable

@@ -101,13 +101,15 @@ fun SearchOverlay(app: AppController, onClose: () -> Unit) {
                 .fillMaxHeight()
                 .widthIn(min = 300.dp)
                 .fillMaxWidth(0.36f)
-                .background(Palette.Panel.copy(alpha = 0.97f))
+                // Aziz 08.12.: im neuen Look – Leiste mit Farbschimmer, Kopf mit Symbol im Farbkreis
+                .glowCard(Tints.Sky, shape = androidx.compose.foundation.shape.RoundedCornerShape(topEnd = 24.dp, bottomEnd = 24.dp), strength = 1.2f)
                 .padding(horizontal = 12.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                IconDisc(LineIcon.SEARCH, Tints.Sky, 36.dp)
                 Text("Sender suchen", color = Palette.Text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                TvButton("Schließen", onClick = onClose)
+                WindowLook(Tints.Sky) { TvButton("Schließen", onClick = onClose) }
             }
             OutlinedTextField(
                 value = query,
