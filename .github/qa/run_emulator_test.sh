@@ -50,13 +50,16 @@ logclear() { adb logcat -c; : > "$QA_FILE"; : > "$QA_FIX"; rm -f "$OUT/.qa-fill"
 # Mitschnitt + Nachgetragenes, nach Uhrzeit zusammengeführt (Reihenfolge im Mitschnitt bleibt)
 qlog() { if [ -n "$QA_LC" ]; then qa_stream; qa_fill; LC_ALL=C sort -m -s -k1,2 "$QA_FILE" "$QA_FIX" 2>/dev/null; else adb logcat -d -s AzeQA:I 2>/dev/null; fi; }
 qa() { qlog | grep -F "AzeQA" | grep -v " TICK " | grep -v ": BEAT [0-9]*$" ; }
+# Prüfen ohne „grep -q“ direkt an der Leitung: das bricht beim ersten Treffer ab, qa bekommt SIGPIPE und
+# mit pipefail gilt die Prüfung als gescheitert, obwohl die Zeile da ist (1.0.404: SORT_CH_END … 0 stand im Protokoll)
+qhas() { local o; o=$(qa); grep -q "$@" <<<"$o"; }
 # größte Lücke im Herzschlag (Haupt-Thread) in Sekunden – je Prozess, ab Zeile „seit“ (Uhrzeit HH:MM:SS)
 beat_gap() { qlog | grep -E ": BEAT [0-9]+$" | awk -v since="${1:-00:00:00}" '
   { split($2,t,":"); s=t[1]*3600+t[2]*60+t[3]; if ($2 < since) next;
     if (($3 in last) && s-last[$3] > max) max=s-last[$3]; last[$3]=s }
   END { printf "%.1f", max+0 }'; }
 # Alarm: Lücke über 1,5 s UND deutlich länger (+0,7 s) als beim normalen Zappen im selben Emulator
-hang_check() { local g; g=$(beat_gap "$2"); log "Herzschlag $1: längste Lücke ${g} s (Vergleich Zappen: ${BASE_GAP:-0} s)"
+hang_check() { local g; g=$(beat_gap "${2:-}"); log "Herzschlag $1: längste Lücke ${g} s (Vergleich Zappen: ${BASE_GAP:-0} s)"
   qa | grep "STALL" | tail -4 | while IFS= read -r l; do log "  $l"; done
   awk -v g="$g" -v b="${BASE_GAP:-0}" 'BEGIN{exit !(g>1.5 && g>b+0.7)}' && fail "$1: App hing ${g} s (Haupt-Thread blockiert)"; true; }
 ticks() { qlog | grep -F " TICK " ; }
@@ -493,7 +496,7 @@ adb shell input keyevent KEYCODE_DPAD_CENTER
 sleep 2
 shot "test9-sortiert"
 note "Sortieren" "$(qa | grep -E "SORT_" | head -8; echo ...; qa | grep -E "SORT_" | tail -8; echo; qa | grep -vE "TICK|SORT_" | tail -6)"
-qa | grep -q "SORT_END .* 0$" || fail "Sortieren: Gruppe kam nicht ganz nach oben (Fokus verloren / Liste scrollt nicht mit)"
+qhas "SORT_END .* 0$" || fail "Sortieren: Gruppe kam nicht ganz nach oben (Fokus verloren / Liste scrollt nicht mit)"
 
 log "== Test 9b: Sender von ganz unten nach ganz oben verschieben (Gruppe „Viele Sender“, 35 Sender)"
 # die eben nach oben verschobene Gruppe ist „Viele Sender“ und hat den Fokus → ▶ zu ihren Sendern
@@ -509,14 +512,14 @@ sleep 1
 adb shell input keyevent --longpress KEYCODE_DPAD_CENTER
 sleep 2
 wait_for "SORT_CH_START" 1 10 || fail "Sortieren: langes OK auf dem Sender hat das Verschieben nicht gestartet"
-qa | grep -q "SORT_CH_START .* 34$" || fail "Sortieren: ▼ kam nicht bis zum letzten Sender"
+qhas "SORT_CH_START .* 34$" || fail "Sortieren: ▼ kam nicht bis zum letzten Sender"
 for i in $(seq 1 40); do adb shell input keyevent KEYCODE_DPAD_UP; done
 sleep 1
 adb shell input keyevent KEYCODE_DPAD_CENTER
 sleep 2
 shot "test9b-sender-sortiert"
 note "Sender sortieren" "$(qa | grep -E "SORT_(LAYOUT|RIGHT|CH_START|CH_END|CH_FOCUS 0)|BRING" | tail -12)"
-qa | grep -q "SORT_CH_END .* 0$" || fail "Sortieren: Sender kam nicht ganz nach oben (Fokus verloren / Liste scrollt nicht mit)"
+qhas "SORT_CH_END .* 0$" || fail "Sortieren: Sender kam nicht ganz nach oben (Fokus verloren / Liste scrollt nicht mit)"
 alive || fail "App nach dem Sortieren nicht mehr da"
 
 hang_check "Sortieren"
@@ -650,7 +653,7 @@ if wait_for "FOCUS Abspielen" 1 15 >/dev/null; then
   for i in 1 2 3; do adb shell input keyevent KEYCODE_BACK; sleep 2; [ "$(count "WEITERSCHAUEN_NEU")" -gt "$nw" ] && break; done
   [ "$(count "WEITERSCHAUEN_NEU")" -gt "$nw" ] || fail "Weiterschauen: angefangener Film wurde nicht aufgenommen ($(qa | grep -E 'WEITERSCHAUEN|VOD_' | tail -3 | tr '\n' ' '))"
   sleep 2
-  qa | grep -q "POS Weiterschauen ab" || fail "Weiterschauen: Knopf „Weiterschauen ab …“ fehlt nach dem Zurückkommen"
+  qhas "POS Weiterschauen ab" || fail "Weiterschauen: Knopf „Weiterschauen ab …“ fehlt nach dem Zurückkommen"
   # Trailer (YouTube) öffnen und mit Zurück schließen
   if focus_btn "Trailer"; then
     nt=$(count "TRAILER "); nl=$(count "TRAILER_LAEUFT")
@@ -679,8 +682,8 @@ if wait_for "FOCUS Abspielen" 1 15 >/dev/null; then
     shot "test10c-vorgemerkt"
   else fail "Merkliste: „Vormerken“ mit der Fernbedienung nicht erreichbar ($(qa | grep -o 'FOCUS .*' | tail -2 | tr '\n' ' '))"; fi
   adb shell input keyevent KEYCODE_BACK; sleep 3
-  qa | grep -q "POS K ▶ Weiterschauen|" || fail "Weiterschauen: Reihe steht nicht oben in den Kategorien"
-  qa | grep -q "POS K ★ Merkliste|" || fail "Merkliste: Kategorie steht nicht oben"
+  qhas "POS K ▶ Weiterschauen|" || fail "Weiterschauen: Reihe steht nicht oben in den Kategorien"
+  qhas "POS K ★ Merkliste|" || fail "Merkliste: Kategorie steht nicht oben"
   shot "test10c-eigene-listen"
   # Menütaste auf dem Cover entfernt den Eintrag (erst Merkliste, dann Weiterschauen)
   adb shell input keyevent KEYCODE_DPAD_LEFT; sleep 1
@@ -748,7 +751,7 @@ if wait_for "FOCUS Abspielen" 1 15 >/dev/null && dl_btn "⬇ Herunterladen"; the
     for i in 1 2 3; do adb shell input keyevent KEYCODE_BACK; sleep 2; qa | grep -o "FOCUS .*" | tail -1 | grep -qE "^FOCUS (Abspielen|Weiterschauen ab)" && break; done
     # Kategorie „Heruntergeladen“ steht oben (nach Zurück in die Übersicht)
     adb shell input keyevent KEYCODE_BACK; sleep 3
-    qa | grep -q "POS K ⬇ Heruntergeladen|" || fail "Download: Kategorie „⬇ Heruntergeladen“ fehlt oben"
+    qhas "POS K ⬇ Heruntergeladen|" || fail "Download: Kategorie „⬇ Heruntergeladen“ fehlt oben"
     shot "test10d-kategorie"
     # Einstellungen → Downloads (eigener Bereich, Aziz 30.11.): Ordner steht da, „Ansehen“ öffnet die Details
     indet=0
@@ -963,7 +966,7 @@ sleep 2
 # Fußball heute: Spiel antippen, zurück
 bar
 if tap "⚽ Heute"; then sleep 8
-  if qa | grep -q "POS F 0"; then tap "F 0"; sleep 3; shot "test13-spiel"; adb shell input keyevent KEYCODE_BACK; sleep 2; fi
+  if qhas "POS F 0"; then tap "F 0"; sleep 3; shot "test13-spiel"; adb shell input keyevent KEYCODE_BACK; sleep 2; fi
   adb shell input keyevent KEYCODE_BACK; sleep 2
 fi
 alive || fail "Touch: App nach Fußball weg"
@@ -1315,7 +1318,7 @@ if focus_to "G Zuletzt gesehen" KEYCODE_DPAD_DOWN 4; then
     done
     fav=$(qa | grep -o "RECENT_FAV .*" | tail -2)
     note "Zuletzt gesehen → Favoriten" "$fav"
-    echo "$fav" | head -1 | grep -q "RECENT_FAV +[1-9]" || qa | grep -q "RECENT_FAV +[1-9]" || fail "Zuletzt gesehen: kein Sender in die Favoriten übernommen ($fav)"
+    echo "$fav" | head -1 | grep -q "RECENT_FAV +[1-9]" || qhas "RECENT_FAV +[1-9]" || fail "Zuletzt gesehen: kein Sender in die Favoriten übernommen ($fav)"
     echo "$fav" | tail -1 | grep -q "RECENT_FAV +0" || fail "Zuletzt gesehen: zweites Übernehmen hat Doppelte eingetragen ($fav)"
     # Liste leeren
     if focus_to "Liste leeren" KEYCODE_DPAD_DOWN 3; then
@@ -2091,7 +2094,7 @@ wait_for "SET_PANE" $((s30+1)) 20 >/dev/null; sleep 4
 if focus_to "SET Listen bearbeiten" KEYCODE_DPAD_DOWN 8; then
   sleep 2; shot "test30-einblenden-liste"
   # nur „da“ prüfen, nicht „sichtbar“: im kleinen Fernseher-Fenster steht die 3. Zeile unter dem Rand (402: sichtbar=0)
-  [ -z "$chname" ] || qa | grep -qF "POS EIN $chname|" || fail "Einblenden: „$chname“ fehlt in der Liste"
+  [ -z "$chname" ] || qhas -F "POS EIN $chname|" || fail "Einblenden: „$chname“ fehlt in der Liste"
   if [ -n "$chname" ]; then
     adb shell input keyevent KEYCODE_DPAD_RIGHT; sleep 1
     if focus_to "EIN $chname" KEYCODE_DPAD_DOWN 12; then
