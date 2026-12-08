@@ -1825,6 +1825,14 @@ log "== Test 27: Einstellungen → Fernbedienung – Durchsichtigkeit der Infole
 T27=$(date +%H:%M:%S)
 adb shell wm size 540x960; adb shell wm density 160; sleep 2
 adb shell am start -S -n $PKG/.MainActivity --es aze_test_device tv --ez aze_test_settings true >/dev/null; sleep 6
+# Lauf 400: der Emulator nahm hier einmal 30 s lang keine Tasten an (Markierung blieb auf „Fernsehen“) → einmal neu starten
+if [ "$(qa | grep -o 'FOCUS .*' | tail -1)" = "FOCUS SET Fernsehen" ]; then
+  adb shell input keyevent KEYCODE_DPAD_DOWN; sleep 1.5
+  if [ "$(qa | grep -o 'FOCUS .*' | tail -1)" = "FOCUS SET Fernsehen" ]; then
+    note "Test 27" "Tasten kamen nicht an – App neu gestartet"
+    adb shell am start -S -n $PKG/.MainActivity --es aze_test_device tv --ez aze_test_settings true >/dev/null; sleep 8
+  fi
+fi
 if focus_to "SET Fernbedienung" KEYCODE_DPAD_DOWN 14; then
   sleep 1.5; adb shell input keyevent KEYCODE_DPAD_RIGHT; sleep 1
   if focus_to "SCHIEBER Infoleiste" KEYCODE_DPAD_DOWN 30; then
@@ -2058,7 +2066,8 @@ else fail "Test 30: Gruppe „QA“ nicht erreichbar ($(qa | grep -o 'FOCUS .*' 
 # Gruppe: zurück in die Gruppen, „Viele Sender“ – langes OK → oben „Gruppe ausblenden“
 for i in 1 2; do qa | grep -o "FOCUS .*" | tail -1 | grep -q "^FOCUS G " && break; adb shell input keyevent KEYCODE_DPAD_LEFT; sleep 2; done
 gname=""
-if focus_to "G Viele Sender" KEYCODE_DPAD_DOWN 8; then
+# Reihenfolge: Favoriten, Zuletzt gesehen, Viele Sender, QA, Gruppe 01 … – also von „QA“ aus nach oben
+if focus_to "G Viele Sender" KEYCODE_DPAD_UP 6 || focus_to "G Viele Sender" KEYCODE_DPAD_DOWN 10; then
   ng=$(count "GRUPPEN_MENUE")
   adb shell input keyevent --longpress KEYCODE_DPAD_CENTER; sleep 2
   if waitq "GRUPPEN_MENUE" $((ng+1)) 6; then
