@@ -51,6 +51,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -172,6 +173,14 @@ private class QuickCtx(
     val moreEntry: FocusRequester,
 )
 
+/** Element links und rechts um [x] breiter als der Platz (in den Rand der Spalte hinein), Lage des Inhalts bleibt */
+private fun Modifier.bleed(x: Dp): Modifier = layout { m, cs ->
+    val px = x.roundToPx()
+    val wide = if (cs.hasBoundedWidth) cs.copy(maxWidth = cs.maxWidth + 2 * px) else cs
+    val p = m.measure(wide)
+    layout((p.width - 2 * px).coerceAtLeast(0), p.height) { p.place(-px, 0) }
+}
+
 /** Tippen auf die Fläche selbst (nicht auf einen Knopf) soll das Menü nicht schließen */
 private fun Modifier.keepTaps(): Modifier = this.pointerInput(Unit) { detectTapGestures { } }
 
@@ -223,8 +232,11 @@ private fun BoxScope.QuickBar(c: QuickCtx) {
             }
         }
         if (touch) FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { tiles() }
+        // Reihe reicht bis an den Bildschirmrand, die Kacheln bleiben bündig mit „Schnellmenü“: so hat die
+        // markierte Kachel links/rechts Platz für Vergrößerung und Schatten (Aziz 08.12.: linke Ecke sah abgeschnitten aus –
+        // die seitlich laufende Reihe schneidet alles ab, was über ihren Rand ragt)
         else Row(
-            Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 4.dp),
+            Modifier.bleed(20.dp).horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) { tiles() }
         if (c.nav.isNotEmpty()) {
