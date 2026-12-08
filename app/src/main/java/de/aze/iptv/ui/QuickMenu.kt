@@ -56,6 +56,22 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 
+/**
+ * Farbe je Eintrag – wie die Karten der Startauswahl (Aziz 08.12.: „wenn der Look durchgehend gleich ist und gut,
+ * auch im Schnellmenü“). Nur Zeichnen, nichts wird geladen.
+ */
+private fun quickTint(icon: LineIcon): Color = when (icon) {
+    LineIcon.SOUND, LineIcon.LIPSYNC, LineIcon.CONVERT -> Tints.Sky
+    LineIcon.ASPECT, LineIcon.PICTURE -> Tints.Rose
+    LineIcon.EPG, LineIcon.GUIDE, LineIcon.CALENDAR -> Tints.Orange
+    LineIcon.FOOTBALL, LineIcon.SKORTEXT -> Tints.Green
+    LineIcon.MULTIVIEW -> Tints.Blue
+    LineIcon.MOVIE -> Tints.Film
+    LineIcon.SERIES -> Tints.Series
+    LineIcon.ENGINE, LineIcon.BUFFER, LineIcon.INFOBAR -> Tints.Teal
+    else -> Tints.Grey
+}
+
 /** Wohin ein Eintrag im Schnellmenü gehört */
 enum class QuickGroup {
     /** gilt für den laufenden Sender (Ton, Bild, Programm) */
@@ -238,30 +254,26 @@ private fun QuickTile(
     open: Boolean = false,
 ) {
     Focusable(modifier = modifier, onClick = onClick, onFocus = onFocus, qaName = qaName) { focused ->
-        val shape = RoundedCornerShape(12.dp)
+        // Karte im Startauswahl-Look: Farbschimmer je Eintrag, markiert heller Rahmen + farbiger Schatten
+        val shape = RoundedCornerShape(16.dp)
+        val tint = quickTint(icon)
         Column(
             modifier = Modifier
                 .width(width)
                 .height(if (Device.isTouch) 100.dp else 92.dp)
                 .graphicsLayer { val sc = if (focused) 1.06f else 1f; scaleX = sc; scaleY = sc }
-                .then(
-                    when {
-                        focused -> Modifier.background(Palette.FocusBrush, shape)
-                        open -> Modifier.background(Palette.Raised, shape).border(2.dp, Palette.Accent, shape)
-                        else -> Modifier.background(Palette.Raised.copy(alpha = 0.94f), shape).border(1.dp, Palette.Line, shape)
-                    },
-                )
-                .padding(horizontal = 11.dp, vertical = 10.dp),
+                .glowCard(tint, focused = focused, shape = shape, strength = if (open) 1.5f else 0.9f)
+                .padding(horizontal = 11.dp, vertical = 9.dp),
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
-            LineIconView(icon, if (focused) Palette.OnAccent else Palette.Accent, size = 24.dp)
+            IconDisc(icon, tint, 26.dp, focused = focused || open)
             Column {
                 Text(
-                    title, color = if (focused) Palette.OnAccent else Palette.Text, fontSize = 14.sp,
+                    title, color = Palette.Text, fontSize = 14.sp,
                     fontWeight = if (focused) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    value, color = if (focused) Palette.OnAccent.copy(alpha = 0.8f) else Palette.TextSoft, fontSize = 12.sp,
+                    value, color = if (focused) Palette.Text.copy(alpha = 0.85f) else Palette.TextSoft, fontSize = 12.sp,
                     maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 14.sp,
                 )
             }
@@ -274,19 +286,17 @@ private fun QuickTile(
 private fun QuickPill(item: QuickItem, modifier: Modifier, onFocus: () -> Unit) {
     Focusable(modifier = modifier, onClick = item.onNext, onFocus = onFocus, qaName = "QM " + item.title) { focused ->
         val shape = RoundedCornerShape(50)
+        val tint = quickTint(item.icon)
         Row(
             modifier = Modifier
                 .heightIn(min = 34.dp + Device.touchPad)
-                .then(
-                    if (focused) Modifier.background(Palette.FocusBrush, shape)
-                    else Modifier.background(Palette.Raised.copy(alpha = 0.94f), shape).border(1.dp, Palette.Line, shape),
-                )
+                .then(if (focused) Modifier.focusGlow(shape, tint) else Modifier.glowCard(tint, shape = shape, strength = 0.7f))
                 .padding(start = 10.dp, end = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            LineIconView(item.icon, if (focused) Palette.OnAccent else Palette.TextSoft, size = 18.dp)
-            Text(item.title, color = if (focused) Palette.OnAccent else Palette.Text, fontSize = 14.sp, fontWeight = if (focused) FontWeight.SemiBold else FontWeight.Normal)
+            LineIconView(item.icon, if (focused) Palette.Text else tint, size = 18.dp)
+            Text(item.title, color = Palette.Text, fontSize = 14.sp, fontWeight = if (focused) FontWeight.SemiBold else FontWeight.Normal)
         }
     }
 }
@@ -300,8 +310,7 @@ private fun ColumnScope.MorePanel(c: QuickCtx) {
             .align(Alignment.End)
             .width(300.dp)
             .keepTaps()
-            .background(Palette.PanelDark, shape)
-            .border(1.dp, Palette.Line, shape)
+            .glowCard(Tints.Grey, shape = RoundedCornerShape(18.dp), strength = 1.1f)
             .padding(10.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
@@ -316,24 +325,25 @@ private fun ColumnScope.MorePanel(c: QuickCtx) {
 @Composable
 private fun QuickRow(item: QuickItem, modifier: Modifier, onFocus: () -> Unit, valueOverride: String? = null, onClick: (() -> Unit)? = null, qaName: String? = null) {
     Focusable(modifier = modifier, onClick = onClick ?: { item.onNext(); onFocus() }, onFocus = onFocus, qaName = qaName ?: ("QM " + item.title)) { focused ->
-        val shape = RoundedCornerShape(8.dp)
+        val shape = RoundedCornerShape(12.dp)
+        val tint = quickTint(item.icon)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 36.dp + Device.touchPad)
-                .then(if (focused) Modifier.background(Palette.FocusBrush, shape) else Modifier)
-                .padding(horizontal = 10.dp),
+                .then(if (focused) Modifier.focusGlow(shape, tint) else Modifier)
+                .padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            LineIconView(item.icon, if (focused) Palette.OnAccent else Palette.Accent, size = 20.dp)
+            IconDisc(item.icon, tint, 26.dp, focused = focused)
             Text(
-                item.title, color = if (focused) Palette.OnAccent else Palette.Text, fontSize = 15.sp,
+                item.title, color = Palette.Text, fontSize = 15.sp,
                 fontWeight = if (focused) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
             Text(
-                valueOverride ?: item.value, color = if (focused) Palette.OnAccent.copy(alpha = 0.8f) else Palette.TextSoft, fontSize = 13.sp,
+                valueOverride ?: item.value, color = if (focused) Palette.Text.copy(alpha = 0.85f) else Palette.TextSoft, fontSize = 13.sp,
                 maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 150.dp),
             )
         }
@@ -360,7 +370,7 @@ private fun BoxScope.QuickSide(c: QuickCtx) {
             .width(w)
             .fillMaxHeight()
             .keepTaps()
-            .background(Palette.PanelDark.copy(alpha = 0.97f))
+            .glowScreen()
             .drawBehind { drawLine(line, Offset(0f, 0f), Offset(0f, size.height), 1.dp.toPx()) }
             .padding(start = 14.dp, end = 14.dp, top = 16.dp, bottom = 12.dp),
         verticalArrangement = Arrangement.spacedBy(3.dp),
@@ -416,22 +426,20 @@ private fun SideLabel(text: String) {
 @Composable
 private fun SideNavButton(item: QuickItem, modifier: Modifier, onFocus: () -> Unit) {
     Focusable(modifier = modifier, onClick = item.onNext, onFocus = onFocus, qaName = "QM " + item.title) { focused ->
-        val shape = RoundedCornerShape(10.dp)
+        val shape = RoundedCornerShape(14.dp)
+        val tint = quickTint(item.icon)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 54.dp + Device.touchPad)
-                .then(
-                    if (focused) Modifier.background(Palette.FocusBrush, shape)
-                    else Modifier.background(Palette.Raised, shape).border(1.dp, Palette.Line, shape),
-                )
+                .then(if (focused) Modifier.focusGlow(shape, tint) else Modifier.glowCard(tint, shape = shape, strength = 0.8f))
                 .padding(vertical = 6.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
         ) {
-            LineIconView(item.icon, if (focused) Palette.OnAccent else Palette.TextSoft, size = 20.dp)
+            IconDisc(item.icon, tint, 26.dp, focused = focused)
             Text(
-                item.title, color = if (focused) Palette.OnAccent else Palette.Text, fontSize = 12.sp,
+                item.title, color = Palette.Text, fontSize = 12.sp,
                 fontWeight = if (focused) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
