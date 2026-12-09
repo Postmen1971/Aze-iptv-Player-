@@ -85,7 +85,9 @@ fun HideListDialog(
 
     val cfg = androidx.compose.ui.platform.LocalConfiguration.current
     val low = cfg.screenHeightDp < 520
-    Dialog(onDismissRequest = onClose) { WindowLook(Tints.Orange) {
+    // eigene Breite (bis 560 dp) statt der schmalen Standard-Breite: am Handy quer passen so Kopf und Knöpfe
+    // in je eine Zeile und für die Liste bleibt mehr Höhe (Emulator-Bild 1.0.407: nur eine Zeile sichtbar)
+    Dialog(onDismissRequest = onClose, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) { WindowLook(Tints.Orange) {
         Column(
             Modifier
                 .width(minOf(560, cfg.screenWidthDp - 32).dp)
@@ -100,6 +102,7 @@ fun HideListDialog(
             WindowHeader(
                 LineIcon.EYE_OFF, Tints.Orange, title,
                 sub = if (warn) null else hint,
+                compact = low,
             )
             if (warn) Text("Mindestens ein Eintrag muss sichtbar bleiben.", color = Palette.Error, fontSize = 13.sp)
             // „Alle auswählen“ auch oben – unten steht es zusätzlich neben OK

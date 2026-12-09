@@ -208,21 +208,21 @@ internal fun GlowDialog(tint: Color = Palette.Accent, onDismiss: () -> Unit, min
 
 /** Kopf eines Fensters: Symbol im Farbkreis, darüber klein [kicker], Überschrift, darunter [sub] */
 @Composable
-internal fun WindowHeader(icon: LineIcon, tint: Color, title: String, sub: String? = null, kicker: String? = null) {
+internal fun WindowHeader(icon: LineIcon, tint: Color, title: String, sub: String? = null, kicker: String? = null, compact: Boolean = false) {
     Row(
-        Modifier.padding(bottom = 6.dp),
+        Modifier.padding(bottom = if (compact) 0.dp else 6.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        horizontalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 14.dp),
     ) {
-        IconDisc(icon, tint, 46.dp)
+        IconDisc(icon, tint, if (compact) 32.dp else 46.dp)
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             kicker?.let { Text(it, color = Palette.TextMuted, fontSize = Type.Label, maxLines = 1) }
             Text(
-                title, color = Palette.Text, fontSize = Type.Title, fontWeight = Type.Strong,
-                maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                title, color = Palette.Text, fontSize = if (compact) Type.Heading else Type.Title, fontWeight = Type.Strong,
+                maxLines = if (compact) 1 else 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
             )
             sub?.let {
-                Text(it, color = Palette.TextMuted, fontSize = Type.Hint, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                Text(it, color = Palette.TextMuted, fontSize = Type.Hint, maxLines = if (compact) 1 else 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             }
         }
     }
