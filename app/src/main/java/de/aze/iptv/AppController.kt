@@ -184,6 +184,14 @@ class AppController(context: Context, outerScope: CoroutineScope) : de.aze.iptv.
      * Senderliste, Programmzeitschrift und Zugangsdaten nachladen.
      */
     fun onForeground() {
+        // zuletzt lief ein Erwachsenen-/gesperrter Sender: zurück in der App mit Kanal 1 weiter (Aziz 10.12.)
+        if (firstOnReturn && current == null) {
+            firstSafe()?.let { f ->
+                firstOnReturn = false
+                de.aze.iptv.ui.qaLog("START_KANAL_1 nach Hintergrund ${f.number} ${f.channel.name}")
+                play(f)
+            }
+        }
         if (!started || loading || activeSources.isEmpty()) return
         if (needsRefresh()) {
             de.aze.iptv.ui.qaLog("AUTO_AKTUALISIEREN Senderliste fällig")
@@ -666,8 +674,24 @@ class AppController(context: Context, outerScope: CoroutineScope) : de.aze.iptv.
         if (key !in vlcFallback) vlcFallback.add(key)
     }
 
+    /** Von Hand gewählter Player je Sender (Schnellmenü „Player“) – gespeichert, gilt auch nach Neustart (Aziz 10.12.) */
+    var channelEngines by mutableStateOf(runCatching { store.channelEngines() }.getOrDefault(emptyMap()))
+        private set
+
+    /** VLC für diesen Sender? Eigene Wahl geht vor, sonst automatischer Ausweich dieser Sitzung */
+    fun vlcFor(key: String): Boolean = when (channelEngines[key]) {
+        "vlc" -> true
+        "media3" -> false
+        else -> key in vlcFallback
+    }
+
     fun toggleVlc(key: String) {
-        if (key in vlcFallback) vlcFallback.remove(key) else vlcFallback.add(key)
+        val nowVlc = vlcFor(key)
+        channelEngines = channelEngines + (key to if (nowVlc) "media3" else "vlc")
+        if (nowVlc) vlcFallback.remove(key) else if (key !in vlcFallback) vlcFallback.add(key)
+        de.aze.iptv.ui.qaLog("PLAYER_GEWAEHLT ${if (nowVlc) "media3" else "vlc"}")
+        val copy = channelEngines
+        scope.launch(Dispatchers.IO) { store.saveChannelEngines(copy) }
     }
 
     // ---- Filme & Serien: Weiterschauen ----
@@ -1159,9 +1183,18 @@ class AppController(context: Context, outerScope: CoroutineScope) : de.aze.iptv.
         if (!isAdultChannel(c.channel) && !isLocked(c.channel)) return
         recentJob?.cancel()
         current = null
-        waitForChoice = true
+        // Aziz 10.12.: beim Zurückkommen nicht ohne Sender, sondern mit Kanal 1 (nie ein Erwachsenen-/gesperrter Sender)
+        firstOnReturn = true
         de.aze.iptv.ui.qaLog("OHNE_SENDER nach Hintergrund (Erwachsenen-Sender)")
     }
+
+    /** nach einem Erwachsenen-/gesperrten Sender: beim nächsten Start bzw. Zurückkommen mit Kanal 1 beginnen */
+    private var startFirst = false
+    private var firstOnReturn = false
+
+    /** Kanal 1 = erster Eintrag der Liste (Favoriten zuerst), der weder Erwachsenen- noch gesperrter Sender ist */
+    private fun firstSafe(lu: Lineup = lineup): NumberedChannel? =
+        lu.order.firstOrNull { !isLocked(it.channel) && !isAdultChannel(it.channel) }
 
     fun start() {
         scope.launch {
@@ -1172,9 +1205,10 @@ class AppController(context: Context, outerScope: CoroutineScope) : de.aze.iptv.
             if (current == null) runCatching { store.lastChannel() }.getOrNull()?.let { last ->
                 val c = last.channel
                 // zuletzt ein Erwachsenen-Sender: ohne Sender starten (der Nächste soll ihn nicht sehen)
+                // Aziz 10.12.: dann mit Kanal 1 starten (wird nach dem Lesen der Liste gewählt)
                 if (isAdultChannel(c) || isLocked(c)) {
-                    waitForChoice = true
-                    de.aze.iptv.ui.qaLog("START_OHNE_SENDER zuletzt ${if (isLocked(c)) "gesperrter" else "Erwachsenen-"} Sender")
+                    startFirst = true
+                    de.aze.iptv.ui.qaLog("START_ZULETZT ${if (isLocked(c)) "gesperrter" else "Erwachsenen-"} Sender – Kanal 1")
                     return@let
                 }
                 val known = activeSources.any { it.id == c.source }
@@ -1183,7 +1217,7 @@ class AppController(context: Context, outerScope: CoroutineScope) : de.aze.iptv.
             }
             try {
                 channels = repo.loadCached(activeSources)
-                rebuild(restoreKey = if (waitForChoice) null else store.lastChannelKey).join()
+                rebuild(restoreKey = if (waitForChoice || startFirst) null else store.lastChannelKey).join()
                 updateStatus(emptyMap())
             } finally {
                 loading = false
@@ -1589,10 +1623,12 @@ class AppController(context: Context, outerScope: CoroutineScope) : de.aze.iptv.
                 // ohne Sender gestartet (zuletzt Erwachsenen-Sender): nichts von selbst wählen
                 if (waitForChoice) return@run null
                 val restored = restoreKey?.let { lu.byKey[it] }
-                if (restored != null && before == null && (isAdultChannel(restored.channel) || isLocked(restored.channel))) {
-                    waitForChoice = true
-                    de.aze.iptv.ui.qaLog("START_OHNE_SENDER zuletzt Erwachsenen- oder gesperrter Sender")
-                    null
+                val adultBefore = restored != null && before == null && (isAdultChannel(restored.channel) || isLocked(restored.channel))
+                if (startFirst || adultBefore || firstOnReturn) {
+                    // zuletzt Erwachsenen-/gesperrter Sender: Kanal 1 (Aziz 10.12.)
+                    startFirst = false
+                    firstOnReturn = false
+                    firstSafe(lu)?.also { de.aze.iptv.ui.qaLog("START_KANAL_1 ${it.number} ${it.channel.name}") }
                 } else restored ?: lu.all.firstOrNull { !isLocked(it.channel) }
             }
             // erster Sender nach dem Start (ohne Sofortstart): zählt für „Zuletzt gesehen“ wie ein Umschalten

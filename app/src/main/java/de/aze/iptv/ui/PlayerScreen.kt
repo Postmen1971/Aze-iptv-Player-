@@ -751,7 +751,7 @@ fun PlayerScreen(
     val curCh = app.current?.channel
     // VLC statt Media3: wenn so eingestellt, oder automatisch für Sender, die Media3 nicht schafft.
     val useVlc = curCh != null && !YouTube.isYouTube(curCh.url) &&
-        (app.playerEngine == PlayerEngine.VLC || (app.playerEngine == PlayerEngine.AUTO && curCh.key in app.vlcFallback))
+        (app.playerEngine == PlayerEngine.VLC || (app.playerEngine == PlayerEngine.AUTO && app.vlcFor(curCh.key)))
     // Ton-Bild-Versatz: allgemein + dieser Sender (wirkt sofort, auch während der Wiedergabe)
     val syncMs = app.effectiveDelay(curCh?.key)
     androidx.compose.runtime.SideEffect { de.aze.iptv.player.AudioSync.setMs(syncMs) }

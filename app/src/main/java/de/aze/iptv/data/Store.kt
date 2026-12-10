@@ -466,6 +466,12 @@ class Store(context: Context) {
         prefs.edit().putStringSet("collapsedPl", HashSet(s)).apply()
     }
 
+    /** Im Schnellmenü von Hand gewählter Player je Sender (Aziz 10.12.: bleibt dauerhaft) – Sender-Schlüssel → „vlc“/„media3“ */
+    fun channelEngines(): Map<String, String> = jsonMap(Secure.decrypt(prefs.getString("chEngine", "")) ?: "") { o, k -> o.getString(k) }
+    fun saveChannelEngines(m: Map<String, String>) {
+        prefs.edit().putString("chEngine", Secure.encrypt(JSONObject(m as Map<*, *>).toString())).apply()
+    }
+
     /** Sender, bei denen Dolby-Ton immer in der App umgewandelt wird (Schnellmenü „Dolby-Ton umwandeln“). */
     fun dolbyChannels(): Set<String> = jsonMap(Secure.decrypt(prefs.getString("chDolby", "")) ?: "") { o, k -> o.getInt(k) }.keys
     fun saveDolbyChannels(s: Set<String>) {

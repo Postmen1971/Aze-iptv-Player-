@@ -267,11 +267,33 @@ fun ChannelOverlay(
                         qaLog("GROUP_KICK $focusKick")
                     }
                 }
+                // Rundlauf (Aziz 10.12.): ▲ ganz oben (erste Playlist-Kopfzeile) → ganz unten, ▼ ganz unten → ganz oben
+                var gFocusRow by remember { mutableIntStateOf(-1) }
+                val gTop = remember { FocusRequester() }
+                val gBottom = remember { FocusRequester() }
+                val gScope = androidx.compose.runtime.rememberCoroutineScope()
+                fun gWrap(toEnd: Boolean) {
+                    gScope.launch {
+                        gState.scrollToItem(if (toEnd) rows.lastIndex else 0)
+                        withFrameNanos { }
+                        withFrameNanos { }
+                        runCatching { (if (toEnd) gBottom else gTop).requestFocus() }
+                        qaLog("GRUPPEN_RUNDLAUF ${if (toEnd) "unten" else "oben"}")
+                    }
+                }
                 LazyColumn(
                     state = gState,
                     verticalArrangement = Arrangement.spacedBy(1.dp),
                     modifier = Modifier.onPreviewKeyEvent { e ->
-                        if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionLeft) { showMenu = true; true } else false
+                        if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                        // gehaltene Taste läuft nicht über den Rand (sonst springt man beim Scrollen ungewollt)
+                        val first = e.nativeKeyEvent.repeatCount == 0
+                        when {
+                            e.key == Key.DirectionLeft -> { showMenu = true; true }
+                            e.key == Key.DirectionUp && first && gFocusRow == 0 && rows.size > 1 -> { gWrap(true); true }
+                            e.key == Key.DirectionDown && first && gFocusRow == rows.lastIndex && rows.size > 1 -> { gWrap(false); true }
+                            else -> false
+                        }
                     },
                 ) {
                     itemsIndexed(rows, key = { _, r ->
@@ -287,7 +309,10 @@ fun ChannelOverlay(
                                 groupCount = r.section.groups.size,
                                 first = ri == 0,
                                 tint = PlaylistTint.of(r.section.id, sourceIds),
-                                modifier = if (ri == targetRow) Modifier.focusRequester(gFirst) else Modifier,
+                                modifier = (if (ri == targetRow) Modifier.focusRequester(gFirst) else Modifier)
+                                    .then(if (ri == 0) Modifier.focusRequester(gTop) else Modifier)
+                                    .then(if (ri == rows.lastIndex) Modifier.focusRequester(gBottom) else Modifier)
+                                    .onFocusChanged { if (it.hasFocus) gFocusRow = ri },
                                 onClick = {
                                     app.togglePlaylistCollapsed(r.section.id)
                                     qaLog("PLAYLIST_${if (r.collapsed) "AUF" else "ZU"} ${r.section.title}")
@@ -301,6 +326,9 @@ fun ChannelOverlay(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .then(if (ri == targetRow) Modifier.focusRequester(gFirst) else Modifier)
+                                .then(if (ri == 0) Modifier.focusRequester(gTop) else Modifier)
+                                .then(if (ri == rows.lastIndex) Modifier.focusRequester(gBottom) else Modifier)
+                                .onFocusChanged { if (it.hasFocus) gFocusRow = ri }
                                 .onPreviewKeyEvent { e ->
                                     if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionRight) {
                                         groupIndex = i; showGroups = false; true

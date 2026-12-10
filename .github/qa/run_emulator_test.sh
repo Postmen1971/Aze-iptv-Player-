@@ -1313,6 +1313,16 @@ adb shell input keyevent KEYCODE_DPAD_LEFT; sleep 2
 adb shell input keyevent KEYCODE_DPAD_LEFT; sleep 2
 # erst ganz nach oben (Kopfzeile „Alle Playlists“), dann ▼ – unabhängig davon, in welcher Gruppe der Sender gerade läuft
 focus_to "P Alle Playlists" KEYCODE_DPAD_UP 40 >/dev/null
+# Aziz 10.12.: Rundlauf in den Gruppen – ▲ ganz oben → ganz unten, ▼ ganz unten → wieder ganz oben
+if [ "$(qa | grep -o "FOCUS .*" | tail -1)" = "FOCUS P Alle Playlists" ]; then
+  nr=$(count "GRUPPEN_RUNDLAUF unten")
+  adb shell input keyevent KEYCODE_DPAD_UP; sleep 2
+  [ "$(count "GRUPPEN_RUNDLAUF unten")" -gt "$nr" ] || fail "Gruppen: ▲ ganz oben springt nicht ans Ende"
+  shot "test19-gruppen-rundlauf-unten"
+  adb shell input keyevent KEYCODE_DPAD_DOWN; sleep 2
+  [ "$(qa | grep -o "FOCUS .*" | tail -1)" = "FOCUS P Alle Playlists" ] || fail "Gruppen: ▼ ganz unten springt nicht wieder nach oben ($(qa | grep -o 'FOCUS .*' | tail -1))"
+  note "Gruppen-Rundlauf" "$(qa | grep -E 'GRUPPEN_RUNDLAUF' | tail -2 | tr '\n' ' ')"
+fi
 if focus_to "G Zuletzt gesehen" KEYCODE_DPAD_DOWN 4; then
   shot "test19-gruppen"
   adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 2; shot "test19-liste"
@@ -1489,7 +1499,7 @@ if wait_for "FIRST_FRAME" $((f+1)) 60 >/dev/null; then
   sleep 4; adb shell input keyevent KEYCODE_HOME; sleep 4
   LUM_NORMAL=$(snap_luma "test21-vorschau-normaler-sender")
 fi
-# Erwachsenen-Sender schauen, Home, zurück: kein Bild, Senderliste offen
+# Erwachsenen-Sender schauen, Home, zurück: Kanal 1 läuft (Aziz 10.12.; vorher ohne Sender + Liste offen)
 c=$(count "TEST_PLAY Test X"); f=$(count "FIRST_FRAME"); nbs=$(count "BILDSCHUTZ an")
 adb shell am start -S -n $PKG/.MainActivity --es aze_test_device tv --ez aze_test_adult_filter false --es aze_test_playlist "http://10.0.2.2:8090/erwachsene.m3u" --es aze_test_play_url "http://10.0.2.2:8090/ok.ts?x=1" >/dev/null
 if wait_for "TEST_PLAY Test X" $((c+1)) 90 >/dev/null && wait_for "FIRST_FRAME" $((f+1)) 30 >/dev/null; then
@@ -1505,27 +1515,25 @@ if wait_for "TEST_PLAY Test X" $((c+1)) 90 >/dev/null && wait_for "FIRST_FRAME" 
   # schwarz heißt < 20 (1.0.395 war es Androids Grau 48 – kein Fernsehbild, aber auch nicht schwarz)
   if [ -n "$LUM_ADULT" ] && [ "$LUM_ADULT" -ge 20 ]; then fail "Erwachsenen-Sender: Androids Vorschaubild ist nicht schwarz (Helligkeit $LUM_ADULT, Fernsehbild ${LUM_NORMAL:-?})"; fi
   [ -n "$LUM_ADULT" ] || echo "::warning title=Androids Vorschaubild::nicht messbar – Gründe stehen als [snap_luma] im Protokoll"
-  f=$(count "FIRST_FRAME")
-  adb shell am start -n $PKG/.MainActivity --es aze_test_device tv >/dev/null; sleep 6
-  [ "$(count "FIRST_FRAME")" -eq "$f" ] || fail "Erwachsenen-Sender: nach Rückkehr aus dem Hintergrund läuft wieder ein Sender"
-  [ "$(count "LISTE_OHNE_SENDER")" -gt "$nl" ] || fail "Erwachsenen-Sender: nach Rückkehr ist die Senderliste nicht offen"
-  shot "test21-zurueck-ohne-sender"
-  # App ganz neu starten: wieder ohne Sender (zuletzt gespeichert war der Erwachsenen-Sender)
-  ns=$(count "START_OHNE_SENDER"); nl=$(count "LISTE_OHNE_SENDER"); f=$(count "FIRST_FRAME")
-  adb shell am start -S -n $PKG/.MainActivity --es aze_test_device tv >/dev/null; sleep 10
-  [ "$(count "START_OHNE_SENDER")" -gt "$ns" ] || fail "Erwachsenen-Sender: App-Start merkt nicht, dass zuletzt ein Erwachsenen-Sender lief"
-  [ "$(count "FIRST_FRAME")" -eq "$f" ] || fail "Erwachsenen-Sender: beim App-Start läuft trotzdem ein Sender"
-  [ "$(count "LISTE_OHNE_SENDER")" -gt "$nl" ] || fail "Erwachsenen-Sender: beim App-Start ist die Senderliste nicht offen"
-  shot "test21-start-ohne-sender"
-  # selbst einen Sender wählen: OK in der Liste → Bild kommt
-  adb shell input keyevent KEYCODE_DPAD_CENTER
-  for i in $(seq 1 15); do [ "$(count "FIRST_FRAME")" -gt "$f" ] && break; sleep 1; done
-  if [ "$(count "FIRST_FRAME")" -eq "$f" ]; then
-    # Markierung stand evtl. noch nicht auf einem Sender – einmal ▼ und nochmal OK
-    adb shell input keyevent KEYCODE_DPAD_DOWN; sleep 1; adb shell input keyevent KEYCODE_DPAD_CENTER
-  fi
-  wait_for "FIRST_FRAME" $((f+1)) 20 >/dev/null || fail "Ohne Sender gestartet: OK in der Senderliste startet keinen Sender ($(qa | grep -o 'FOCUS .*' | tail -2 | tr '\n' ' '))"
-  note "Ohne Sender" "$(qa | grep -E 'OHNE_SENDER|TEST_PLAY Test X' | tail -6)"
+  # Aziz 10.12.: zurück in der App läuft Kanal 1 (nie der Erwachsenen-Sender), statt ohne Sender mit offener Liste
+  f=$(count "FIRST_FRAME"); nk=$(count "START_KANAL_1")
+  adb shell am start -n $PKG/.MainActivity --es aze_test_device tv >/dev/null
+  wait_for "START_KANAL_1" $((nk+1)) 20 >/dev/null || fail "Erwachsenen-Sender: nach Rückkehr startet nicht Kanal 1"
+  wait_for "FIRST_FRAME" $((f+1)) 30 >/dev/null || fail "Erwachsenen-Sender: nach Rückkehr kommt kein Bild von Kanal 1"
+  qa | grep "START_KANAL_1" | tail -1 | grep -q "Test X" && fail "Erwachsenen-Sender: nach Rückkehr wieder der Erwachsenen-Sender"
+  sleep 2; shot "test21-zurueck-kanal-1"
+  # Erwachsenen-Sender noch einmal wählen (Nummer der Erwachsenen-Gruppe per Test-Haken), dann App ganz neu starten
+  c=$(count "TEST_PLAY Test X"); f=$(count "FIRST_FRAME")
+  adb shell am start -S -n $PKG/.MainActivity --es aze_test_device tv --ez aze_test_adult_filter false --es aze_test_play_url "http://10.0.2.2:8090/ok.ts?x=1" >/dev/null
+  wait_for "TEST_PLAY Test X" $((c+1)) 60 >/dev/null; wait_for "FIRST_FRAME" $((f+1)) 30 >/dev/null; sleep 5
+  ns=$(count "START_ZULETZT"); nk=$(count "START_KANAL_1"); f=$(count "FIRST_FRAME")
+  adb shell am start -S -n $PKG/.MainActivity --es aze_test_device tv >/dev/null
+  wait_for "START_ZULETZT" $((ns+1)) 30 >/dev/null || fail "Erwachsenen-Sender: App-Start merkt nicht, dass zuletzt ein Erwachsenen-Sender lief"
+  wait_for "START_KANAL_1" $((nk+1)) 40 >/dev/null || fail "Erwachsenen-Sender: App-Start beginnt nicht mit Kanal 1"
+  wait_for "FIRST_FRAME" $((f+1)) 30 >/dev/null || fail "Erwachsenen-Sender: beim App-Start kein Bild von Kanal 1"
+  qa | grep "START_KANAL_1" | tail -1 | grep -q "Test X" && fail "Erwachsenen-Sender: App-Start wieder mit dem Erwachsenen-Sender"
+  sleep 2; shot "test21-start-kanal-1"
+  note "Kanal 1 nach Erwachsenen-Sender" "$(qa | grep -E 'OHNE_SENDER|START_ZULETZT|START_KANAL_1|TEST_PLAY Test X' | tail -6 | tr '\n' ' ')"
 else fail "Erwachsenen-Test-Sender startet nicht"; fi
 alive || fail "Test 21: App nicht mehr da"
 hang_check "Alle abwählen / ohne Sender" "$T21"
