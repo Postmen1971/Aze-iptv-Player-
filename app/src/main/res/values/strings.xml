@@ -1,5 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Aze-IPTV-Player</string>
-    <string name="guard_description">Nur für den waipu.tv Stick: Startet sich die waipu-App von selbst, öffnet der Wächter stattdessen Aze-IPTV (bei Autostart) oder den Startbildschirm. Liest keine Inhalte.</string>
 </resources>

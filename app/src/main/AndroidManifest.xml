@@ -61,20 +61,6 @@
             </intent-filter>
         </receiver>
 
-        <!-- waipu-Wächter (waipu.tv 4K Stick): Bedienungshilfe, startet mit dem Gerät -->
-        <service
-            android:name=".AzeGuardService"
-            android:label="Aze-IPTV waipu-Wächter"
-            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.accessibilityservice.AccessibilityService" />
-            </intent-filter>
-            <meta-data
-                android:name="android.accessibilityservice"
-                android:resource="@xml/aze_guard" />
-        </service>
-
         <service
             android:name=".DownloadService"
             android:exported="false"
