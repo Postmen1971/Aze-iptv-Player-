@@ -1242,6 +1242,26 @@ private fun AutostartSection(app: AppController) {
                 if (!ok) app.message = "Dieses Gerät bietet die Einstellung nicht an. Autostart klappt hier evtl. nicht."
             })
         }
+        // waipu.tv Stick: waipu startet sich selbst → Wächter (Bedienungshilfe) übernimmt
+        if (de.aze.iptv.AzeGuardService.waipuInstalled(context)) {
+            val guardOn = remember { de.aze.iptv.AzeGuardService.isEnabled(context) }
+            Text(
+                if (guardOn) "waipu-Wächter ist an: Startet sich waipu, kommt stattdessen " +
+                    (if (app.autostart) "Aze-IPTV." else "der Startbildschirm.")
+                else "waipu-Wächter ist aus. Einschalten unter Bedienungshilfen → „Aze-IPTV waipu-Wächter“ " +
+                    "oder per ADB: settings put secure enabled_accessibility_services <bisher>:${context.packageName}/de.aze.iptv.AzeGuardService",
+                color = if (guardOn) Palette.TextSoft else Palette.Accent, fontSize = 13.sp,
+            )
+            if (!guardOn) TvButton("Bedienungshilfen öffnen", onClick = {
+                val ok = runCatching {
+                    context.startActivity(
+                        android.content.Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)
+                            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                    )
+                }.isSuccess
+                if (!ok) app.message = "Bedienungshilfen lassen sich hier nicht öffnen – bitte per ADB einschalten."
+            })
+        }
     }
 }
 
