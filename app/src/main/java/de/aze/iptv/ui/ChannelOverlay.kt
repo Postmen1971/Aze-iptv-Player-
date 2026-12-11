@@ -277,7 +277,8 @@ fun ChannelOverlay(
                         gState.scrollToItem(if (toEnd) rows.lastIndex else 0)
                         withFrameNanos { }
                         withFrameNanos { }
-                        runCatching { (if (toEnd) gBottom else gTop).requestFocus() }
+                        val row = if (toEnd) rows.lastIndex else 0
+                        runCatching { (if (row == targetRow) gFirst else if (toEnd) gBottom else gTop).requestFocus() }
                         qaLog("GRUPPEN_RUNDLAUF ${if (toEnd) "unten" else "oben"}")
                     }
                 }
@@ -302,6 +303,7 @@ fun ChannelOverlay(
                             is GroupSections.Row.Item -> "g:" + r.index
                         }
                     }) { ri, r ->
+                        val rowReq = remember { FocusRequester() }
                         if (r is GroupSections.Row.Header) {
                             PlaylistHeader(
                                 title = r.section.title,
@@ -309,9 +311,7 @@ fun ChannelOverlay(
                                 groupCount = r.section.groups.size,
                                 first = ri == 0,
                                 tint = PlaylistTint.of(r.section.id, sourceIds),
-                                modifier = (if (ri == targetRow) Modifier.focusRequester(gFirst) else Modifier)
-                                    .then(if (ri == 0) Modifier.focusRequester(gTop) else Modifier)
-                                    .then(if (ri == rows.lastIndex) Modifier.focusRequester(gBottom) else Modifier)
+                                modifier = Modifier.focusRequester(rowAnchor(ri, rows.lastIndex, targetRow, gFirst, gTop, gBottom, rowReq))
                                     .onFocusChanged { if (it.hasFocus) gFocusRow = ri },
                                 onClick = {
                                     app.togglePlaylistCollapsed(r.section.id)
@@ -325,9 +325,7 @@ fun ChannelOverlay(
                         Focusable(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .then(if (ri == targetRow) Modifier.focusRequester(gFirst) else Modifier)
-                                .then(if (ri == 0) Modifier.focusRequester(gTop) else Modifier)
-                                .then(if (ri == rows.lastIndex) Modifier.focusRequester(gBottom) else Modifier)
+                                .focusRequester(rowAnchor(ri, rows.lastIndex, targetRow, gFirst, gTop, gBottom, rowReq))
                                 .onFocusChanged { if (it.hasFocus) gFocusRow = ri }
                                 .onPreviewKeyEvent { e ->
                                     if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionRight) {
@@ -976,4 +974,19 @@ private fun RecentButtons(
     }
     // nur damit der Name im Test-Protokoll steht
     androidx.compose.runtime.LaunchedEffect(Unit) { qaLog("RECENT_LIST ${app.recentKeys.size}") }
+}
+
+/**
+ * Fokus-Anker einer Zeile der Gruppenübersicht. Immer genau EIN focusRequester je Zeile (Aziz 11.12., Video: VoLTE
+ * ließ sich nicht öffnen) – wechselte die Zahl der Anker beim Auf-/Zuklappen, änderte sich die Modifier-Kette der
+ * markierten Zeile. Vorrang: Ziel (gewählte Gruppe) → erste Zeile → letzte Zeile → eigener Anker. Erste/letzte Zeile
+ * sind fürs Weiterspringen im Rundlauf da; ist sie zugleich das Ziel, springt der Rundlauf über [gFirst] dorthin.
+ */
+private fun rowAnchor(
+    ri: Int, last: Int, target: Int, gFirst: FocusRequester, gTop: FocusRequester, gBottom: FocusRequester, own: FocusRequester,
+): FocusRequester = when (ri) {
+    target -> gFirst
+    0 -> gTop
+    last -> gBottom
+    else -> own
 }

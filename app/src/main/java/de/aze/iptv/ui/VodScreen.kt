@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -903,6 +904,8 @@ private fun Browse(
                                 item, number = idx + 1, resumed = !series && app.resumeOf("m:$sourceId:${item.id}") > 0, series = series,
                                 // gleiche Karte auf Fernseher, Tablet und Handy (einheitlich, 02.12.)
                                 tvBar = true,
+                                // Aziz 11.12.: lange OK auf einem Cover öffnet die Suche (mit Vorschlägen beim Tippen)
+                                onLongClick = { qaLog("VOD_SUCHE_LANG"); askSearch = true },
                                 onFocus = { heroState.value = item; focusedIdx.intValue = idx },
                                 modifier = Modifier
                                     .then(if (idx == restore) Modifier.focusRequester(openFocus) else Modifier)
@@ -1139,14 +1142,22 @@ private fun Browse(
             }
         }
         if (askSearch) {
-            InputDialog("$kind suchen – in allen Kategorien", query.orEmpty(), password = false, keyboard = KeyboardType.Text, onDone = {
+            val shownIds = catList.map { it.id }.toSet()
+            val adultOn = app.adultFilter
+            VodSearchDialog(
+                kind = kind, initial = query.orEmpty(), series = series,
+                load = { api.all(series) },
+                allowed = { (it.cat == null || it.cat in shownIds) && !(adultOn && de.aze.iptv.data.AdultFilter.isAdult(it.name)) },
+                onPick = { hits, i -> askSearch = false; onOpen(hits, i, false) },
+                onCancel = { askSearch = false },
+                onDone = {
                 askSearch = false
                 query = it.trim().ifEmpty { null }
                 focusHits = query != null
                 // Fernseher: Treffer über die ganze Breite (Leiste zu); Handy hochkant: Treffer statt Kategorien
                 if (tvLook && query != null) catsOpen = false
                 if (portraitLook && query != null) catsShown = false
-            }, onCancel = { askSearch = false })
+            })
         }
     }
     }
@@ -2343,6 +2354,50 @@ private fun EpisodeRow(app: AppController, e: Episode, sourceId: String, ref: de
     }
 }
 
+/** Angaben zum laufenden Film (Aziz 11.12.): „1280×720“, „25 FPS“, „STEREO“ / „DOLBY 5.1“ */
+private fun streamInfo(player: androidx.media3.common.Player): List<String> {
+    val out = ArrayList<String>()
+    var v: androidx.media3.common.Format? = null
+    var a: androidx.media3.common.Format? = null
+    runCatching {
+        for (g in player.currentTracks.groups) {
+            if (!g.isSelected) continue
+            for (i in 0 until g.length) {
+                if (!g.isTrackSelected(i)) continue
+                val f = g.getTrackFormat(i)
+                if (g.type == androidx.media3.common.C.TRACK_TYPE_VIDEO && v == null) v = f
+                if (g.type == androidx.media3.common.C.TRACK_TYPE_AUDIO && a == null) a = f
+            }
+        }
+    }
+    val vs = player.videoSize
+    val w = if (vs.width > 0) vs.width else v?.width ?: 0
+    val h = if (vs.height > 0) vs.height else v?.height ?: 0
+    if (w > 0 && h > 0) out += "${w}×$h"
+    v?.frameRate?.takeIf { it > 0f }?.let { fr ->
+        val r = Math.round(fr * 100) / 100f
+        out += (if (r == Math.round(r).toFloat()) "${Math.round(r)}" else String.format(java.util.Locale.GERMANY, "%.2f", r).trimEnd('0').trimEnd(',')) + " FPS"
+    }
+    a?.let { f ->
+        val ch = when (f.channelCount) {
+            1 -> "MONO"
+            2 -> "STEREO"
+            6 -> "5.1"
+            8 -> "7.1"
+            in 3..16 -> "${f.channelCount} KANÄLE"
+            else -> null
+        }
+        val mime = f.sampleMimeType.orEmpty()
+        val codec = when {
+            mime.contains("eac3") || mime.contains("ac3") || mime.contains("ac4") -> "DOLBY"
+            mime.contains("dts") -> "DTS"
+            else -> null
+        }
+        listOfNotNull(codec, ch).joinToString(" ").takeIf { it.isNotEmpty() }?.let { out += it }
+    }
+    return out
+}
+
 /** Auflösung als kleines Abzeichen („1080p · Full HD“) – Film-Player, Details, großes Bild oben */
 @Composable
 private fun ResBadge(text: String, qa: String? = null, height: androidx.compose.ui.unit.Dp = 26.dp) {
@@ -2953,7 +3008,13 @@ private fun VodPlayer(
                         ResBadge(r.badge, qa = "VOD_RES")
                     }
                     Spacer(Modifier.weight(1f))
-                    if (!isPlaying && target == null) Text("Pause", color = Palette.Highlight, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                    if (!isPlaying && target == null) Text("Pause", color = Palette.Highlight, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(end = 12.dp))
+                    // Aziz 11.12. (Foto): rechts kleine Angaben zu Bild und Ton – Größe, Bilder/s, Ton
+                    val tvv = tracksVersion
+                    val info = remember(tvv, videoSize) { streamInfo(player) }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.qaPos("VOD_INFO ${info.joinToString(" ")}")) {
+                        info.forEach { ResBadge(it, height = 24.dp) }
+                    }
                 }
                 // Zeitleiste: antippen oder ziehen springt an die Stelle (Tablet/Handy)
                 Box(
@@ -3270,4 +3331,115 @@ internal suspend fun runCoverStock(app: AppController, ctx: android.content.Cont
 @Composable
 internal fun HelpVideoPlayer(app: AppController, url: String, title: String, onExit: () -> Unit) {
     VodPlayer(app, Playing(url, title, "hilfe:$title", 0L), onExit = { _, _ -> onExit() })
+}
+
+/**
+ * Suche in Filmen bzw. Serien mit Vorschlägen beim Tippen (Aziz 11.12.): schon nach dem ersten Buchstaben oder der
+ * ersten Zahl erscheinen Treffer, mit jedem weiteren Zeichen werden sie genauer (Rang wie [de.aze.iptv.data.VodSearch]).
+ * OK auf einem Vorschlag öffnet gleich die Details, „Alle Treffer zeigen“ zeigt sie als Cover.
+ */
+@Composable
+private fun VodSearchDialog(
+    kind: String,
+    initial: String,
+    series: Boolean,
+    load: suspend () -> List<VodItem>,
+    allowed: (VodItem) -> Boolean,
+    onPick: (List<VodItem>, Int) -> Unit,
+    onDone: (String) -> Unit,
+    onCancel: () -> Unit,
+) {
+    var text by remember { mutableStateOf(initial) }
+    var all by remember { mutableStateOf<List<VodItem>?>(null) }
+    var hits by remember { mutableStateOf<List<VodItem>>(emptyList()) }
+    val field = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        all = runCatching { load() }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrDefault(emptyList())
+    }
+    LaunchedEffect(text, all) {
+        val a = all ?: return@LaunchedEffect
+        val q = text.trim()
+        if (q.isEmpty()) { hits = emptyList(); return@LaunchedEffect }
+        kotlinx.coroutines.delay(120)   // beim schnellen Tippen nicht jeden Buchstaben einzeln rechnen
+        val t0 = System.currentTimeMillis()
+        hits = withContext(kotlinx.coroutines.Dispatchers.Default) {
+            de.aze.iptv.data.VodSearch.search(a, q, { it.name }, allowed)
+        }
+        qaLog("VOD_VORSCHLAG „$q“ ${hits.size} in ${System.currentTimeMillis() - t0} ms")
+    }
+    androidx.compose.ui.window.Dialog(onDismissRequest = onCancel) {
+        // oben am Bildschirm: die Tastatur am Fernseher liegt unten
+        val dialogWindow = (androidx.compose.ui.platform.LocalView.current.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window
+        val topPx = with(androidx.compose.ui.platform.LocalDensity.current) { 16.dp.roundToPx() }
+        LaunchedEffect(dialogWindow) {
+            dialogWindow?.let { w ->
+                w.setGravity(android.view.Gravity.TOP or android.view.Gravity.CENTER_HORIZONTAL)
+                w.attributes = w.attributes.apply { y = topPx }
+            }
+        }
+        val tint = if (series) Tints.Series else Tints.Blue
+        WindowLook(tint) {
+            Column(
+                Modifier.widthIn(max = 680.dp).fillMaxWidth().imePadding().windowCard(tint).padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                WindowHeader(LineIcon.SEARCH, tint, "$kind suchen", sub = "in allen Kategorien – Vorschläge schon beim ersten Zeichen", compact = true)
+                androidx.compose.material3.OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it },
+                    singleLine = true,
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = KeyboardType.Text, imeAction = androidx.compose.ui.text.input.ImeAction.Search),
+                    keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { onDone(text) }, onDone = { onDone(text) }),
+                    colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = Palette.Text, unfocusedTextColor = Palette.Text,
+                        focusedBorderColor = tint, unfocusedBorderColor = Palette.Line, cursorColor = tint,
+                    ),
+                    modifier = Modifier.fillMaxWidth().focusRequester(field).qaPos("VOD_SUCHFELD"),
+                )
+                when {
+                    all == null -> LoadingHint("$kind werden geladen …")
+                    text.isNotBlank() && hits.isEmpty() -> Text("Nichts gefunden", color = Palette.TextMuted, fontSize = 14.sp)
+                    hits.isNotEmpty() -> Text(
+                        if (hits.size == 1) "1 Treffer" else "${hits.size} Treffer",
+                        color = Palette.TextMuted, fontSize = 13.sp,
+                    )
+                }
+                if (hits.isNotEmpty()) {
+                    androidx.compose.foundation.lazy.LazyColumn(
+                        Modifier.fillMaxWidth().heightIn(max = 250.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        items(hits.take(30).size) { i ->
+                            val it = hits[i]
+                            Focusable(
+                                modifier = Modifier.fillMaxWidth(),
+                                qaName = "VS ${it.name}",
+                                onClick = { qaLog("VOD_VORSCHLAG_OK ${it.name}"); onPick(hits, i) },
+                            ) { focused ->
+                                Row(
+                                    Modifier.fillMaxWidth().heightIn(min = 40.dp + Device.touchPad)
+                                        .then(if (focused) Modifier.focusGlow(RoundedCornerShape(10.dp), tint) else Modifier)
+                                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    Text(
+                                        it.name, color = if (focused) Palette.OnFocus else Palette.Text, fontSize = 15.sp,
+                                        fontWeight = if (focused) FontWeight.Medium else FontWeight.Normal,
+                                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+                                    )
+                                    it.year?.takeIf { y -> y.isNotBlank() }?.let { y -> Text(y, color = Palette.TextMuted, fontSize = 13.sp) }
+                                }
+                            }
+                        }
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.qaPos("EINGABE KNOEPFE")) {
+                    TvButton(if (hits.isNotEmpty()) "Alle Treffer zeigen" else "Suchen", icon = LineIcon.SEARCH, onClick = { onDone(text) })
+                    TvButton("Abbrechen", onClick = onCancel)
+                }
+            }
+        }
+    }
+    LaunchedEffect(Unit) { runCatching { field.requestFocus() } }
 }

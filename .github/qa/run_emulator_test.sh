@@ -551,7 +551,12 @@ adb shell input keyevent KEYCODE_DPAD_LEFT; sleep 1
 for i in $(seq 1 12); do [ "$(count "FOCUS VOD_SUCHE")" -gt "$nf" ] && break; adb shell input keyevent KEYCODE_DPAD_UP; sleep 0.7; done
 if [ "$(count "FOCUS VOD_SUCHE")" -gt "$nf" ]; then
   adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 2
-  adb shell input text "kahramanmaras"; sleep 1
+  nv=$(count "VOD_VORSCHLAG")
+  adb shell input text "kahramanmaras"; sleep 2
+  # Aziz 11.12.: Vorschläge schon beim Tippen
+  [ "$(count "VOD_VORSCHLAG")" -gt "$nv" ] || fail "Filme-Suche: keine Vorschläge beim Tippen"
+  note "Vorschläge" "$(qa | grep -o 'VOD_VORSCHLAG .*' | tail -1)"
+  shot "test10-suche-vorschlaege"
   adb shell input keyevent KEYCODE_ENTER
   # Enter übernimmt (Tastatur „Fertig“); sonst ▼ auf „Übernehmen“ und OK
   for i in $(seq 1 10); do [ "$(count "VOD_SEARCH")" -gt "$ns" ] && break; sleep 1; done
@@ -654,6 +659,7 @@ if wait_for "FOCUS Abspielen" 1 15 >/dev/null; then
   if wait_for "VOD_AUFLOESUNG" 1 10 >/dev/null; then
     note "Film-Auflösung" "$(qa | grep -E "VOD_AUFLOESUNG|POS VOD_RES" | tail -2 | tr '\n' ' ')"
     qhas "POS VOD_RES" || fail "Film: Auflösung steht beim Start nicht in der Leiste"
+    note "Film-Angaben" "$(qa | grep -o 'POS VOD_INFO [^|]*' | tail -1)"
     shot "test10c-film-aufloesung"
   fi
   sleep 2; adb shell input keyevent KEYCODE_2; sleep 4; shot "test10c-film-laeuft"
@@ -1803,6 +1809,15 @@ if focus_to "P Test" KEYCODE_DPAD_DOWN 5; then
   shot "test26-playlist-kopfzeilen"
   pos_visible "P Zweiter Anbieter" || fail "Playlist-Kopfzeilen: „Zweiter Anbieter“ fehlt in der Gruppenübersicht ($(qa | grep -o 'POS P .*' | tail -3 | tr '\n' ' '))"
   adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 2   # wieder aufklappen
+  # Aziz 11.12. (Video): nach dem Aufklappen blieb man nicht in der Playlist – Markierung muss auf der Kopfzeile bleiben,
+  # ▼ führt in ihre erste Gruppe (nicht zurück nach oben, kein erneutes Zuklappen)
+  sleep 1
+  [ "$(qa | grep -o "FOCUS .*" | tail -1)" = "FOCUS P Test" ] || fail "Aufklappen: Markierung nicht mehr auf der Kopfzeile ($(qa | grep -o 'FOCUS .*' | tail -1))"
+  adb shell input keyevent KEYCODE_DPAD_DOWN; sleep 1.5
+  case "$(qa | grep -o "FOCUS .*" | tail -1)" in "FOCUS G "*) ;; *) fail "Aufklappen: ▼ führt nicht in die erste Gruppe ($(qa | grep -o 'FOCUS .*' | tail -1))";; esac
+  qa | grep -E "PLAYLIST_(AUF|ZU) Test" | tail -1 | grep -q "PLAYLIST_AUF" || fail "Aufklappen: Playlist ist wieder zugeklappt"
+  shot "test26-aufgeklappt-runter"
+  focus_to "P Test" KEYCODE_DPAD_UP 3 >/dev/null
 else fail "Playlist-Kopfzeilen: Kopfzeile „Test“ nicht erreichbar ($(qa | grep -o 'FOCUS .*' | tail -1))"; fi
 # eine normale Gruppe (in „Favoriten“ gibt es absichtlich kein „Ausblenden“)
 focus_to "G QA" KEYCODE_DPAD_DOWN 4 || fail "Gruppe QA nicht erreichbar ($(qa | grep -o 'FOCUS .*' | tail -1))"
