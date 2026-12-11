@@ -20,7 +20,7 @@ class TmdbTrailerTest {
             ]""",
         )
         assertEquals(
-            listOf("deTrailer02", "deTrailer01", "deTeaser001", "trTrailer01", "enTrailer01"),
+            listOf("deTrailer02", "deTrailer01", "deTeaser001", "enTrailer01", "trTrailer01"),
             Tmdb.rankTrailers(a),
         )
         assertEquals(emptyList<String>(), Tmdb.rankTrailers(null))

@@ -77,7 +77,7 @@ fun YouTubeView(url: String, modifier: Modifier, onPlaying: () -> Unit, onError:
         // alten Sender sofort stumm schalten
         runCatching { web.evaluateJavascript("(function(){var v=document.querySelector('video');if(v){v.pause();v.muted=true;}})()", null) }
         delay(250)
-        web.loadUrl(YouTube.embedUrl(url, ORIGIN), mapOf("Referer" to "$ORIGIN/"))
+        web.loadUrl(YouTube.embedUrl(url, ORIGIN, trailer), mapOf("Referer" to "$ORIGIN/"))
         var reported = false
         var qualityTries = 0
         var lastTime = -1.0
@@ -97,19 +97,32 @@ fun YouTubeView(url: String, modifier: Modifier, onPlaying: () -> Unit, onError:
                           if($setQuality && p && p.getAvailableQualityLevels){
                             var q=p.getAvailableQualityLevels().filter(function(x){return x!=='auto';});
                             if($trailer){
-                              // Trailer (Aziz 11.12.: ruckelten bei manchen): höchstens 1080p und YouTube darf je nach
-                              // Leitung zwischen 720p und 1080p wechseln – feste Höchststufe (oft 4K/60) ruckelte
-                              var ok=q.filter(function(x){return ['hd1080','hd720','large','medium','small','tiny'].indexOf(x)>=0;});
-                              var top=ok.length?ok[0]:null;
-                              if(top && !window.__azeQ && p.setPlaybackQualityRange){ window.__azeQ=1;
-                                p.setPlaybackQualityRange(ok.indexOf('hd720')>=0?'hd720':top, top);
-                              }
+                              // Trailer: Qualität unten (nach dem Anlaufen) – hier nichts
                             } else if(q.length && p.getPlaybackQuality && p.getPlaybackQuality()!==q[0]){
                               if(p.setPlaybackQualityRange) p.setPlaybackQualityRange(q[0], q[0]);
                               if(p.setPlaybackQuality) p.setPlaybackQuality(q[0]);
                             }
                           }
                         }catch(e){}
+                        if($trailer){
+                          try{
+                            var p2=document.getElementById('movie_player');
+                            // ohne Untertitel (Aziz 11.12.: kamen immer mit) – die ersten Sekunden mehrmals abschalten
+                            if(p2 && (window.__azeCC||0)<12){ window.__azeCC=(window.__azeCC||0)+1;
+                              if(p2.unloadModule) p2.unloadModule('captions');
+                              if(p2.setOption) p2.setOption('captions','track',{});
+                            }
+                            // Start mit 720p (kein Ruckeln beim Anlaufen), nach 6 s Laufzeit darf YouTube bis 1080p
+                            // gehen und je nach Leitung zwischen 720p und 1080p wechseln (feste 4K/60 ruckelte)
+                            if(p2 && p2.getAvailableQualityLevels && p2.setPlaybackQualityRange){
+                              var q2=p2.getAvailableQualityLevels().filter(function(x){return ['hd1080','hd720','large','medium','small','tiny'].indexOf(x)>=0;});
+                              var top2=q2.length?q2[0]:null;
+                              var low=q2.indexOf('hd720')>=0?'hd720':top2;
+                              if(low && !window.__azeQ){ window.__azeQ=1; p2.setPlaybackQualityRange(low, low); }
+                              if(top2 && window.__azeQ===1 && v && v.currentTime>6){ window.__azeQ=2; p2.setPlaybackQualityRange(low, top2); }
+                            }
+                          }catch(x){}
+                        }
                         var e=document.querySelector('.ytp-error, .ytp-error-content-wrap-reason');
                         if(e && e.offsetParent!==null) return 'err:'+(e.innerText||'').trim().slice(0,80);
                         if(v && v.currentTime>0) return (v.paused?'pause:':'play:')+v.currentTime;
@@ -152,7 +165,7 @@ fun YouTubeView(url: String, modifier: Modifier, onPlaying: () -> Unit, onError:
                 stuckSince = 0L
                 lastTime = -1.0
                 qualityTries = 0
-                web.loadUrl(YouTube.embedUrl(url, ORIGIN), mapOf("Referer" to "$ORIGIN/"))
+                web.loadUrl(YouTube.embedUrl(url, ORIGIN, trailer), mapOf("Referer" to "$ORIGIN/"))
             }
         }
     }

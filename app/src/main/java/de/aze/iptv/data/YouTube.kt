@@ -101,9 +101,11 @@ object YouTube {
     }
 
     /** Adresse für den eingebetteten Player. */
-    fun embedUrl(url: String, origin: String): String {
-        // vq = gewünschte Qualität (höchste); der Player schaltet zusätzlich nach dem Start hoch
-        val params = "autoplay=1&controls=0&rel=0&playsinline=1&enablejsapi=1&vq=hd1080&origin=$origin"
+    fun embedUrl(url: String, origin: String, trailer: Boolean = false): String {
+        // vq = gewünschte Qualität (höchste); der Player schaltet zusätzlich nach dem Start hoch.
+        // Trailer (Aziz 11.12.): ruhiger Start mit 720p (danach bis 1080p), ohne Untertitel, Oberfläche deutsch
+        val params = if (trailer) "autoplay=1&controls=0&rel=0&playsinline=1&enablejsapi=1&vq=hd720&cc_load_policy=0&iv_load_policy=3&hl=de&origin=$origin"
+            else "autoplay=1&controls=0&rel=0&playsinline=1&enablejsapi=1&vq=hd1080&origin=$origin"
         return when {
             url.startsWith("youtube:channel:") ->
                 "https://www.youtube.com/embed/live_stream?channel=${url.removePrefix("youtube:channel:")}&$params"

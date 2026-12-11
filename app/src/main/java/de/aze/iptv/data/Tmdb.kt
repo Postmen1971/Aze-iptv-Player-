@@ -101,14 +101,15 @@ object Tmdb {
     /** YouTube-Videos ordnen: Sprache (de, tr, en, andere), Art (Trailer, Teaser, Rest), offizielle zuerst; höchstens 5 */
     internal fun rankTrailers(arr: org.json.JSONArray?): List<String> {
         if (arr == null) return emptyList()
-        val langRank = mapOf("de" to 0, "tr" to 1, "en" to 2)
+        // Aziz 11.12.: Deutsch zuerst, dann Englisch, sonst Originalsprache (z. B. Türkisch bei türkischen Filmen)
+        val langRank = mapOf("de" to 0, "en" to 1)
         val typeRank = mapOf("Trailer" to 0, "Teaser" to 1)
         return (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }
             .filter { it.optString("site").equals("YouTube", true) && Regex("^[A-Za-z0-9_-]{11}$").matches(it.optString("key")) }
             .filter { it.optString("type") in setOf("Trailer", "Teaser", "Clip", "Featurette") }
             .sortedWith(
                 compareBy<JSONObject>(
-                    { langRank[it.optString("iso_639_1")] ?: 3 },
+                    { langRank[it.optString("iso_639_1")] ?: 2 },
                     { typeRank[it.optString("type")] ?: 2 },
                     { if (it.optBoolean("official")) 0 else 1 },
                 ),
