@@ -2090,6 +2090,7 @@ private fun TrailerView(app: AppController, ids: List<String>, onClose: () -> Un
         YouTubeView(
             url = "youtube:video:$id",
             modifier = Modifier.fillMaxSize(),
+            trailer = true,
             onPlaying = {
                 error = null
                 slow = false

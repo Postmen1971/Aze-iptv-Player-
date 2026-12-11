@@ -31,7 +31,7 @@ private val ORIGIN = "https://${BuildConfig.APPLICATION_ID}"
  */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-fun YouTubeView(url: String, modifier: Modifier, onPlaying: () -> Unit, onError: (String) -> Unit) {
+fun YouTubeView(url: String, modifier: Modifier, onPlaying: () -> Unit, onError: (String) -> Unit, trailer: Boolean = false) {
     val context = LocalContext.current
     val playing by rememberUpdatedState(onPlaying)
     val failed by rememberUpdatedState(onError)
@@ -96,7 +96,15 @@ fun YouTubeView(url: String, modifier: Modifier, onPlaying: () -> Unit, onError:
                           var p=document.getElementById('movie_player');
                           if($setQuality && p && p.getAvailableQualityLevels){
                             var q=p.getAvailableQualityLevels().filter(function(x){return x!=='auto';});
-                            if(q.length && p.getPlaybackQuality && p.getPlaybackQuality()!==q[0]){
+                            if($trailer){
+                              // Trailer (Aziz 11.12.: ruckelten bei manchen): höchstens 1080p und YouTube darf je nach
+                              // Leitung zwischen 720p und 1080p wechseln – feste Höchststufe (oft 4K/60) ruckelte
+                              var ok=q.filter(function(x){return ['hd1080','hd720','large','medium','small','tiny'].indexOf(x)>=0;});
+                              var top=ok.length?ok[0]:null;
+                              if(top && !window.__azeQ && p.setPlaybackQualityRange){ window.__azeQ=1;
+                                p.setPlaybackQualityRange(ok.indexOf('hd720')>=0?'hd720':top, top);
+                              }
+                            } else if(q.length && p.getPlaybackQuality && p.getPlaybackQuality()!==q[0]){
                               if(p.setPlaybackQualityRange) p.setPlaybackQualityRange(q[0], q[0]);
                               if(p.setPlaybackQuality) p.setPlaybackQuality(q[0]);
                             }
