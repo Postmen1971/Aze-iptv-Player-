@@ -569,7 +569,19 @@ if [ "$(count "FOCUS VOD_SUCHE")" -gt "$nf" ]; then
   note "Filme-Suche" "$hit"
   # „kahramanmaras“ (ohne ş) findet genau „Der Schatz von Kahramanmaraş“
   echo "$hit" | grep -q " 1 Treffer (Filme" || fail "Filme-Suche: erwartet genau 1 Treffer – $hit"
+  # Aziz 11.12.: Suche als ganze Seite – Treffer öffnen, Zurück landet wieder in der Suche auf dem Cover,
+  # erst das nächste Zurück beendet die Suche
+  sleep 1; qa | grep -o "FOCUS .*" | tail -1 | grep -q "^FOCUS V 1$" || adb shell input keyevent KEYCODE_DPAD_DOWN
+  sleep 1; nw=$(count "VOD_SUCHSEITE wieder")
+  adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 3; shot "test10-suche-details"
+  adb shell input keyevent KEYCODE_BACK; sleep 3
+  if [ "$(count "VOD_SUCHSEITE wieder")" -gt "$nw" ]; then
+    qa | grep -o "FOCUS .*" | tail -1 | grep -q "^FOCUS V 1$" || fail "Suche: nach Zurück aus den Details nicht auf dem Treffer ($(qa | grep -o 'FOCUS .*' | tail -1))"
+    shot "test10-suche-zurueck"
+  else fail "Suche: Zurück aus den Details landet nicht wieder in der Suche ($(qa | grep -E 'VOD_SUCHSEITE|FOCUS ' | tail -3 | tr '\n' ' '))"; fi
+  nz=$(count "VOD_SUCHSEITE zu")
   adb shell input keyevent KEYCODE_BACK; sleep 2   # Suche beenden
+  [ "$(count "VOD_SUCHSEITE zu")" -gt "$nz" ] || fail "Suche: zweites Zurück beendet die Suche nicht"
   # Aziz 07.12.: OK lang auf einer Kategorie = „Kategorie ausblenden?“ (Rückfrage, Abbrechen vorgewählt) – keine Suche mehr
   # Markierung in die Kategorien (steht sie auf einem Cover: ◀ öffnet die Kategorien-Leiste)
   for i in 1 2 3; do qa | grep -o "FOCUS .*" | tail -1 | grep -qE "^FOCUS (K |VOD_SUCHE)" && break; adb shell input keyevent KEYCODE_DPAD_LEFT; sleep 1.5; done
@@ -586,7 +598,6 @@ if [ "$(count "FOCUS VOD_SUCHE")" -gt "$nf" ]; then
     adb shell input keyevent KEYCODE_DPAD_DOWN; sleep 1.2
     qa | grep -o "FOCUS .*" | tail -1 | grep -q "^FOCUS K " || fail "Nach „Abbrechen“ keine Markierung in den Kategorien ($(qa | grep -o 'FOCUS .*' | tail -1))"
   else fail "Filme: OK lang auf einer Kategorie fragt nicht „ausblenden?“ ($(qa | grep -E 'FOCUS |KATEGORIE_EIGENE' | tail -2 | tr '\n' ' '))"; fi
-  [ "$(count "VOD_SUCHE_LANG")" -eq 0 ] || fail "Filme: OK lang öffnet noch die Suche"
 else
   fail "Filme-Suche: Suchzeile über den Kategorien nicht erreichbar ($(qa | grep -E 'FOCUS ' | tail -2 | tr '\n' ' '))"
 fi

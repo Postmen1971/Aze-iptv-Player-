@@ -238,7 +238,7 @@ fun VodScreen(
             onIndex = { n ->
                 detailIdx = n
                 // zurück in der Übersicht: dort, wo man zuletzt war
-                browseMem.openIdx = n
+                if (browseMem.searching) browseMem.searchIdx = n else browseMem.openIdx = n
                 qaLog("VOD_WISCHEN ${n + 1}/${dl.size} ${dl[n].name}")
             },
             onBack = { detailList = null },
@@ -349,6 +349,14 @@ private class BrowseMemory {
     var query: String? = null
     var openIdx = -1
     var openAt = ""
+    /** Suchseite offen (Aziz 11.12.: ganze Seite mit Covern; Zurück aus den Details bleibt in der Suche) */
+    var searching by mutableStateOf(false)
+    var searchText = ""
+    /** in der Suche geöffneter Treffer – dorthin zurück */
+    var searchIdx = -1
+    /** zuletzt markiertes Cover der Übersicht – nach der Suche wieder dorthin */
+    var lastFocus = -1
+    var lastFocusAt = ""
 }
 
 @kotlin.OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
@@ -378,6 +386,7 @@ private fun Browse(
         mem.selectedId = if (mem.series == series) mem.pendingSel else null
         mem.pendingSel = null
         mem.srcId = sourceId; mem.series = series; mem.selected = 0; mem.query = null; mem.openIdx = -1
+        mem.searching = false; mem.searchIdx = -1; mem.lastFocus = -1
     }
     val cacheKey = "$sourceId|${if (series) "s" else "m"}"
     var cats by remember(api, series) { mutableStateOf<List<VodCategory>?>(mem.catCache[cacheKey]) }
@@ -400,7 +409,15 @@ private fun Browse(
     var catsShown by remember { mutableStateOf(mem.openIdx < 0) }
     // Cover, auf das die Markierung zurückgeht, wenn die Kategorien-Leiste zugeht
     val posterFirst = remember { FocusRequester() }
-    var askSearch by remember { mutableStateOf(false) }
+    // Suche als ganze Seite (Aziz 11.12.): merkt sich vorher, wo man war – Zurück aus der Suche führt genau dorthin
+    fun openSearch() {
+        if (tvLook && !catsOpen && !menu && mem.lastFocus >= 0) { mem.openIdx = mem.lastFocus; mem.openAt = mem.lastFocusAt }
+        else mem.openIdx = -1
+        menu = false
+        mem.searchText = ""; mem.searchIdx = -1
+        mem.searching = true
+        qaLog("VOD_SUCHSEITE auf")
+    }
     // Aziz 07.12.: langes OK = ausblenden (mit Rückfrage), nicht mehr Suche. Die Suche bleibt ganz oben über den
     // Kategorien und im Menü.
     var hideAsk by remember { mutableStateOf<Pair<String, VodCategory>?>(null) } // Playlist-id, Kategorie
@@ -419,7 +436,7 @@ private fun Browse(
     val kind = if (series) "Serien" else "Filme"
     val scope = androidx.compose.runtime.rememberCoroutineScope()
 
-    BackHandler {
+    BackHandler(enabled = !mem.searching) {
         when {
             menu -> onBackOut()
             query != null -> {
@@ -698,6 +715,32 @@ private fun Browse(
         if (catsOpen) runCatching { searchFocus.requestFocus() }
     }
 
+    // nach der Suche: Markierung dorthin, wo man vorher war (Kategorie; ein Cover holt das Raster selbst zurück)
+    var wasSearching by remember { mutableStateOf(false) }
+    LaunchedEffect(mem.searching) {
+        if (mem.searching) { wasSearching = true; return@LaunchedEffect }
+        if (!wasSearching) return@LaunchedEffect
+        wasSearching = false
+        if (mem.openIdx >= 0 && tvLook && !catsOpen) return@LaunchedEffect
+        repeat(12) {
+            withFrameNanos { }
+            if (runCatching { (if (!tvLook || catsOpen) catFocus else posterFirst).requestFocus() }.isSuccess) return@LaunchedEffect
+        }
+        runCatching { searchFocus.requestFocus() }
+    }
+    if (mem.searching) {
+        val shownIds = remember(catList) { catList.map { it.id }.toSet() }
+        val adultOn = app.adultFilter
+        VodSearchPage(
+            app = app, mem = mem, kind = kind, series = series, sourceId = sourceId, tvLook = tvLook,
+            filterKey = shownIds to (cats != null),
+            load = { api.all(series) },
+            allowed = { (it.cat == null || it.cat in shownIds) && !(adultOn && de.aze.iptv.data.AdultFilter.isAdult(it.name)) },
+            onPick = { hits, i -> mem.searchIdx = i; qaLog("VOD_SUCHSEITE öffnet ${hits[i].name}"); onOpen(hits, i, false) },
+            onClose = { mem.searching = false; mem.searchText = ""; mem.searchIdx = -1; qaLog("VOD_SUCHSEITE zu") },
+        )
+        return
+    }
     val ctxTouch = LocalContext.current
     val touchDevice = Device.isTouch
     Column(Modifier.fillMaxSize().glowScreen()) {
@@ -710,7 +753,7 @@ private fun Browse(
             TvButton("📺 Live-TV", onClick = onExit)
             TvButton("Filme", selected = !series, onClick = { query = null; onSwitch(false) })
             TvButton("Serien", selected = series, onClick = { query = null; onSwitch(true) })
-            TvButton("🔍 $kind suchen", onClick = { askSearch = true })
+            TvButton("🔍 $kind suchen", onClick = { openSearch() })
             TvButton("⚙ Einstellungen", onClick = onOpenSettings)
         }
     }
@@ -905,8 +948,8 @@ private fun Browse(
                                 // gleiche Karte auf Fernseher, Tablet und Handy (einheitlich, 02.12.)
                                 tvBar = true,
                                 // Aziz 11.12.: lange OK auf einem Cover öffnet die Suche (mit Vorschlägen beim Tippen)
-                                onLongClick = { qaLog("VOD_SUCHE_LANG"); askSearch = true },
-                                onFocus = { heroState.value = item; focusedIdx.intValue = idx },
+                                onLongClick = { qaLog("VOD_SUCHE_LANG"); openSearch() },
+                                onFocus = { heroState.value = item; focusedIdx.intValue = idx; mem.lastFocus = idx; mem.lastFocusAt = "${selCat?.id}|$q" },
                                 modifier = Modifier
                                     .then(if (idx == restore) Modifier.focusRequester(openFocus) else Modifier)
                                     .then(if (idx == 0 && q != null) Modifier.focusRequester(firstHitFocus) else Modifier)
@@ -953,7 +996,7 @@ private fun Browse(
             onTv = onExit,
             // Filme ↔ Serien (auch OK auf dem schon gewählten Eintrag): Kategorien bleiben offen zum Aussuchen
             onVod = { s -> menu = false; if (tvLook) catsOpen = true; query = null; onSwitch(s) },
-            onSearch = { menu = false; askSearch = true },
+            onSearch = { menu = false; openSearch() },
             // hier sucht „Suchen“ nur in Filmen bzw. Serien – so steht es auch da
             searchLabel = "$kind suchen",
             onSettings = onOpenSettings,
@@ -1003,7 +1046,7 @@ private fun Browse(
             LazyColumn(state = catListState, verticalArrangement = Arrangement.spacedBy(1.dp)) {
                 // Ganz oben: eigene Suche – ▲ aus der ersten Kategorie oder antippen
                 if (cats != null && (shownCats.isNotEmpty() || multiShown)) item(key = "suche") {
-                    VodSearchRow(kind = kind, query = query, modifier = Modifier.focusRequester(searchFocus)) { askSearch = true }
+                    VodSearchRow(kind = kind, query = query, modifier = Modifier.focusRequester(searchFocus)) { openSearch() }
                 }
                 // Je Playlist eine Kopfzeile (Name; ab zwei Playlists mit Anzahl und ▲/▼ zum Auf-/Zuklappen,
                 // wie die Gruppen beim Fernsehen), darunter ihre Kategorien. Schlüssel = Playlist + Kategorie-id:
@@ -1140,24 +1183,6 @@ private fun Browse(
                 androidx.compose.runtime.withFrameNanos { }
                 if (runCatching { catFocus.requestFocus() }.isSuccess) return@LaunchedEffect
             }
-        }
-        if (askSearch) {
-            val shownIds = catList.map { it.id }.toSet()
-            val adultOn = app.adultFilter
-            VodSearchDialog(
-                kind = kind, initial = query.orEmpty(), series = series,
-                load = { api.all(series) },
-                allowed = { (it.cat == null || it.cat in shownIds) && !(adultOn && de.aze.iptv.data.AdultFilter.isAdult(it.name)) },
-                onPick = { hits, i -> askSearch = false; onOpen(hits, i, false) },
-                onCancel = { askSearch = false },
-                onDone = {
-                askSearch = false
-                query = it.trim().ifEmpty { null }
-                focusHits = query != null
-                // Fernseher: Treffer über die ganze Breite (Leiste zu); Handy hochkant: Treffer statt Kategorien
-                if (tvLook && query != null) catsOpen = false
-                if (portraitLook && query != null) catsShown = false
-            })
         }
     }
     }
@@ -3335,112 +3360,162 @@ internal fun HelpVideoPlayer(app: AppController, url: String, title: String, onE
 }
 
 /**
- * Suche in Filmen bzw. Serien mit Vorschlägen beim Tippen (Aziz 11.12.): schon nach dem ersten Buchstaben oder der
- * ersten Zahl erscheinen Treffer, mit jedem weiteren Zeichen werden sie genauer (Rang wie [de.aze.iptv.data.VodSearch]).
- * OK auf einem Vorschlag öffnet gleich die Details, „Alle Treffer zeigen“ zeigt sie als Cover.
+ * Suche in Filmen bzw. Serien als ganze Seite (Aziz 11.12.): oben das Eingabefeld, darunter gleich die Cover – schon
+ * nach dem ersten Buchstaben oder der ersten Zahl, mit jedem Zeichen genauer (Rang wie [de.aze.iptv.data.VodSearch]).
+ * OK auf einem Cover öffnet die Details; Zurück von dort landet wieder hier auf demselben Cover, erst ein weiteres
+ * Zurück beendet die Suche (dann wieder dort, wo man vorher war).
  */
+@kotlin.OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun VodSearchDialog(
+private fun VodSearchPage(
+    app: AppController,
+    mem: BrowseMemory,
     kind: String,
-    initial: String,
     series: Boolean,
+    sourceId: String,
+    tvLook: Boolean,
+    filterKey: Any,
     load: suspend () -> List<VodItem>,
     allowed: (VodItem) -> Boolean,
     onPick: (List<VodItem>, Int) -> Unit,
-    onDone: (String) -> Unit,
-    onCancel: () -> Unit,
+    onClose: () -> Unit,
 ) {
-    var text by remember { mutableStateOf(initial) }
+    var text by remember { mutableStateOf(mem.searchText) }
     var all by remember { mutableStateOf<List<VodItem>?>(null) }
-    var hits by remember { mutableStateOf<List<VodItem>>(emptyList()) }
+    var hits by remember { mutableStateOf<List<VodItem>?>(if (mem.searchText.isBlank()) emptyList() else null) }
     val field = remember { FocusRequester() }
+    val firstHit = remember { FocusRequester() }
+    val back = remember { FocusRequester() }
+    val restoreIdx = remember { mem.searchIdx }
+    val tint = if (series) Tints.Series else Tints.Blue
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val gridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState(initialFirstVisibleItemIndex = restoreIdx.coerceAtLeast(0))
+    val cfg = androidx.compose.ui.platform.LocalConfiguration.current
+    BackHandler { onClose() }
     LaunchedEffect(Unit) {
         all = runCatching { load() }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrDefault(emptyList())
     }
-    LaunchedEffect(text, all) {
+    LaunchedEffect(text, all, filterKey) {
+        mem.searchText = text
         val a = all ?: return@LaunchedEffect
         val q = text.trim()
         if (q.isEmpty()) { hits = emptyList(); return@LaunchedEffect }
         kotlinx.coroutines.delay(120)   // beim schnellen Tippen nicht jeden Buchstaben einzeln rechnen
         val t0 = System.currentTimeMillis()
-        hits = withContext(kotlinx.coroutines.Dispatchers.Default) {
-            de.aze.iptv.data.VodSearch.search(a, q, { it.name }, allowed)
-        }
-        qaLog("VOD_VORSCHLAG „$q“ ${hits.size} in ${System.currentTimeMillis() - t0} ms")
+        val r = withContext(kotlinx.coroutines.Dispatchers.Default) { de.aze.iptv.data.VodSearch.search(a, q, { it.name }, allowed) }
+        hits = r
+        qaLog("VOD_VORSCHLAG „$q“ ${r.size} in ${System.currentTimeMillis() - t0} ms")
+        qaLog("VOD_SEARCH „$q“ ${r.size} Treffer (${if (series) "Serien" else "Filme"}, ${a.size} durchsucht) in ${System.currentTimeMillis() - t0} ms")
     }
-    androidx.compose.ui.window.Dialog(onDismissRequest = onCancel) {
-        // oben am Bildschirm: die Tastatur am Fernseher liegt unten
-        val dialogWindow = (androidx.compose.ui.platform.LocalView.current.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window
-        val topPx = with(androidx.compose.ui.platform.LocalDensity.current) { 16.dp.roundToPx() }
-        LaunchedEffect(dialogWindow) {
-            dialogWindow?.let { w ->
-                w.setGravity(android.view.Gravity.TOP or android.view.Gravity.CENTER_HORIZONTAL)
-                w.attributes = w.attributes.apply { y = topPx }
-            }
-        }
-        val tint = if (series) Tints.Series else Tints.Blue
-        WindowLook(tint) {
-            Column(
-                Modifier.widthIn(max = 680.dp).fillMaxWidth().imePadding().windowCard(tint).padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                WindowHeader(LineIcon.SEARCH, tint, "$kind suchen", sub = "in allen Kategorien – Vorschläge schon beim ersten Zeichen", compact = true)
-                androidx.compose.material3.OutlinedTextField(
-                    value = text,
-                    onValueChange = { text = it },
-                    singleLine = true,
-                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = KeyboardType.Text, imeAction = androidx.compose.ui.text.input.ImeAction.Search),
-                    keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { onDone(text) }, onDone = { onDone(text) }),
-                    colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = Palette.Text, unfocusedTextColor = Palette.Text,
-                        focusedBorderColor = tint, unfocusedBorderColor = Palette.Line, cursorColor = tint,
-                    ),
-                    modifier = Modifier.fillMaxWidth().focusRequester(field).qaPos("VOD_SUCHFELD"),
-                )
+    // erster Aufruf: gleich ins Eingabefeld; zurück aus den Details: auf das Cover, das offen war
+    var restored by remember { mutableStateOf(restoreIdx < 0) }
+    LaunchedEffect(Unit) {
+        if (restoreIdx >= 0) return@LaunchedEffect
+        repeat(12) { withFrameNanos { }; if (runCatching { field.requestFocus() }.isSuccess) return@LaunchedEffect }
+    }
+    LaunchedEffect(hits) {
+        val h = hits ?: return@LaunchedEffect
+        if (restored) return@LaunchedEffect
+        restored = true
+        if (restoreIdx !in h.indices) { runCatching { field.requestFocus() }; return@LaunchedEffect }
+        qaLog("VOD_SUCHSEITE wieder ${restoreIdx + 1}")
+        runCatching { gridState.scrollToItem(restoreIdx) }
+        repeat(12) { withFrameNanos { }; if (runCatching { back.requestFocus() }.isSuccess) return@LaunchedEffect }
+    }
+    // Tastatur „Suchen“/Enter: Tastatur zu, Markierung auf den ersten Treffer
+    fun submit() {
+        keyboard?.hide()
+        qaLog("VOD_SUCHE_ENTER „${text.trim()}“")
+        scope.launch { repeat(12) { withFrameNanos { }; if (runCatching { firstHit.requestFocus() }.isSuccess) return@launch } }
+    }
+    Column(Modifier.fillMaxSize().glowScreen().padding(horizontal = if (tvLook) 28.dp else 12.dp, vertical = 10.dp)) {
+        Row(
+            Modifier.fillMaxWidth().qaPos("EINGABE KNOEPFE"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            IconDisc(LineIcon.SEARCH, tint, 40.dp)
+            androidx.compose.material3.OutlinedTextField(
+                value = text,
+                onValueChange = { text = it },
+                singleLine = true,
+                placeholder = { Text("$kind suchen – Titel eintippen", color = Palette.TextMuted) },
+                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = KeyboardType.Text, imeAction = androidx.compose.ui.text.input.ImeAction.Search),
+                keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { submit() }, onDone = { submit() }),
+                colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = Palette.Text, unfocusedTextColor = Palette.Text,
+                    focusedBorderColor = tint, unfocusedBorderColor = Palette.Line, cursorColor = tint,
+                ),
+                modifier = Modifier.weight(1f).focusRequester(field).qaPos("VOD_SUCHFELD").onPreviewKeyEvent { e ->
+                    val enter = e.key == Key.Enter || e.key == Key.NumPadEnter
+                    if (enter && e.type == KeyEventType.KeyUp) submit()
+                    enter
+                },
+            )
+            val h = hits
+            Text(
                 when {
-                    all == null -> LoadingHint("$kind werden geladen …")
-                    text.isNotBlank() && hits.isEmpty() -> Text("Nichts gefunden", color = Palette.TextMuted, fontSize = 14.sp)
-                    hits.isNotEmpty() -> Text(
-                        if (hits.size == 1) "1 Treffer" else "${hits.size} Treffer",
-                        color = Palette.TextMuted, fontSize = 13.sp,
-                    )
+                    all == null || (h == null && text.isNotBlank()) -> "sucht …"
+                    text.isBlank() -> ""
+                    h.isNullOrEmpty() -> "keine Treffer"
+                    h.size == 1 -> "1 Treffer"
+                    else -> "${"%,d".format(java.util.Locale.GERMANY, h.size)} Treffer"
+                },
+                color = Palette.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+            )
+        }
+        GlyphText(
+            Device.hint("▼ zu den Covern · OK = Details · Zurück = Suche beenden", "Cover antippen = Details · Zurück = Suche beenden"),
+            color = Palette.TextMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp, bottom = 8.dp, start = 52.dp),
+        )
+        val h = hits
+        when {
+            all == null -> LoadingHint("$kind werden geladen …")
+            text.isBlank() -> Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+                EmptyHint(LineIcon.SEARCH, "Ersten Buchstaben eintippen", "Die passenden Cover erscheinen sofort – in allen Kategorien (ohne ausgeblendete).")
+            }
+            h == null -> LoadingHint("Suche läuft …")
+            h.isEmpty() -> Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+                EmptyHint(LineIcon.SEARCH, "Nichts gefunden", "Ausgeblendete Kategorien werden nicht durchsucht.")
+            }
+            else -> {
+                // neue Treffer: oben anfangen (außer gerade aus den Details zurück)
+                var shown by remember { mutableStateOf<List<VodItem>?>(null) }
+                LaunchedEffect(h) {
+                    if (shown != null && shown !== h && gridState.firstVisibleItemIndex > 0) gridState.scrollToItem(0)
+                    shown = h
                 }
-                if (hits.isNotEmpty()) {
-                    androidx.compose.foundation.lazy.LazyColumn(
-                        Modifier.fillMaxWidth().heightIn(max = 250.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                val defaultScrollSpec = androidx.compose.foundation.gestures.LocalBringIntoViewSpec.current
+                val rowTopPx = with(androidx.compose.ui.platform.LocalDensity.current) { 6.dp.toPx() }
+                val spec = remember(tvLook, rowTopPx, defaultScrollSpec) {
+                    if (!tvLook) defaultScrollSpec
+                    else object : androidx.compose.foundation.gestures.BringIntoViewSpec {
+                        override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float = offset - rowTopPx
+                    }
+                }
+                val cellW = remember(cfg.screenWidthDp) { tvCellWidth(cfg.screenWidthDp) }
+                androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides spec) {
+                    LazyVerticalGrid(
+                        state = gridState,
+                        columns = if (tvLook) GridCells.FixedSize(cellW.dp) else GridCells.Adaptive(100.dp),
+                        horizontalArrangement = Arrangement.spacedBy(if (tvLook) 12.dp else 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(if (tvLook) 14.dp else 8.dp),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(top = 6.dp, bottom = 16.dp, start = 4.dp, end = 4.dp),
+                        modifier = Modifier.imePadding(),
                     ) {
-                        items(hits.take(30).size) { i ->
-                            val it = hits[i]
-                            Focusable(
-                                modifier = Modifier.fillMaxWidth(),
-                                qaName = "VS ${it.name}",
-                                onClick = { qaLog("VOD_VORSCHLAG_OK ${it.name}"); onPick(hits, i) },
-                            ) { focused ->
-                                Row(
-                                    Modifier.fillMaxWidth().heightIn(min = 40.dp + Device.touchPad)
-                                        .then(if (focused) Modifier.focusGlow(RoundedCornerShape(10.dp), tint) else Modifier)
-                                        .padding(horizontal = 12.dp, vertical = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                ) {
-                                    Text(
-                                        it.name, color = if (focused) Palette.OnFocus else Palette.Text, fontSize = 15.sp,
-                                        fontWeight = if (focused) FontWeight.Medium else FontWeight.Normal,
-                                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
-                                    )
-                                    it.year?.takeIf { y -> y.isNotBlank() }?.let { y -> Text(y, color = Palette.TextMuted, fontSize = 13.sp) }
-                                }
-                            }
+                        gridItemsIndexed(h, key = { i, it -> "$i|${it.id}" }) { idx, item ->
+                            PosterCard(
+                                item, number = idx + 1, resumed = !series && app.resumeOf("m:$sourceId:${item.id}") > 0, series = series,
+                                tvBar = true,
+                                modifier = Modifier
+                                    .then(if (idx == 0) Modifier.focusRequester(firstHit) else Modifier)
+                                    .then(if (idx == restoreIdx) Modifier.focusRequester(back) else Modifier),
+                            ) { onPick(h, idx) }
                         }
                     }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.qaPos("EINGABE KNOEPFE")) {
-                    TvButton(if (hits.isNotEmpty()) "Alle Treffer zeigen" else "Suchen", icon = LineIcon.SEARCH, onClick = { onDone(text) })
-                    TvButton("Abbrechen", onClick = onCancel)
-                }
             }
         }
     }
-    LaunchedEffect(Unit) { runCatching { field.requestFocus() } }
 }
