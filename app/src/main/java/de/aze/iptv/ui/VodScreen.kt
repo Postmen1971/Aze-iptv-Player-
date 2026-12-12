@@ -2662,6 +2662,36 @@ private fun VodPlayer(
     var probed by remember { mutableStateOf<VodProbe.Kind?>(null) }
     // Auflösung, in der der Film gerade läuft (Aziz 08.12.) – oben in der Leiste neben dem Titel
     var videoSize by remember { mutableStateOf<String?>(null) }
+    // Untertitel ins Deutsche übersetzen (Aziz 12.12.): eigene Anzeige statt der Player-Untertitel, solange übersetzt wird
+    val subT = remember { de.aze.iptv.player.SubTranslator() }
+    var cueText by remember { mutableStateOf<String?>(null) }
+    var subLang by remember { mutableStateOf<String?>(null) }
+    var subState by remember { mutableStateOf(de.aze.iptv.player.SubTranslator.State.IDLE) }
+    var subShown by remember { mutableStateOf<String?>(null) }
+    DisposableEffect(Unit) { onDispose { subT.close() } }
+    // Sprache der Untertitel bekannt (oder am ersten Text erkannt) → Sprachpaket bereitlegen
+    val needSample = subLang == null || subLang == "und"
+    LaunchedEffect(app.subTranslate, subLang, if (needSample) cueText != null else false) {
+        if (!app.subTranslate || subLang == null) { subState = de.aze.iptv.player.SubTranslator.State.IDLE; return@LaunchedEffect }
+        if (needSample && cueText == null) return@LaunchedEffect
+        subState = de.aze.iptv.player.SubTranslator.State.PREPARING
+        val st = subT.prepare(subLang, cueText)
+        subState = st
+        qaLog("UNTERTITEL_UEBERSETZUNG ${subT.source ?: subLang} → de: $st")
+    }
+    LaunchedEffect(subState) {
+        if (subState == de.aze.iptv.player.SubTranslator.State.FAILED && app.subTranslate) {
+            val t = "Übersetzen geht hier gerade nicht – Original-Untertitel (beim ersten Mal Internet nötig)"
+            toast = t
+            kotlinx.coroutines.delay(6_000)
+            if (toast == t) toast = null
+        }
+    }
+    LaunchedEffect(cueText, subState) {
+        val t = cueText
+        subShown = if (t == null || subState != de.aze.iptv.player.SubTranslator.State.READY) null
+        else subT.translate(t) ?: t
+    }
 
     val player = remember {
         val http = DefaultHttpDataSource.Factory().setUserAgent(Http.USER_AGENT).setAllowCrossProtocolRedirects(true)
@@ -2851,6 +2881,17 @@ private fun VodPlayer(
             }
         }
         player.addListener(l)
+        // Untertitel mitlesen (für die Übersetzung) und Sprache der gewählten Untertitel-Spur merken
+        val subL = object : androidx.media3.common.Player.Listener {
+            override fun onCues(cueGroup: androidx.media3.common.text.CueGroup) {
+                cueText = cueGroup.cues.mapNotNull { it.text?.toString()?.trim() }.filter { it.isNotEmpty() }.joinToString("\n").ifEmpty { null }
+            }
+            override fun onTracksChanged(tracks: androidx.media3.common.Tracks) {
+                subLang = tracks.groups.firstOrNull { it.type == C.TRACK_TYPE_TEXT && it.isSelected }
+                    ?.let { g -> (0 until g.length).firstOrNull { g.isTrackSelected(it) }?.let { g.getTrackFormat(it).language } ?: "und" }
+            }
+        }
+        player.addListener(subL)
         qaLog("VOD_PLAY ${p.title} ab ${p.startMs / 1000} s" + (p.nextLabel?.let { " · danach $it" } ?: ""))
         player.setMediaItem(MediaItem.fromUri(p.url), p.startMs)
         player.prepare()
@@ -3006,6 +3047,8 @@ private fun VodPlayer(
                 }
             },
             update = { v ->
+                // übersetzte Untertitel zeichnet die App selbst – die Original-Untertitel des Players dann ausblenden
+                v.subtitleView?.visibility = if (subState == de.aze.iptv.player.SubTranslator.State.READY) android.view.View.INVISIBLE else android.view.View.VISIBLE
                 v.resizeMode = when (aspect) {
                     AspectMode.FIT -> AspectRatioFrameLayout.RESIZE_MODE_FIT
                     AspectMode.ZOOM -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
@@ -3014,8 +3057,27 @@ private fun VodPlayer(
             },
         )
 
+        // übersetzte Untertitel (unten mittig, wie normale Untertitel)
+        subShown?.let { st ->
+            Text(
+                st, color = Color.White, fontSize = if (inPip) 11.sp else 24.sp, lineHeight = if (inPip) 13.sp else 31.sp,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                style = androidx.compose.ui.text.TextStyle(shadow = androidx.compose.ui.graphics.Shadow(Color.Black, androidx.compose.ui.geometry.Offset(2f, 2f), 6f)),
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = if (inPip) 6.dp else 48.dp, start = 40.dp, end = 40.dp)
+                    .background(Color.Black.copy(alpha = 0.45f), RoundedCornerShape(6.dp)).padding(horizontal = 10.dp, vertical = 4.dp)
+                    .qaPos("UNTERTITEL_DE"),
+            )
+        }
         // Bild-im-Bild: nur das Bild, keine Leisten oder Hinweise
         if (inPip) return@Box
+        if (subState == de.aze.iptv.player.SubTranslator.State.PREPARING && app.subTranslate) {
+            Text(
+                "Untertitel werden ins Deutsche übersetzt – Sprachpaket wird einmalig geladen …",
+                color = Palette.Text, fontSize = 14.sp,
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = 18.dp)
+                    .background(Palette.PanelDark.copy(alpha = 0.85f), RoundedCornerShape(8.dp)).padding(horizontal = 12.dp, vertical = 6.dp),
+            )
+        }
 
         if (buffering && error == null) {
             Text(
@@ -3166,6 +3228,11 @@ private fun VodPlayer(
                         app.rememberVodSub("aus")
                         picker = null
                     })
+                    TvButton(
+                        "Auf Deutsch übersetzen: ${if (app.subTranslate) "an" else "aus"}", selected = app.subTranslate,
+                        modifier = Modifier.fillMaxWidth().qaPos("UNTERTITEL UEBERSETZEN"),
+                        onClick = { app.updateSubTranslate(!app.subTranslate) },
+                    )
                 }
                 if (opts.isEmpty()) Text("Keine weiteren Spuren", color = Palette.TextMuted, fontSize = 13.sp)
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {

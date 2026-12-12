@@ -2545,6 +2545,14 @@ private fun VodListsSection(app: AppController) {
             TvButton("Verlauf leeren (${app.vodHistory.size})", modifier = Modifier.qaPos("VERLAUF LEEREN"), onClick = { ask = 3 })
             TvButton("Merkliste leeren (${app.vodWatch.size})", onClick = { ask = 2 })
         }
+        Box(Modifier.qaPos("UEBERSETZEN SCHALTER")) {
+            TvSwitch(
+                "Untertitel ins Deutsche übersetzen",
+                "Fremdsprachige Untertitel (z. B. Englisch, Türkisch, Arabisch, Russisch, Japanisch, Chinesisch) erscheinen auf Deutsch. " +
+                    "Läuft auf dem Gerät; je Sprache wird beim ersten Mal ein Sprachpaket (~30 MB) geladen.",
+                app.subTranslate,
+            ) { app.updateSubTranslate(!app.subTranslate) }
+        }
         Text("Trailer abspielen", color = Palette.TextSoft, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
         androidx.compose.foundation.layout.FlowRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -2937,6 +2945,7 @@ private val SETTINGS_INDEX = listOf(
     Triple("Multi-View", "multi view zwei sender gleichzeitig", "Bild & Ton"),
     Triple("Lippensynchron (Ton-Bild)", "ton bild synchron lippen verzögerung versatz audio", "Bild & Ton"),
     Triple("Bild-im-Bild", "bild im bild pip kleines fenster handy tablet verlassen", "Bild & Ton"),
+    Triple("Untertitel übersetzen", "untertitel übersetzen deutsch sprache englisch türkisch arabisch russisch japanisch chinesisch", "Filme & Serien"),
     Triple("Zappen in der Gruppe", "zappen umschalten gruppe hoch runter", "Fernbedienung"),
     Triple("Infoleiste beim Umschalten", "infoleiste info leiste sendername anzeigen dauer sekunden", "Fernbedienung"),
     Triple("Infoleiste durchsichtig (Schieber)", "infoleiste durchsichtig transparenz transparent deckend schieber", "Fernbedienung"),

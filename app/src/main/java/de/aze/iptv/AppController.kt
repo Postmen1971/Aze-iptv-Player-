@@ -885,6 +885,15 @@ class AppController(context: Context, outerScope: CoroutineScope) : de.aze.iptv.
         de.aze.iptv.ui.qaLog("SPRACHE_TON $lang")
     }
 
+    /** Untertitel ins Deutsche übersetzen (Aziz 12.12.) */
+    var subTranslate by mutableStateOf(store.subTranslate)
+        private set
+
+    fun updateSubTranslate(on: Boolean) {
+        subTranslate = on; store.subTranslate = on
+        de.aze.iptv.ui.qaLog("UNTERTITEL_UEBERSETZEN ${if (on) "an" else "aus"}")
+    }
+
     /** [lang] = Sprache der Untertitel, „aus“ = keine */
     fun rememberVodSub(lang: String?) {
         if (lang.isNullOrBlank() || lang == vodSubLang) return

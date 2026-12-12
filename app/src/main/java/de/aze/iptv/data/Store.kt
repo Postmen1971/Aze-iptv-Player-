@@ -174,6 +174,11 @@ class Store(context: Context) {
     var vodAudioLang: String?
         get() = prefs.getString("vodAudioLang", null)
         set(v) = prefs.edit().putString("vodAudioLang", v).apply()
+    /** Untertitel ins Deutsche übersetzen (Filme & Serien), Standard an – wirkt nur bei fremdsprachigen Untertiteln */
+    var subTranslate: Boolean
+        get() = prefs.getBoolean("subTranslate", true)
+        set(v) = prefs.edit().putBoolean("subTranslate", v).apply()
+
     var vodSubLang: String?
         get() = prefs.getString("vodSubLang", null)
         set(v) = prefs.edit().putString("vodSubLang", v).apply()

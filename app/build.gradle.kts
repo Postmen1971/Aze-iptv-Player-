@@ -141,6 +141,9 @@ dependencies {
     implementation("io.coil-kt:coil-compose:2.7.0")
     // für mehr gleichzeitige Cover-Downloads (Coil nutzt OkHttp)
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    // Untertitel ins Deutsche übersetzen (Aziz 12.12.): auf dem Gerät, Sprachpaket je Sprache einmal geladen (~30 MB)
+    implementation("com.google.mlkit:translate:17.0.3")
+    implementation("com.google.mlkit:language-id:17.0.6")
     // QR-Code für die Handy-Verbindung
     implementation("com.google.zxing:core:3.5.3")
 
