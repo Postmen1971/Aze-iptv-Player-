@@ -11,7 +11,7 @@
   /reject.ts  Anbieter sperrt den Sender: ab der ersten Anfrage 20 s lang HTTP 403, danach normal (Aziz 22.11.: RTL,
               PROSIEBEN MAXX je ~30 s)
 """
-import os, sys, time, threading
+import os, sys, time, threading, json
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 MEDIA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "media")
@@ -54,6 +54,7 @@ def log(msg):
 
 ONE_LOCK = threading.Lock()
 ONE_BUSY = False
+TICKER_N = 0  # Liveticker: Abfragen seit /ticker-reset
 ONE_FREE_AT = 0.0
 SLOW_CONNS = [0]
 REJECT_UNTIL = [0.0]
@@ -158,6 +159,20 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
 
+    def ticker(self):
+        """Liveticker: Spiele des Tages im LiveScore-Format. Ab der 3. Abfrage fällt in der Bundesliga ein Tor
+        (1:0) – und in der 2. Bundesliga auch eins, das der Ticker NICHT melden darf (nur große Ligen)."""
+        global TICKER_N
+        TICKER_N += 1
+        goal = TICKER_N >= 3
+        def ev(eid, h, a, s1, s2):
+            return {"Eid": eid, "T1": [{"Nm": h}], "T2": [{"Nm": a}], "Esd": 20261212150000, "Eps": "67'", "Tr1": str(s1), "Tr2": str(s2)}
+        body = {"Stages": [
+            {"Ccd": "germany", "Scd": "bundesliga", "Events": [ev("t1", "Test Heim", "Test Gast", 1 if goal else 0, 0)]},
+            {"Ccd": "germany", "Scd": "2-bundesliga", "Events": [ev("t2", "Zweit Heim", "Zweit Gast", 0, 1 if goal else 0)]},
+        ]}
+        return self.send_body(json.dumps(body).encode(), "application/json")
+
     def do_GET(self):
         path = self.path.split("?")[0].lstrip("/")
         log(f"GET /{path}")
@@ -165,6 +180,12 @@ class Handler(BaseHTTPRequestHandler):
             return self.ntfy_get(path)
         if path == "player_api.php":
             return self.xtream()
+        if path == "ticker-reset":
+            global TICKER_N
+            TICKER_N = 0
+            return self.send_body(b"ok", "text/plain")
+        if path.startswith("v1/api/app/date/soccer/"):
+            return self.ticker()
         # Filme und Folgen des Test-Anbieters: ganze Datei mit Länge und Sprüngen (Range) wie echte Anbieter
         if path.startswith("movie/") or path.startswith("series/"):
             return self.send_file("film.ts" if path.startswith("movie/") else "folge.ts")

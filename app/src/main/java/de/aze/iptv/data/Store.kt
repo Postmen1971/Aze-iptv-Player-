@@ -535,6 +535,11 @@ class Store(context: Context) {
     var infoTransparency: Int
         get() = prefs.getInt("infoTransparency", 15)
         set(v) = prefs.edit().putInt("infoTransparency", v).apply()
+
+    /** Liveticker: 0 aus, 1 nur Tore, 2 an (Aziz 12.12.) */
+    var tickerMode: Int
+        get() = prefs.getInt("tickerMode", 0)
+        set(v) = prefs.edit().putInt("tickerMode", v).apply()
     var nameDisplay: Int
         // Standard: Infoleiste unten (3). Einmalig auch für bestehende Installationen gesetzt – änderbar in Einstellungen → Bedienung
         get() {

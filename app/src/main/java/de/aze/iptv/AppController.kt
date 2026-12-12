@@ -1487,6 +1487,20 @@ class AppController(context: Context, outerScope: CoroutineScope) : de.aze.iptv.
         de.aze.iptv.ui.qaLog("INFO_DURCHSICHT $n")
     }
 
+    /** Liveticker (Aziz 12.12.): aus / nur Tore / an – im Schnellmenü umschaltbar */
+    var tickerMode by mutableStateOf(store.tickerMode.coerceIn(0, 2))
+        private set
+
+    fun updateTickerMode(v: Int) {
+        tickerMode = v.coerceIn(0, 2)
+        store.tickerMode = tickerMode
+        de.aze.iptv.ui.qaLog("TICKER ${de.aze.iptv.data.LiveTicker.label(tickerMode)}")
+    }
+
+    /** Liveticker: abgefragte Spiele des Tages und Takt (Test-Build kürzer) */
+    var tickerMatches by mutableStateOf<List<de.aze.iptv.data.TodayMatch>>(emptyList())
+    var tickerPollMs = 45_000L
+
     var expertMode by mutableStateOf(store.expertMode)
         private set
 

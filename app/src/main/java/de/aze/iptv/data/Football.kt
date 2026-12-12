@@ -41,6 +41,9 @@ object Football {
 
     private val hosts = listOf("https://prod-public-api.livescore.com", "https://prod-cdn-public-api.livescore.com")
 
+    /** Nur im Test-Build: eigener Test-Server statt LiveScore (Liveticker-Test). */
+    @Volatile var testHost: String? = null
+
     /** Ligen wie in SkorText: Land, Wettbewerb (Anfang des Codes; leer = alle), Anzeigename */
     private val leagues = listOf(
         Triple("germany", "bundesliga", "Bundesliga"),
@@ -72,7 +75,7 @@ object Football {
         val key = SimpleDateFormat("yyyyMMdd", Locale.ROOT).format(Calendar.getInstance().time)
         val path = "/v1/api/app/date/soccer/$key/0?MD=1"
         var lastError: Exception? = null
-        for (h in hosts) {
+        for (h in testHost?.let { listOf(it) } ?: hosts) {
             try {
                 return parse(JSONObject(Http.text(h + path)))
             } catch (e: Exception) {

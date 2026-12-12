@@ -2206,6 +2206,48 @@ adb shell wm size reset; adb shell wm density reset
 alive || fail "Test 30: App nicht mehr da"
 hang_check "Schlicht + Aus-/Einblenden" "$T30"
 
+log "== Test 31: Liveticker – Ergebnisse unten, Tor-Einblendung, nur große Ligen, Schnellmenü an/aus"
+T31=$(date +%H:%M:%S)
+adb shell wm size 540x960; adb shell wm density 160; sleep 2
+curl -s --max-time 5 http://127.0.0.1:8090/ticker-reset >/dev/null || note "Test 31" "Zähler des Test-Servers nicht zurückgesetzt"
+na=$(count "TICKER_ABFRAGE 1 live"); nt=$(count "TICKER_TOR"); nl=$(count "POS TICKER_LEISTE")
+adb shell am start -S -n $PKG/.MainActivity --es aze_test_device tv --es aze_test_play_url "http://10.0.2.2:8090/ok.ts" \
+  --es aze_test_ticker "http://10.0.2.2:8090" --ei aze_test_ticker_mode 2 >/dev/null
+# nur das Bundesliga-Spiel zählt als „live“ (2. Bundesliga wird weggelassen)
+if wait_for "TICKER_ABFRAGE 1 live" $((na+1)) 40 >/dev/null; then
+  sleep 3
+  [ "$(count "POS TICKER_LEISTE")" -gt "$nl" ] || fail "Liveticker: Leiste unten erscheint nicht"
+  shot "test31-leiste"
+  if wait_for "TICKER_TOR" $((nt+1)) 30 >/dev/null; then
+    sleep 1.5; shot "test31-tor"
+    qa | grep "TICKER_TOR" | tail -1 | grep -q "Test Heim 1:0 Test Gast" || fail "Liveticker: falsches Tor gemeldet ($(qa | grep -o 'TICKER_TOR.*' | tail -1))"
+    sleep 6
+    qa | grep -q "TICKER_TOR.*Zweit" && fail "Liveticker: Tor aus der 2. Bundesliga gemeldet (nur große Ligen)"
+  else fail "Liveticker: Tor (0:0 → 1:0) wurde nicht eingeblendet"; fi
+else fail "Liveticker: keine Abfrage mit 1 Live-Spiel ($(qa | grep -o 'TICKER_[A-Z]* .*' | tail -2 | tr '\n' ' '))"; fi
+# Schnellmenü: „Liveticker“ an → nur Tore → aus → an
+n1=$(count "TICKER nur Tore"); n0=$(count "TICKER aus"); n2=$(count "TICKER an")
+adb shell input keyevent --longpress KEYCODE_DPAD_CENTER; sleep 2
+if focus_to "QM Liveticker" KEYCODE_DPAD_RIGHT 8; then
+  shot "test31-schnellmenue"
+  adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 1.5
+  [ "$(count "TICKER nur Tore")" -gt "$n1" ] || fail "Liveticker: Schnellmenü schaltet nicht auf „nur Tore“"
+  adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 1.5
+  [ "$(count "TICKER aus")" -gt "$n0" ] || fail "Liveticker: Schnellmenü schaltet nicht aus"
+  adb shell input keyevent KEYCODE_BACK; sleep 1   # Menü schließt sich sonst nach 6 s selbst
+  ab=$(count "TICKER_ABFRAGE"); sleep 10
+  [ "$(count "TICKER_ABFRAGE")" -eq "$ab" ] || fail "Liveticker: fragt nach dem Ausschalten weiter ab"
+  adb shell input keyevent --longpress KEYCODE_DPAD_CENTER; sleep 2
+  if focus_to "QM Liveticker" KEYCODE_DPAD_RIGHT 8; then
+    adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 1.5
+    [ "$(count "TICKER an")" -gt "$n2" ] || fail "Liveticker: Schnellmenü schaltet nicht wieder an"
+    adb shell input keyevent KEYCODE_BACK; sleep 1
+  else fail "Liveticker: beim zweiten Öffnen nicht erreichbar"; fi
+else fail "Liveticker: „Liveticker“ im Schnellmenü nicht erreichbar ($(qa | grep -o 'FOCUS .*' | tail -1))"; fi
+adb shell wm size reset; adb shell wm density reset
+alive || fail "Test 31: App nicht mehr da"
+hang_check "Liveticker" "$T31"
+
 log "== Absturz-Prüfung"
 alive || fail "App ist am Ende nicht mehr da"
 if adb logcat -d -b crash | grep -q "$PKG"; then

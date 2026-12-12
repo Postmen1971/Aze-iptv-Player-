@@ -165,6 +165,12 @@ class MainActivity : ComponentActivity() {
             if (intent?.getBooleanExtra("aze_test_multiview", false) == true) app.testMultiView = true
             if (intent?.getBooleanExtra("aze_test_listeditor", false) == true) app.testListEditor = true
             // Schnellmenü-Form testen: 0 = Leiste unten, 1 = Seitenleiste rechts
+            // Liveticker testen: Spiele vom Test-Server, kurzer Takt, Einstellung (0/1/2)
+            intent?.getStringExtra("aze_test_ticker")?.let { host ->
+                de.aze.iptv.data.Football.testHost = host
+                app.tickerPollMs = 4_000L
+                app.updateTickerMode(intent.getIntExtra("aze_test_ticker_mode", 2))
+            }
             if (intent?.hasExtra("aze_test_quickstyle") == true) app.updateQuickStyle(intent.getIntExtra("aze_test_quickstyle", 0))
             // „Zuletzt gesehen“ testen: einschalten, 5 s, leere Liste
             if (intent?.getBooleanExtra("aze_test_recent", false) == true) {

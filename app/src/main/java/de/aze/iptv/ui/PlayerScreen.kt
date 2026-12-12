@@ -1478,6 +1478,16 @@ fun PlayerScreen(
             // eigener kleiner Baustein: die sekündlich neue Messzeile zeichnet nur sich selbst neu, nicht den ganzen Player
             DiagLine({ diagText }, Modifier.align(Alignment.TopStart))
         }
+        // Liveticker (Aziz 12.12.): Leiste nur bei freiem Bild, Tor-Einblendung auch über der Infoleiste
+        val zapBarShown = ((app.nameDisplay == 3 && zapInfo) || infoForced) && cur != null
+        val tickerFree = cur != null && !overlay && !quickMenu && !search && !teletext && !football && matchZap == null && tool == 0 && !multiView
+        LiveTickerLayer(
+            app,
+            showBar = tickerFree && !zapBarShown,
+            showGoal = tickerFree,
+            lift = zapBarShown,
+            modifier = Modifier.fillMaxSize(),
+        )
         // Infoleiste unten beim Umschalten (Einstellung „Infoleiste unten“)
         if (((app.nameDisplay == 3 && zapInfo) || infoForced) && cur != null && !overlay && !quickMenu && !search && !teletext && !football && matchZap == null && tool == 0) {
             val vf = player.videoFormat
@@ -1652,6 +1662,9 @@ fun PlayerScreen(
                     quickMenu = false
                     teletext = true
                     skorLoading = teletextWeb == null
+                },
+                QuickItem("Liveticker", de.aze.iptv.data.LiveTicker.label(app.tickerMode), LineIcon.FOOTBALL, QuickGroup.WATCH) {
+                    app.updateTickerMode(de.aze.iptv.data.LiveTicker.next(app.tickerMode))
                 },
                 QuickItem("Spiele", "heute", LineIcon.CALENDAR, QuickGroup.WATCH) {
                     quickMenu = false
