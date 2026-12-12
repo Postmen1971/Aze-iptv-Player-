@@ -672,7 +672,10 @@ private fun MvPicker(
             if (group != null && Device.isTouch) PickRow(text = "‹ Gruppen", modifier = Modifier, right = "", onClick = { group = null })
             val g = group
             if (g == null) {
-                LazyColumn(state = rememberLazyListState(), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                val gs = rememberLazyListState()
+                // Rundlauf (Aziz 12.12.)
+                LazyColumn(state = gs, verticalArrangement = Arrangement.spacedBy(1.dp),
+                    modifier = Modifier.wrapFocus("multiview-gruppen", { gs.scrollToItem(0) }, { gs.scrollToItem((groups.size - 1).coerceAtLeast(0)) })) {
                     itemsIndexed(groups) { i, gr ->
                         PickRow(
                             text = (if (gr.isFavorites) "★ " else "") + gr.name, right = gr.range,
@@ -684,11 +687,13 @@ private fun MvPicker(
             } else {
                 val list = groups.getOrNull(g)?.channels.orEmpty()
                 // ◀ in der Senderliste: zurück zu den Gruppen (wie Zurück)
+                val cs = rememberLazyListState()
                 LazyColumn(
+                    state = cs,
                     verticalArrangement = Arrangement.spacedBy(1.dp),
                     modifier = Modifier.onPreviewKeyEvent { e ->
                         if (e.type == KeyEventType.KeyDown && e.key == androidx.compose.ui.input.key.Key.DirectionLeft) { group = null; true } else false
-                    },
+                    }.wrapFocus("multiview-sender", { cs.scrollToItem(0) }, { cs.scrollToItem((list.size - 1).coerceAtLeast(0)) }),
                 ) {
                     itemsIndexed(list, key = { _, nc -> nc.channel.key }) { i, nc ->
                         PickRow(

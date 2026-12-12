@@ -2246,6 +2246,32 @@ adb shell wm size reset; adb shell wm density reset
 alive || fail "Test 31: App nicht mehr da"
 hang_check "Liveticker" "$T31"
 
+log "== Test 32: Rundlauf – unten angekommen → wieder oben (Einstellungen, Filme-Kategorien, Cover)"
+T32=$(date +%H:%M:%S)
+adb shell wm size 540x960; adb shell wm density 160; sleep 2
+# ▲ so lange, bis die Liste unten weitermacht; dann ▼ → wieder oben
+rund() { # $1 = Name im Protokoll, $2 = max. Tastendrücke
+  local nu no; nu=$(count "RUNDLAUF $1 unten"); no=$(count "RUNDLAUF $1 oben")
+  for i in $(seq 1 "$2"); do adb shell input keyevent KEYCODE_DPAD_UP; sleep 0.5; [ "$(count "RUNDLAUF $1 unten")" -gt "$nu" ] && break; done
+  sleep 1
+  [ "$(count "RUNDLAUF $1 unten")" -gt "$nu" ] || { fail "Rundlauf $1: ▲ oben springt nicht nach unten ($(qa | grep -o 'FOCUS .*' | tail -1))"; return; }
+  shot "test32-$1-unten"
+  adb shell input keyevent KEYCODE_DPAD_DOWN; sleep 1.5
+  [ "$(count "RUNDLAUF $1 oben")" -gt "$no" ] || fail "Rundlauf $1: ▼ unten springt nicht nach oben ($(qa | grep -o 'FOCUS .*' | tail -1))"
+  shot "test32-$1-oben"
+}
+adb shell am start -S -n $PKG/.MainActivity --es aze_test_device tv --es aze_test_xtream "http://10.0.2.2:8090" --ez aze_test_settings true >/dev/null; sleep 6
+adb shell input keyevent KEYCODE_DPAD_LEFT; sleep 0.5
+rund einstellungen 25
+adb shell am start -S -n $PKG/.MainActivity --es aze_test_device tv --es aze_test_xtream "http://10.0.2.2:8090" --ez aze_test_vod true >/dev/null; sleep 8
+rund kategorien 40
+# Cover: ▶ zu den Covern, dann ▲ in der ersten Reihe → letzte Reihe
+adb shell input keyevent KEYCODE_DPAD_RIGHT; sleep 2
+rund cover 6
+adb shell wm size reset; adb shell wm density reset
+alive || fail "Test 32: App nicht mehr da"
+hang_check "Rundlauf" "$T32"
+
 log "== Absturz-Prüfung"
 alive || fail "App ist am Ende nicht mehr da"
 if adb logcat -d -b crash | grep -q "$PKG"; then

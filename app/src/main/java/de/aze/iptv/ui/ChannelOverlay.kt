@@ -862,13 +862,16 @@ internal fun SideMenu(
     }
     // Handy quer (wenig Höhe): Menü scrollt und ist etwas enger – sonst waren „Einstellungen“ und „App beenden“ nicht erreichbar
     val short = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 480
+    val menuScroll = rememberScrollState()
     Column(
         modifier = Modifier
             .fillMaxHeight()
             .width(236.dp)
             // Hintergrund wie die Startauswahl (weiches Leuchten oben links)
             .glowScreen()
-            .then(if (short) Modifier.verticalScroll(rememberScrollState()) else Modifier)
+            // Rundlauf (Aziz 12.12.): ▼ auf dem letzten Eintrag → erster, ▲ auf dem ersten → letzter
+            .wrapFocus("seitenmenue", { menuScroll.scrollTo(0) }, { menuScroll.scrollTo(menuScroll.maxValue) })
+            .then(if (short) Modifier.verticalScroll(menuScroll) else Modifier)
             .padding(start = 18.dp, end = 14.dp, top = if (short) 14.dp else 26.dp, bottom = if (short) 10.dp else 18.dp)
             .onPreviewKeyEvent { e ->
                 if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionRight) { onRight(); true } else false

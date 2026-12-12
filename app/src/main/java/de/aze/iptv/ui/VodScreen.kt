@@ -426,6 +426,8 @@ private fun Browse(
     var results by remember(api, series) { mutableStateOf<List<VodItem>?>(null) }
     mem.query = query
     val catFocus = remember { FocusRequester() }
+    // Rundlauf in der Kategorien-Liste: je Zeile ein fester Anker (Schlüssel = Zeilen-Schlüssel)
+    val catReqs = remember { HashMap<String, FocusRequester>() }
     val openFocus = remember { FocusRequester() }
     // eigene Suche (nur Filme bzw. nur Serien): Zeile ganz oben über den Kategorien, erster Treffer
     val searchFocus = remember { FocusRequester() }
@@ -932,12 +934,14 @@ private fun Browse(
                         contentPadding = if (tvLook) androidx.compose.foundation.layout.PaddingValues(top = 6.dp, bottom = 16.dp, start = 4.dp, end = 4.dp)
                             else androidx.compose.foundation.layout.PaddingValues(0.dp),
                         // Fernseher: ◀ am linken Rand öffnet die Kategorien-Leiste
-                        modifier = if (!tvLook) Modifier else Modifier.onFocusChanged { gridHasFocus = it.hasFocus }.onPreviewKeyEvent { e ->
+                        // Rundlauf (Aziz 12.12.): ▼ in der letzten Reihe → erstes Cover, ▲ in der ersten → letzte Reihe
+                        modifier = Modifier.wrapFocus("cover", toStart = { gridState.scrollToItem(0) }, toEnd = { gridState.scrollToItem((list.size - 1).coerceAtLeast(0)) })
+                            .then(if (!tvLook) Modifier else Modifier.onFocusChanged { gridHasFocus = it.hasFocus }.onPreviewKeyEvent { e ->
                             if (e.type != KeyEventType.KeyDown || e.key != Key.DirectionLeft) return@onPreviewKeyEvent false
                             if (gridFocus.moveFocus(androidx.compose.ui.focus.FocusDirection.Left)) return@onPreviewKeyEvent true
                             if (e.nativeKeyEvent.repeatCount == 0) { catsOpen = true; qaLog("VOD_KATEGORIEN auf") }
                             true
-                        },
+                        }),
                     ) {
                         gridItemsIndexed(list, key = { i, it -> "$i|${it.id}" }) { idx, item ->
                             // nur das markierte Cover trägt den Rücksprung-Anker (derivedStateOf: beim Blättern werden
@@ -1043,7 +1047,17 @@ private fun Browse(
                 EmptyHint(if (series) LineIcon.SERIES else LineIcon.MOVIE, "Keine $kind in dieser Playlist", compact = true)
                 api.sourceInfo().takeIf { it.isNotBlank() }?.let { Text("Quelle: $it", color = Palette.TextMuted, fontSize = 11.sp) }
             }
-            LazyColumn(state = catListState, verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            LazyColumn(
+                state = catListState, verticalArrangement = Arrangement.spacedBy(1.dp),
+                // Rundlauf (Aziz 12.12.): ▼ unten → Suchzeile oben, ▲ oben → letzte Kategorie
+                modifier = Modifier.wrapFocus(
+                    "kategorien",
+                    toStart = { catListState.scrollToItem(0) },
+                    toEnd = { catListState.scrollToItem(catRows.size) },
+                    focusStart = { searchFocus.requestFocus(); true },
+                    focusEnd = { catRows.lastOrNull { it.cat != null }?.let { catReqs[it.key]?.requestFocus(); true } ?: false },
+                ),
+            ) {
                 // Ganz oben: eigene Suche – ▲ aus der ersten Kategorie oder antippen
                 if (cats != null && (shownCats.isNotEmpty() || multiShown)) item(key = "suche") {
                     VodSearchRow(kind = kind, query = query, modifier = Modifier.focusRequester(searchFocus)) { openSearch() }
@@ -1066,7 +1080,8 @@ private fun Browse(
                     val own = c.id.startsWith("@")
                     val isSel = r.active && ri == selectedRow
                     Focusable(
-                        modifier = Modifier.fillMaxWidth().then(if (isSel) Modifier.focusRequester(catFocus) else Modifier),
+                        modifier = Modifier.fillMaxWidth().focusRequester(catReqs.getOrPut(r.key) { FocusRequester() })
+                            .then(if (isSel) Modifier.focusRequester(catFocus) else Modifier),
                         onClick = {
                             if (r.active) { selectedId = c.id; query = null } else { query = null; onSelectSource(r.src, c.id) }
                             // Fernseher: OK = diese Kategorie, Leiste zu; Handy hochkant: gleich die Cover

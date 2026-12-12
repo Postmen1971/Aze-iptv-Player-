@@ -188,6 +188,8 @@ fun SettingsScreen(app: AppController, onClose: () -> Unit, onOpenVod: (de.aze.i
     GlowBackdrop()
     Row(modifier = Modifier.fillMaxSize()) {
         // Linke Leiste scrollt mit (auf manchen Fernsehern passten nicht alle Bereiche auf den Bildschirm)
+        val leftScroll = rememberScrollState()
+        val expertFocus = remember { FocusRequester() }
         if (!narrow || !paneOpen) Column(
             modifier = Modifier
                 .then(
@@ -197,7 +199,15 @@ fun SettingsScreen(app: AppController, onClose: () -> Unit, onOpenVod: (de.aze.i
                 )
                 .fillMaxHeight()
                 .background(Palette.PanelDark.copy(alpha = 0.55f))
-                .verticalScroll(rememberScrollState())
+                // Rundlauf (Aziz 12.12.): ▼ auf „Erweiterte Einstellungen“ → „Fernsehen“ oben, ▲ oben → unten
+                .wrapFocus(
+                    "einstellungen",
+                    toStart = { leftScroll.scrollTo(0) },
+                    toEnd = { leftScroll.scrollTo(leftScroll.maxValue) },
+                    focusStart = { firstFocus.requestFocus(); true },
+                    focusEnd = { expertFocus.requestFocus(); true },
+                )
+                .verticalScroll(leftScroll)
                 // ▶ direkt nach ▼ (Inhalt noch vom vorigen Bereich): erst den richtigen Bereich zeigen
                 .onPreviewKeyEvent { e ->
                     if (e.type != KeyEventType.KeyDown || e.key != Key.DirectionRight) false
@@ -230,6 +240,7 @@ fun SettingsScreen(app: AppController, onClose: () -> Unit, onOpenVod: (de.aze.i
             CategoryItem(
                 "Erweiterte Einstellungen",
                 selected = app.expertMode, icon = LineIcon.SLIDERS, tint = Tints.Grey, onFocus = {},
+                modifier = Modifier.focusRequester(expertFocus),
                 value = if (app.expertMode) "an · alle Technik-Einstellungen" else "aus · nur das Wichtigste",
                 onClick = {
                     val here = cats.getOrNull(cat)
@@ -253,6 +264,8 @@ fun SettingsScreen(app: AppController, onClose: () -> Unit, onOpenVod: (de.aze.i
                 .weight(1f)
                 .fillMaxHeight()
                 .onFocusChanged { if (it.hasFocus) inLeft = false }
+                // Rundlauf auch rechts: unten angekommen → wieder oben auf der Seite
+                .wrapFocus("einstellungen-seite", toStart = { paneScroll.scrollTo(0) }, toEnd = { paneScroll.scrollTo(paneScroll.maxValue) })
                 .verticalScroll(paneScroll)
                 .padding(horizontal = if (narrow) 16.dp else 30.dp, vertical = if (narrow) 18.dp else 26.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
