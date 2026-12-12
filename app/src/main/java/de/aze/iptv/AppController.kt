@@ -1044,6 +1044,19 @@ class AppController(context: Context, outerScope: CoroutineScope) : de.aze.iptv.
         store.aspectMode = mode.name
     }
 
+    /** Lautstärke je Sender (Aziz 12.12.: manche Sender sind viel leiser) – Schnellmenü „Lautstärke“, nur dieser Sender */
+    var channelVolumes by mutableStateOf(runCatching { store.channelVolumes() }.getOrDefault(emptyMap()))
+        private set
+
+    fun volumeFor(key: String?): Int = key?.let { channelVolumes[it] } ?: 0
+
+    fun updateChannelVolume(key: String, step: Int) {
+        val v = step.coerceIn(-2, 3)
+        channelVolumes = if (v == 0) channelVolumes - key else channelVolumes + (key to v)
+        store.saveChannelVolumes(channelVolumes)
+        de.aze.iptv.ui.qaLog("LAUTSTAERKE ${de.aze.iptv.player.ChannelVolume.label(v)}")
+    }
+
     /** Bildformat je Sender – gilt nur für diesen Sender (Schnellmenü „Bild“). Ohne Eintrag gilt das allgemeine Format. */
     var channelAspects by mutableStateOf(runCatching { store.channelAspects() }.getOrDefault(emptyMap()))
         private set

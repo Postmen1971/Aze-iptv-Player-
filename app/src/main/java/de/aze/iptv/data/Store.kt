@@ -439,6 +439,12 @@ class Store(context: Context) {
         set(v) = prefs.edit().putInt("audioDelay", v).apply()
 
     /** Zusätzlicher Ton-Versatz je Sender (Sender-Schlüssel → ms) */
+    /** Lautstärke je Sender (Sender-Schlüssel → Stufe −2…+3, je 3 dB), verschlüsselt wie die Bildformate */
+    fun channelVolumes(): Map<String, Int> = jsonMap(Secure.decrypt(prefs.getString("chVolume", "")) ?: "") { o, k -> o.getInt(k) }
+    fun saveChannelVolumes(m: Map<String, Int>) {
+        prefs.edit().putString("chVolume", Secure.encrypt(JSONObject(m as Map<*, *>).toString())).apply()
+    }
+
     /** Bildformat je Sender (Sender-Schlüssel → AspectMode-Name), verschlüsselt wie die Sender-Versätze */
     fun channelAspects(): Map<String, String> = jsonMap(Secure.decrypt(prefs.getString("chAspects", "")) ?: "") { o, k -> o.getString(k) }
     fun saveChannelAspects(m: Map<String, String>) {

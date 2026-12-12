@@ -65,6 +65,8 @@ fun VlcVideo(
     modifier: Modifier = Modifier,
     /** Ton-Versatz in ms (positiv = Ton später) */
     audioDelayMs: Int = 0,
+    /** Lautstärke 0…200 (Lautstärke je Sender, siehe ChannelVolume) */
+    volume: Int = 100,
 ) {
     val context = LocalContext.current
     val delayMs by rememberUpdatedState(audioDelayMs)
@@ -132,7 +134,9 @@ fun VlcVideo(
         media.release()
         lastProgress.set(0L)
         mp.play()
+        runCatching { mp.setVolume(volume) }
     }
+    LaunchedEffect(volume) { runCatching { mp.setVolume(volume) } }
 
     // VLC-Wächter: Bild war schon da, aber 8 s bewegt sich die Wiedergabe-Zeit nicht mehr (hängt/puffert ohne Daten)
     // → neu verbinden. VLC meldet so einen Hänger sonst nie als Fehler.

@@ -2272,6 +2272,28 @@ adb shell wm size reset; adb shell wm density reset
 alive || fail "Test 32: App nicht mehr da"
 hang_check "Rundlauf" "$T32"
 
+log "== Test 33: Lautstärke je Sender (Schnellmenü) – lauter/leiser, gemerkt, kein Fehler"
+T33=$(date +%H:%M:%S)
+adb shell wm size 540x960; adb shell wm density 160; sleep 2
+adb shell am start -S -n $PKG/.MainActivity --es aze_test_device tv --es aze_test_play_url "http://10.0.2.2:8090/ok.ts" >/dev/null
+wait_for "FIRST_FRAME" "$(( $(count FIRST_FRAME) + 1 ))" 30 >/dev/null || note "Test 33" "kein erstes Bild"
+sleep 2
+nl=$(count "LAUTSTAERKE lauter +1"); nf=$(count "LAUTSTAERKE_FEHLER")
+adb shell input keyevent --longpress KEYCODE_DPAD_CENTER; sleep 2
+if focus_to "QM Lautstärke" KEYCODE_DPAD_RIGHT 8; then
+  adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 1.5
+  shot "test33-lauter"
+  [ "$(count "LAUTSTAERKE lauter +1")" -gt "$nl" ] || fail "Lautstärke: Schnellmenü stellt nicht auf „lauter +1“"
+  # zurück auf normal: +2, +3, −2, −1, normal
+  for i in 1 2 3 4 5; do adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 0.8; done
+  qhas "LAUTSTAERKE normal" || fail "Lautstärke: kommt nicht zurück auf „normal“"
+  adb shell input keyevent KEYCODE_BACK; sleep 1
+else fail "Lautstärke: „Lautstärke“ im Schnellmenü nicht erreichbar ($(qa | grep -o 'FOCUS .*' | tail -1))"; fi
+[ "$(count "LAUTSTAERKE_FEHLER")" -eq "$nf" ] || fail "Lautstärke: Verstärker ließ sich nicht setzen ($(qa | grep -o 'LAUTSTAERKE_FEHLER.*' | tail -1))"
+adb shell wm size reset; adb shell wm density reset
+alive || fail "Test 33: App nicht mehr da"
+hang_check "Lautstärke" "$T33"
+
 log "== Absturz-Prüfung"
 alive || fail "App ist am Ende nicht mehr da"
 if adb logcat -d -b crash | grep -q "$PKG"; then

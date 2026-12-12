@@ -169,6 +169,8 @@ fun PlayerScreen(
     fun keepFrame(on: Boolean) { playerViewRef[0]?.setKeepContentOnPlayerReset(on) }
     /** Puffer-Steuerung des aktuellen Players (schneller Wiederanlauf nach Bildlücken, siehe LiveLoadControl) */
     val loadCtlRef = remember { arrayOfNulls<de.aze.iptv.player.LiveLoadControl>(1) }
+    val loudness = remember { arrayOfNulls<android.media.audiofx.LoudnessEnhancer>(1) }
+    val loudnessSession = remember { intArrayOf(0) }
     val player = remember(level, tunnel, syncUsed, audioLeadMs) {
         // je Player eine eigene Instanz (merkt sich die Hänger genau dieses Players)
         val loadCtl = PlaybackConfig.liveLoadControl(context, level, audioLeadMs).also { loadCtlRef[0] = it }
@@ -934,6 +936,23 @@ fun PlayerScreen(
     }
 
     val currentKey = app.current?.channel?.key
+    // Lautstärke je Sender (Aziz 12.12.): leiser über die Player-Lautstärke, lauter über den Lautheits-Verstärker der
+    // Tonspur. Nur ein Wert wird gesetzt – bremst das Umschalten nicht.
+    val volStep = app.volumeFor(currentKey)
+    LaunchedEffect(player, volStep) {
+        player.volume = de.aze.iptv.player.ChannelVolume.playerVolume(volStep)
+        val gain = de.aze.iptv.player.ChannelVolume.gainMb(volStep)
+        val cur = loudness[0]
+        if (gain == 0) { runCatching { cur?.enabled = false } ; return@LaunchedEffect }
+        val sid = player.audioSessionId
+        val le = if (cur != null && loudnessSession[0] == sid) cur else {
+            runCatching { cur?.release() }
+            runCatching { android.media.audiofx.LoudnessEnhancer(sid) }.getOrNull().also { loudness[0] = it; loudnessSession[0] = sid }
+        }
+        runCatching { le?.setTargetGain(gain); le?.enabled = true }
+            .onFailure { qaLog("LAUTSTAERKE_FEHLER ${it.javaClass.simpleName}") }
+    }
+    DisposableEffect(Unit) { onDispose { runCatching { loudness[0]?.release() }; loudness[0] = null } }
     // YouTube-App: nur beim Wählen des Senders öffnen, nicht erneut beim Zurückkommen in die App
     var startedYt by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(currentKey) { watchdogRestarts = 0; CoverUrls.lastZap = System.currentTimeMillis() }
@@ -1380,6 +1399,7 @@ fun PlayerScreen(
                         aspect = aspect,
                         handle = vlcHandle,
                         audioDelayMs = syncMs,
+                        volume = de.aze.iptv.player.ChannelVolume.vlcVolume(app.volumeFor(currentKey)),
                         onFirstFrame = { noPicture = false; retries = 0 },
                         modifier = if (preview) previewModifier else Modifier.fillMaxSize(),
                         onError = {
@@ -1655,6 +1675,10 @@ fun PlayerScreen(
                     else TrackHelper.nextAudio(player)?.language?.let { app.updateAudioLanguage(it) }
                     tracksVersion++
                 },
+                // Lautstärke je Sender (Aziz 12.12.) – gilt nur für diesen Sender
+                QuickItem("Lautstärke", de.aze.iptv.player.ChannelVolume.label(app.volumeFor(app.current?.channel?.key)) + " · nur hier", LineIcon.SOUND, QuickGroup.CHANNEL) {
+                    app.current?.channel?.key?.let { k -> app.updateChannelVolume(k, de.aze.iptv.player.ChannelVolume.next(app.volumeFor(k))) }
+                }
                 // gilt nur für diesen Sender – beim Umschalten auf einen anderen Sender gilt dort dessen Format
                 QuickItem("Bild", aspect.label + if (app.current?.channel?.key?.let { app.channelAspects.containsKey(it) } == true) " · nur hier" else "", LineIcon.ASPECT, QuickGroup.CHANNEL) {
                     val all = AspectMode.entries

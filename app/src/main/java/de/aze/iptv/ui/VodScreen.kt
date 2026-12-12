@@ -1430,6 +1430,7 @@ private fun VodHeroBig(item: VodItem, series: Boolean, resumeLine: String?, deta
                     }
                 }
                 res?.let { ResBadge(it, height = 22.dp) }
+                remember(item.name) { de.aze.iptv.data.CinemaTag.of(item.name) }?.let { CinemaBadge(it.short, height = 22.dp) }
                 val meta = listOfNotNull(
                     (details?.year ?: item.year)?.trim()?.takeIf { it.isNotEmpty() }?.take(4),
                     if (series) seasons?.takeIf { it > 0 }?.let { if (it == 1) "1 Staffel" else "$it Staffeln" }
@@ -1581,6 +1582,15 @@ private fun PosterCard(
                         )
                     }
                     if (resumed) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(3.dp).background(Palette.Accent))
+                    // Kino-Schild (Aziz 12.12.): abgefilmt (CAM/TS/TC) oder Kino-Ton – laut Titel
+                    remember(item.name) { de.aze.iptv.data.CinemaTag.of(item.name) }?.let { k ->
+                        Text(
+                            k.short.removePrefix("Kino · "), color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                            modifier = Modifier.align(Alignment.TopStart).padding(6.dp)
+                                .background(Palette.Error.copy(alpha = 0.92f), RoundedCornerShape(4.dp))
+                                .padding(horizontal = 5.dp, vertical = 1.dp),
+                        )
+                    }
                 }
                 Box(
                     Modifier.fillMaxWidth().height(28.dp)
@@ -1903,6 +1913,7 @@ private fun DetailView(
                             }
                         }
                         res?.let { ResBadge(it.badge, qa = "DETAIL_RES ${it.badge}") }
+                        remember(item.name) { de.aze.iptv.data.CinemaTag.of(item.name) }?.let { CinemaBadge(it.short, qa = "DETAIL_KINO ${it.short}") }
                         if (meta.isNotEmpty()) Box(Modifier.height(26.dp), contentAlignment = Alignment.CenterStart) {
                             Text(meta, color = Palette.TextSoft, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
@@ -2437,6 +2448,18 @@ private fun streamInfo(player: androidx.media3.common.Player): List<String> {
         listOfNotNull(codec, ch).joinToString(" ").takeIf { it.isNotEmpty() }?.let { out += it }
     }
     return out
+}
+
+/** Kino-Schild („Kino · CAM“) – abgefilmt oder Kino-Ton laut Titel (Aziz 12.12.) */
+@Composable
+private fun CinemaBadge(text: String, qa: String? = null, height: androidx.compose.ui.unit.Dp = 26.dp) {
+    val shape = RoundedCornerShape(6.dp)
+    Box(
+        Modifier.height(height).qaPos(qa).background(Palette.Error.copy(alpha = 0.22f), shape).border(1.dp, Palette.Error.copy(alpha = 0.7f), shape).padding(horizontal = 9.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(text, color = Palette.Text, fontSize = if (height < 26.dp) 13.sp else 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+    }
 }
 
 /** Auflösung als kleines Abzeichen („1080p · Full HD“) – Film-Player, Details, großes Bild oben */
