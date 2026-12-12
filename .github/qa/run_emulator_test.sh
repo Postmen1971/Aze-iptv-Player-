@@ -2210,19 +2210,19 @@ log "== Test 31: Liveticker – Ergebnisse unten, Tor-Einblendung, nur große Li
 T31=$(date +%H:%M:%S)
 adb shell wm size 540x960; adb shell wm density 160; sleep 2
 curl -s --max-time 5 http://127.0.0.1:8090/ticker-reset >/dev/null || note "Test 31" "Zähler des Test-Servers nicht zurückgesetzt"
-na=$(count "TICKER_ABFRAGE 1 live"); nt=$(count "TICKER_TOR"); nl=$(count "POS TICKER_LEISTE")
+na=$(count "TICKER_ABFRAGE 1 live"); nt=$(count "TICKER_TOR Test"); nl=$(count "POS TICKER_LEISTE")
 adb shell am start -S -n $PKG/.MainActivity --es aze_test_device tv --es aze_test_play_url "http://10.0.2.2:8090/ok.ts" \
   --es aze_test_ticker "http://10.0.2.2:8090" --ei aze_test_ticker_mode 2 >/dev/null
 # nur das Bundesliga-Spiel zählt als „live“ (2. Bundesliga wird weggelassen)
 if wait_for "TICKER_ABFRAGE 1 live" $((na+1)) 40 >/dev/null; then
-  sleep 3
+  for i in $(seq 1 10); do [ "$(count "POS TICKER_LEISTE")" -gt "$nl" ] && break; sleep 1; done
   [ "$(count "POS TICKER_LEISTE")" -gt "$nl" ] || fail "Liveticker: Leiste unten erscheint nicht"
   shot "test31-leiste"
-  if wait_for "TICKER_TOR" $((nt+1)) 30 >/dev/null; then
+  if wait_for "TICKER_TOR Test" $((nt+1)) 30 >/dev/null; then
     sleep 1.5; shot "test31-tor"
-    qa | grep "TICKER_TOR" | tail -1 | grep -q "Test Heim 1:0 Test Gast" || fail "Liveticker: falsches Tor gemeldet ($(qa | grep -o 'TICKER_TOR.*' | tail -1))"
+    qa | grep -F ": TICKER_TOR " | tail -1 | grep -q "Test Heim 1:0 Test Gast" || fail "Liveticker: falsches Tor gemeldet ($(qa | grep -F ': TICKER_TOR ' | tail -1))"
     sleep 6
-    qa | grep -q "TICKER_TOR.*Zweit" && fail "Liveticker: Tor aus der 2. Bundesliga gemeldet (nur große Ligen)"
+    qa | grep -F ": TICKER_TOR " | grep -q "Zweit" && fail "Liveticker: Tor aus der 2. Bundesliga gemeldet (nur große Ligen)"
   else fail "Liveticker: Tor (0:0 → 1:0) wurde nicht eingeblendet"; fi
 else fail "Liveticker: keine Abfrage mit 1 Live-Spiel ($(qa | grep -o 'TICKER_[A-Z]* .*' | tail -2 | tr '\n' ' '))"; fi
 # Schnellmenü: „Liveticker“ an → nur Tore → aus → an
