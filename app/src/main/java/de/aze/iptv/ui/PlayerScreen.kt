@@ -1690,7 +1690,7 @@ fun PlayerScreen(
                 // Lautstärke je Sender (Aziz 12.12.) – gilt nur für diesen Sender
                 QuickItem("Lautstärke", de.aze.iptv.player.ChannelVolume.label(app.volumeFor(app.current?.channel?.key)) + " · nur hier", LineIcon.SOUND, QuickGroup.CHANNEL) {
                     app.current?.channel?.key?.let { k -> app.updateChannelVolume(k, de.aze.iptv.player.ChannelVolume.next(app.volumeFor(k))) }
-                }
+                },
                 // gilt nur für diesen Sender – beim Umschalten auf einen anderen Sender gilt dort dessen Format
                 QuickItem("Bild", aspect.label + if (app.current?.channel?.key?.let { app.channelAspects.containsKey(it) } == true) " · nur hier" else "", LineIcon.ASPECT, QuickGroup.CHANNEL) {
                     val all = AspectMode.entries
