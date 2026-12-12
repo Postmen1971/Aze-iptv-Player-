@@ -397,6 +397,12 @@ fun PlayerScreen(
         var verdictKey: String? = null
         // Ablehnungs-Phase schon gemeldet (Beginn für die Dauer im Protokoll)
         var rejectLoggedSince = 0L
+        // Notbremse (Aziz 12.12.: ProSieben Fun stand 10–15 s und mehr, Bild UND Ton, erst Hoch-/Runterschalten half):
+        // Steht das Bild 8 s – egal aus welchem Grund –, wird der Sender frisch gestartet wie beim Umschalten von Hand.
+        // Greift auch, wenn der übrige Wächter gerade seine wachsende Pause (15/30/60 s) einhält oder das Neuverbinden
+        // bei zähem Nachschub für den Sender gesperrt ist – diese beiden Lücken ließen solche Hänger stehen.
+        // Nicht während der Anbieter ablehnt (dort hilft Neustarten nicht). Höchstens 3× ohne gesundes Bild dazwischen.
+        var brakeTries = 0
         while (true) {
             delay(1_000)
             val now = System.currentTimeMillis()
@@ -447,6 +453,7 @@ fun PlayerScreen(
             starved = if (!switching && buffering && noNewData && (firstFrameSeen || sinceStart >= 10_000)) starved + 1 else 0
             noFirst = if (!switching && !app.tunneling && ready && hasVideo && !firstFrameSeen) noFirst + 1 else 0
             if (firstFrameSeen && pictureMoving && !buffering) healthy++ else if (!pictureMoving) healthy = 0
+            if (healthy >= 30) brakeTries = 0
             if (healthy >= 60) { healthy = 0; watchdogRestarts = 0; nextAllowed = 0 }
             val stateName = when (player.playbackState) {
                 Player.STATE_READY -> if (player.isPlaying) "läuft" else "bereit"
@@ -465,7 +472,7 @@ fun PlayerScreen(
                 gap = 0; gapKey = key
                 // Neuer Sender: Sperrzeit und Zähler gehören zum alten – sonst griff der Wächter nach dem Umschalten
                 // bis zu 60 s lang nicht ein
-                nextAllowed = 0; frozen = 0; starved = 0; jump = 0; noFirst = 0; noFirstTries = 0
+                nextAllowed = 0; frozen = 0; starved = 0; jump = 0; noFirst = 0; noFirstTries = 0; brakeTries = 0
                 if (rejectLoggedSince > 0) qaLog("ABGELEHNT_ENDE weggeschaltet nach ${(nowEr - rejectLoggedSince) / 1000} s")
                 rejectLoggedSince = 0; stallSec = 0; verdictAt = 0
             }
@@ -581,6 +588,16 @@ fun PlayerScreen(
                     preparedAt = System.currentTimeMillis()
                     player.prepare()
                 }
+            }
+            if (!switching && !rejecting && gap >= 8 && brakeTries < 3 && nowEr - lastRestartEr >= 8_000) {
+                brakeTries++
+                qaLog("NOTBREMSE ${gap}s ${app.current?.channel?.name} (Versuch $brakeTries, Wächter-Eingriffe $watchdogRestarts) | $snap")
+                lastRestartEr = nowEr
+                frozen = 0; starved = 0; jump = 0; stallSec = 0; healthy = 0; gap = 0
+                verdictAt = 0
+                fullRestart[0] = true
+                restartTick++
+                continue
             }
             // Stehendes Bild bei laufendem Player: 6 s (bewährt) oder 4 s (Schalter unter Einstellungen → System)
             val frozenLimit = if (app.freezeFast) 4 else 6
