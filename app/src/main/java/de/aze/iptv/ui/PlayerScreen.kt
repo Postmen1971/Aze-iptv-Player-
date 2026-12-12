@@ -945,12 +945,14 @@ fun PlayerScreen(
         val cur = loudness[0]
         if (gain == 0) { runCatching { cur?.enabled = false } ; return@LaunchedEffect }
         val sid = player.audioSessionId
+        // ohne eigene Tonspur-Kennung (0) ginge der Verstärker auf den ganzen Geräte-Ton – dann nichts tun
+        if (sid == C.AUDIO_SESSION_ID_UNSET) return@LaunchedEffect
         val le = if (cur != null && loudnessSession[0] == sid) cur else {
             runCatching { cur?.release() }
             runCatching { android.media.audiofx.LoudnessEnhancer(sid) }.getOrNull().also { loudness[0] = it; loudnessSession[0] = sid }
         }
         runCatching { le?.setTargetGain(gain); le?.enabled = true }
-            .onFailure { qaLog("LAUTSTAERKE_FEHLER ${it.javaClass.simpleName}") }
+            .onFailure { if (loudnessSession[0] != -sid) { loudnessSession[0] = -sid; qaLog("LAUTSTAERKE_FEHLER ${it.javaClass.simpleName} ${it.message?.take(80)}") } }
     }
     DisposableEffect(Unit) { onDispose { runCatching { loudness[0]?.release() }; loudness[0] = null } }
     // YouTube-App: nur beim Wählen des Senders öffnen, nicht erneut beim Zurückkommen in die App

@@ -715,7 +715,8 @@ if wait_for "FOCUS Abspielen" 1 15 >/dev/null; then
   shot "test10c-eigene-listen"
   # Menütaste auf dem Cover entfernt den Eintrag (erst Merkliste, dann Weiterschauen)
   adb shell input keyevent KEYCODE_DPAD_LEFT; sleep 1
-  if focus_to "K ★ Merkliste" KEYCODE_DPAD_UP 8 || focus_to "K ★ Merkliste" KEYCODE_DPAD_DOWN 8; then
+  # Rundlauf (12.12.): erst ▼ (Merkliste steht unter „Neu“), ▲ liefe oben herum ans Ende der Liste
+  if focus_to "K ★ Merkliste" KEYCODE_DPAD_DOWN 6 || focus_to "K ★ Merkliste" KEYCODE_DPAD_UP 8; then
     sleep 2; adb shell input keyevent KEYCODE_DPAD_RIGHT; sleep 1
     ne=$(count "MERKLISTE_ENTFERNT"); adb shell input keyevent KEYCODE_MENU; sleep 2
     [ "$(count "MERKLISTE_ENTFERNT")" -gt "$ne" ] || fail "Merkliste: Menütaste entfernt den Eintrag nicht ($(qa | grep -o 'FOCUS .*' | tail -1))"
@@ -2297,7 +2298,7 @@ hang_check "Lautstärke" "$T33"
 log "== Test 34: Sendungs-Info – ▶ lang (Infoleiste), dann OK → Beschreibung, bleibt bis Zurück"
 T34=$(date +%H:%M:%S)
 adb shell wm size 540x960; adb shell wm density 160; sleep 2
-adb shell am start -S -n $PKG/.MainActivity --es aze_test_device tv --es aze_test_playlist "http://10.0.2.2:8090/epg.m3u" >/dev/null
+adb shell am start -S -n $PKG/.MainActivity --es aze_test_device tv --es aze_test_playlist "http://10.0.2.2:8090/epg.m3u" --es aze_test_play_url "http://10.0.2.2:8090/ok.ts?e=1" >/dev/null
 sleep 12
 ni=$(count "SENDUNG_INFO auf"); nm=$(count "mit Beschreibung"); nz=$(count "SENDUNG_INFO zu")
 adb shell input keyevent --longpress KEYCODE_DPAD_RIGHT; sleep 1.5
