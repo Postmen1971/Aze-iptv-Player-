@@ -10,6 +10,8 @@ import de.aze.iptv.data.EditGroup
 import de.aze.iptv.data.Epg
 import de.aze.iptv.data.EpgChannel
 import de.aze.iptv.data.EpgRepository
+import de.aze.iptv.data.ProgrammeDetail
+import de.aze.iptv.data.Programme
 import de.aze.iptv.data.Lineup
 import de.aze.iptv.data.ListLayout
 import de.aze.iptv.data.Network
@@ -118,6 +120,10 @@ class AppController(context: Context, outerScope: CoroutineScope) : de.aze.iptv.
     }
 
     suspend fun epgCatalog(): List<EpgChannel> = epgRepo.catalog()
+
+    /** Mehr zur laufenden (bzw. gegebenen) Sendung eines Senders – aus der Beschreibungs-Datei, nur bei Bedarf */
+    suspend fun programmeDetail(ch: Channel, pr: Programme): ProgrammeDetail? =
+        epg.idFor(ch)?.let { epgRepo.describe(it, pr.start) }
 
     private var epgAgain = false
 

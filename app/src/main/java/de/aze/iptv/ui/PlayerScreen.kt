@@ -960,6 +960,8 @@ fun PlayerScreen(
     var zapInfo by remember { mutableStateOf(false) }
     // Infoleiste per Taste (Einstellungen → Bedienung → Tastenbelegung): zeigen bzw. wieder ausblenden
     var infoForced by remember { mutableStateOf(false) }
+    // Sendungs-Info (Aziz 12.12.): bei offener Infoleiste (rechts lang) öffnet OK die Beschreibung der Sendung
+    var progInfo by remember { mutableStateOf(false) }
     var infoTick by remember { mutableIntStateOf(0) }
     LaunchedEffect(infoTick) {
         if (infoTick == 0 || !infoForced) return@LaunchedEffect
@@ -1229,10 +1231,15 @@ fun PlayerScreen(
                     return@onKeyEvent true
                 }
                 // Offene Fenster (Senderliste, Schnellmenü, Suche, Fußball heute) bekommen die Tasten selbst
-                if (overlay || quickMenu || search || football || matchZap != null || tool != 0) return@onKeyEvent false
+                if (overlay || quickMenu || search || football || matchZap != null || tool != 0 || progInfo) return@onKeyEvent false
                 val isOk = code == AndroidKeyEvent.KEYCODE_DPAD_CENTER || code == AndroidKeyEvent.KEYCODE_ENTER ||
                     code == AndroidKeyEvent.KEYCODE_NUMPAD_ENTER
 
+                if (isOk && infoForced && digits.isEmpty() && app.current != null) {
+                    // kurz oder lang: beim Loslassen öffnen (langes OK löst dann nicht das Schnellmenü aus)
+                    if (e.type == KeyEventType.KeyUp) { progInfo = true; infoForced = false; okLong = false; qaLog("SENDUNG_INFO auf") }
+                    return@onKeyEvent true
+                }
                 if (isOk) {
                     when (e.type) {
                         KeyEventType.KeyDown -> {
@@ -1657,6 +1664,11 @@ fun PlayerScreen(
                     }
                 }
             }
+        }
+
+        if (progInfo) {
+            val nc = app.current
+            if (nc != null) ProgrammeInfo(app, nc, onClose = { progInfo = false }) else progInfo = false
         }
 
         if (tool != 0 && curCh != null) {

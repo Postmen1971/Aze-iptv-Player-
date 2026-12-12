@@ -197,6 +197,17 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_body(fh.read(), "image/jpeg")
         if path == "dolby.m3u":  # ein Sender mit Dolby-Ton (AC3)
             return self.send_body('#EXTM3U\n#EXTINF:-1 group-title="QA",Test D Dolby\nhttp://10.0.2.2:{p}/dolby.ts\n'.format(p=PORT).encode(), "audio/x-mpegurl")
+        if path == "epg.m3u":  # ein Sender mit Programmzeitschrift (für die Sendungs-Info)
+            return self.send_body('#EXTM3U url-tvg="http://10.0.2.2:{p}/epg.xml"\n#EXTINF:-1 tvg-id="test.epg" group-title="EPG Test",Test EPG Sender\nhttp://10.0.2.2:{p}/ok.ts?e=1\n'.format(p=PORT).encode(), "audio/x-mpegurl")
+        if path == "epg.xml":  # laufende Sendung mit Beschreibung, danach eine weitere
+            import time as _t
+            fmt = lambda ts: _t.strftime("%Y%m%d%H%M%S +0000", _t.gmtime(ts))
+            now = int(_t.time())
+            x = ('<?xml version="1.0" encoding="UTF-8"?><tv><channel id="test.epg"><display-name>Test EPG Sender</display-name></channel>'
+                 '<programme start="{a}" stop="{b}" channel="test.epg"><title>Testfilm am Abend</title><sub-title>Folge 1</sub-title>'
+                 '<desc lang="de">Testbeschreibung: Ein Kommissar ermittelt in einem kleinen Dorf.</desc><category>Krimi</category><date>2024</date></programme>'
+                 '<programme start="{b}" stop="{c}" channel="test.epg"><title>Nachrichten</title></programme></tv>').format(a=fmt(now - 1800), b=fmt(now + 1800), c=fmt(now + 3600))
+            return self.send_body(x.encode(), "application/xml")
         if path == "erwachsene.m3u":  # ein Sender in einer Erwachsenen-Gruppe („XXL“) – Bild vom normalen Test-Sender
             return self.send_body('#EXTM3U\n#EXTINF:-1 group-title="XXL Test",Test X Nacht\nhttp://10.0.2.2:{p}/ok.ts?x=1\n'.format(p=PORT).encode(), "audio/x-mpegurl")
         if path == "demo.m3u":  # wirklichkeitsnahe Namen für die Erklär-Videos (Bild kommt vom Test-Sender)

@@ -21,6 +21,9 @@ class Programme(val start: Long, val stop: Long, val title: String) {
         if (stop <= start) 0f else ((now - start).toFloat() / (stop - start)).coerceIn(0f, 1f)
 }
 
+/** Mehr zur Sendung (Aziz 12.12.): Beschreibung usw. – liegt nur in einer Datei, gelesen erst beim Öffnen der Info. */
+class ProgrammeDetail(val subTitle: String, val category: String, val year: String, val desc: String)
+
 /**
  * Programmdaten (EPG) für die Sender. Zuordnung in dieser Reihenfolge:
  *  1. eigene Zuordnung (im Schnellmenü gewählt), 2. tvg-id (auch bei anderer Groß-/Kleinschreibung),
@@ -146,6 +149,24 @@ class EpgRepository(context: Context) {
 
     // neue Datei: Namens-Zuordnung jetzt mit Land (alte Daten werden einmal neu geladen)
     private val file = File(context.filesDir, "epg3.bin")
+    /** Beschreibungen getrennt von den Titeln: nicht im Speicher, nur beim Öffnen der Sendungs-Info gelesen */
+    private val descFile = File(context.filesDir, "epg3_desc.bin")
+
+    /** Beschreibung einer Sendung (EPG-Kennung + Beginn) aus der Datei; null = keine da */
+    suspend fun describe(id: String, start: Long): ProgrammeDetail? = withContext(Dispatchers.IO) {
+        if (!descFile.exists()) return@withContext null
+        runCatching {
+            DataInputStream(BufferedInputStream(descFile.inputStream(), 64 * 1024)).use { input ->
+                while (true) {
+                    val ch = runCatching { input.readUTF() }.getOrNull() ?: break
+                    val st = input.readLong()
+                    val sub = input.readUTF(); val cat = input.readUTF(); val year = input.readUTF(); val desc = input.readUTF()
+                    if (st == start && ch == id) return@use ProgrammeDetail(sub, cat, year, desc)
+                }
+                null
+            }
+        }.getOrNull()
+    }
 
     init {
         runCatching { File(context.filesDir, "epg.bin").delete() }
@@ -220,17 +241,25 @@ class EpgRepository(context: Context) {
             val catalog = LinkedHashMap<String, String>()
             val list = urls.distinct()
             var ok = 0
-            list.forEach { url ->
-                val good = runCatching {
-                    val conn = Http.open(url)
-                    try {
-                        parse(conn.inputStream, wantedIds, wantedNames, from, to, byId, idByName, catalog, Epg.urlCountry(url), (shifts[url] ?: 0) * 3_600_000L)
-                    } finally {
-                        conn.disconnect()
-                    }
-                }.isSuccess
-                if (good) ok++
+            val descTmp = File(descFile.path + ".tmp")
+            val descOut = runCatching { DataOutputStream(descTmp.outputStream().buffered(64 * 1024)) }.getOrNull()
+            try {
+                list.forEach { url ->
+                    val good = runCatching {
+                        val conn = Http.open(url)
+                        try {
+                            parse(conn.inputStream, wantedIds, wantedNames, from, to, byId, idByName, catalog, Epg.urlCountry(url), (shifts[url] ?: 0) * 3_600_000L, descOut)
+                        } finally {
+                            conn.disconnect()
+                        }
+                    }.isSuccess
+                    if (good) ok++
+                }
+            } finally {
+                runCatching { descOut?.close() }
             }
+            if (ok > 0 && descOut != null) runCatching { if (!descTmp.renameTo(descFile)) { descTmp.copyTo(descFile, overwrite = true); descTmp.delete() } }
+            else runCatching { descTmp.delete() }
             lastReport = "$ok von ${list.size} EPG-Quellen geladen"
             if (ok == 0) error("EPG konnte nicht geladen werden")
             byId.values.forEach { l -> l.sortBy { it.start } }
@@ -255,6 +284,7 @@ class EpgRepository(context: Context) {
         catalog: HashMap<String, String>,
         sourceCountry: String?,
         shiftMs: Long = 0L,
+        descOut: DataOutputStream? = null,
     ) {
         val buffered = BufferedInputStream(raw, 64 * 1024)
         // gzip erkennen (viele EPG-Dateien sind .xml.gz)
@@ -277,6 +307,9 @@ class EpgRepository(context: Context) {
         var inTitle = false
         var inDisplayName = false
         var title: String? = null
+        // Mehr zur Sendung (nur für behaltene Sendungen, wird direkt in die Datei geschrieben)
+        var field = ""
+        var sub = ""; var cat = ""; var year = ""; var desc = ""
 
         var ev = p.eventType
         while (ev != XmlPullParser.END_DOCUMENT) {
@@ -295,8 +328,10 @@ class EpgRepository(context: Context) {
                             progChannel = null
                         }
                         title = null
+                        sub = ""; cat = ""; year = ""; desc = ""; field = ""
                     }
                     "title" -> inTitle = progChannel != null && title == null
+                    "desc", "sub-title", "category", "date" -> field = if (progChannel != null && descOut != null) p.name else ""
                 }
                 XmlPullParser.TEXT -> {
                     if (inDisplayName) {
@@ -311,16 +346,30 @@ class EpgRepository(context: Context) {
                         }
                     }
                     if (inTitle) title = p.text?.trim()
+                    if (field.isNotEmpty()) {
+                        val t = p.text?.trim().orEmpty()
+                        if (t.isNotEmpty()) when (field) {
+                            "desc" -> if (desc.isEmpty()) desc = t
+                            "sub-title" -> if (sub.isEmpty()) sub = t
+                            "category" -> if (cat.isEmpty()) cat = t
+                            "date" -> if (year.isEmpty()) year = t.take(4)
+                        }
+                    }
                 }
                 XmlPullParser.END_TAG -> when (p.name) {
                     "channel" -> channelId = null
                     "display-name" -> inDisplayName = false
                     "title" -> inTitle = false
+                    "desc", "sub-title", "category", "date" -> field = ""
                     "programme" -> {
                         val ch = progChannel
                         val t = title
                         if (ch != null && !t.isNullOrEmpty() && progStop > progStart) {
                             byId.getOrPut(ch) { ArrayList() }.add(Programme(progStart, progStop, t))
+                            if (descOut != null && (desc.isNotEmpty() || sub.isNotEmpty() || cat.isNotEmpty())) runCatching {
+                                descOut.writeUTF(ch); descOut.writeLong(progStart)
+                                descOut.writeUTF(sub.take(200)); descOut.writeUTF(cat.take(80)); descOut.writeUTF(year); descOut.writeUTF(desc.take(1500))
+                            }
                         }
                         progChannel = null
                     }

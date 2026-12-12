@@ -2294,6 +2294,26 @@ adb shell wm size reset; adb shell wm density reset
 alive || fail "Test 33: App nicht mehr da"
 hang_check "Lautstärke" "$T33"
 
+log "== Test 34: Sendungs-Info – ▶ lang (Infoleiste), dann OK → Beschreibung, bleibt bis Zurück"
+T34=$(date +%H:%M:%S)
+adb shell wm size 540x960; adb shell wm density 160; sleep 2
+adb shell am start -S -n $PKG/.MainActivity --es aze_test_device tv --es aze_test_playlist "http://10.0.2.2:8090/epg.m3u" >/dev/null
+sleep 12
+ni=$(count "SENDUNG_INFO auf"); nm=$(count "mit Beschreibung"); nz=$(count "SENDUNG_INFO zu")
+adb shell input keyevent --longpress KEYCODE_DPAD_RIGHT; sleep 1.5
+adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 2.5
+[ "$(count "SENDUNG_INFO auf")" -gt "$ni" ] || fail "Sendungs-Info: OK bei offener Infoleiste öffnet sie nicht ($(qa | grep -E 'INFO_BAR|SENDUNG' | tail -2 | tr '\n' ' '))"
+shot "test34-sendungsinfo"
+[ "$(count "mit Beschreibung")" -gt "$nm" ] || note "Test 34" "keine Beschreibung angezeigt ($(qa | grep -o 'SENDUNG_INFO .*' | tail -1)) – EPG evtl. noch nicht geladen"
+# andere Tasten schließen nicht, nur Zurück
+adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 1; adb shell input keyevent KEYCODE_DPAD_RIGHT; sleep 1
+[ "$(count "SENDUNG_INFO zu")" -eq "$nz" ] || fail "Sendungs-Info: schließt schon bei OK/▶ (soll nur bei Zurück)"
+adb shell input keyevent KEYCODE_BACK; sleep 1.5
+[ "$(count "SENDUNG_INFO zu")" -gt "$nz" ] || fail "Sendungs-Info: Zurück schließt nicht"
+adb shell wm size reset; adb shell wm density reset
+alive || fail "Test 34: App nicht mehr da"
+hang_check "Sendungs-Info" "$T34"
+
 log "== Absturz-Prüfung"
 alive || fail "App ist am Ende nicht mehr da"
 if adb logcat -d -b crash | grep -q "$PKG"; then
