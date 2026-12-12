@@ -71,8 +71,10 @@ class LiveTickerTest {
 
     @Test
     fun schalter() {
-        assertEquals(LiveTicker.ON, LiveTicker.next(LiveTicker.OFF))
-        assertEquals(LiveTicker.GOALS, LiveTicker.next(LiveTicker.ON))
+        assertEquals(LiveTicker.GOALS, LiveTicker.next(LiveTicker.OFF))
         assertEquals(LiveTicker.OFF, LiveTicker.next(LiveTicker.GOALS))
+        assertEquals(LiveTicker.OFF, LiveTicker.next(LiveTicker.ON))
+        assertEquals("an", LiveTicker.label(LiveTicker.GOALS))
+        assertEquals("aus", LiveTicker.label(LiveTicker.OFF))
     }
 }

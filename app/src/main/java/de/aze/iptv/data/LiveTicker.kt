@@ -22,8 +22,9 @@ object LiveTicker {
 
     fun big(now: List<TodayMatch>) = now.filter { it.league in BIG }
 
-    fun label(mode: Int) = when (mode) { GOALS -> "nur Tore"; ON -> "an"; else -> "aus" }
-    fun next(mode: Int) = when (mode) { OFF -> ON; ON -> GOALS; else -> OFF }
+    // Aziz 12.12.: nur Tore, keine durchlaufenden Ergebnisse → nur noch an (= Tore) / aus; altes „an mit Leiste“ zählt als an
+    fun label(mode: Int) = if (mode == OFF) "aus" else "an"
+    fun next(mode: Int) = if (mode == OFF) GOALS else OFF
 
     /** Ein gefallenes Tor: Spiel mit neuem Stand, welche Mannschaft getroffen hat (null = unklar). */
     class Goal(val match: TodayMatch, val home: Boolean?)

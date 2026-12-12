@@ -96,7 +96,8 @@ internal fun LiveTickerLayer(app: AppController, showBar: Boolean, showGoal: Boo
 
     Box(modifier) {
         val live = LiveTicker.shown(app.tickerMatches)
-        if (mode == LiveTicker.ON && showBar && live.isNotEmpty() && (goal == null || !showGoal)) {
+        // Leiste mit durchlaufenden Ergebnissen abgeschaltet (Aziz 12.12.: nur Tore)
+        if (false && mode == LiveTicker.ON && showBar && live.isNotEmpty() && (goal == null || !showGoal)) {
             TickerBar(live, Modifier.align(Alignment.BottomStart).padding(start = 24.dp, bottom = 18.dp))
         }
         if (goal != null && showGoal) {
