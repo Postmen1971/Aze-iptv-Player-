@@ -1700,19 +1700,7 @@ fun PlayerScreen(
                     val next = all[(all.indexOf(aspect) + 1) % all.size]
                     if (key != null) app.updateChannelAspect(key, next) else app.updateAspect(next)
                 },
-                QuickItem(
-                    "Programm",
-                    when {
-                        curCh == null -> "–"
-                        app.epg.isManual(curCh) -> "eigene Zuordnung"
-                        app.epg.now(curCh) != null -> "vorhanden"
-                        else -> "zuordnen"
-                    },
-                    LineIcon.EPG, QuickGroup.CHANNEL,
-                ) {
-                    quickMenu = false
-                    if (curCh != null) tool = 2
-                },
+                // „Programm“ (EPG zuordnen) entfernt – Aziz 13.12.: braucht er nicht; geht weiter über die Einstellungen (Erweitert)
                 QuickItem("Fußball", "SkorText", LineIcon.FOOTBALL, QuickGroup.WATCH) {
                     quickMenu = false
                     teletext = true
@@ -1757,6 +1745,11 @@ fun PlayerScreen(
                 },
                 QuickItem("Infoleiste", if (app.nameDisplay == 3) "an" else "aus", LineIcon.INFOBAR, QuickGroup.MORE) {
                     app.updateNameDisplay(if (app.nameDisplay == 3) 0 else 3)
+                },
+                // Sender suchen auch hier (Aziz 13.12.)
+                QuickItem("Sender suchen", "öffnen ›", LineIcon.SEARCH, QuickGroup.NAV) {
+                    quickMenu = false
+                    search = true
                 },
                 QuickItem("Filme", "öffnen ›", LineIcon.MOVIE, QuickGroup.NAV) {
                     quickMenu = false

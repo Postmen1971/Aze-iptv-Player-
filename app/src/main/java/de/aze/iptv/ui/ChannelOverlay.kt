@@ -522,6 +522,7 @@ fun ChannelOverlay(
                             }),
                             locked = app.isChannelLocked(nc.channel),
                             onLock = { actionFor = null; app.toggleChannelLock(nc.channel) },
+                            onSearch = { actionFor = null; onSearch() },
                             onDismiss = { actionFor = null },
                         )
                     }
@@ -741,6 +742,7 @@ private fun ChannelActions(
     onHide: (() -> Unit)?,
     locked: Boolean,
     onLock: () -> Unit,
+    onSearch: (() -> Unit)?,
     onDismiss: () -> Unit,
 ) {
     val first = remember { FocusRequester() }
@@ -761,6 +763,8 @@ private fun ChannelActions(
             if (onMove != null) ActionRow(if (inFavoritesGroup) "In den Favoriten verschieben …" else "Verschieben …", LineIcon.SLIDERS, onClick = onMove)
             if (onHide != null) ActionRow("Ausblenden", LineIcon.EYE_OFF, onClick = onHide)
             ActionRow(if (locked) "Sperre aufheben (PIN)" else "Mit PIN sperren", LineIcon.LOCK, onClick = onLock)
+            // Aziz 13.12.: Sender suchen auch hier
+            if (onSearch != null) ActionRow("Sender suchen …", LineIcon.SEARCH, onClick = onSearch)
             ActionRow("Abbrechen", LineIcon.CLOSE, onClick = onDismiss)
             if (onHide != null) {
                 Text(

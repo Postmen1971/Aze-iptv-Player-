@@ -6,6 +6,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -50,6 +51,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Dp
@@ -69,6 +71,7 @@ private fun quickTint(icon: LineIcon): Color = when (icon) {
     LineIcon.MULTIVIEW -> Tints.Blue
     LineIcon.MOVIE -> Tints.Film
     LineIcon.SERIES -> Tints.Series
+    LineIcon.SEARCH -> Tints.Sky
     LineIcon.ENGINE, LineIcon.BUFFER, LineIcon.INFOBAR -> Tints.Teal
     else -> Tints.Grey
 }
@@ -81,7 +84,7 @@ enum class QuickGroup {
     WATCH,
     /** selten gebraucht – steht unter „Mehr …“ */
     MORE,
-    /** Wechseln zu Filme, Serien, Einstellungen */
+    /** Wechseln zu Sender suchen, Filme, Serien, Einstellungen */
     NAV,
 }
 
@@ -190,7 +193,6 @@ private fun Modifier.keepTaps(): Modifier = this.pointerInput(Unit) { detectTapG
 @Composable
 private fun BoxScope.QuickBar(c: QuickCtx) {
     val touch = Device.isTouch
-    val tileW = if (touch) 104.dp else 112.dp
     Column(
         modifier = Modifier
             .align(Alignment.BottomCenter)
@@ -212,33 +214,39 @@ private fun BoxScope.QuickBar(c: QuickCtx) {
             )
         }
         val off = Modifier.focusProperties { canFocus = !c.moreOpen }
-        // Fernbedienung: eine Reihe, die seitlich mitläuft (◀ ▶ kommt so immer weiter); Tablet/Handy: umbrechen
-        val tiles: @Composable () -> Unit = {
-            c.main.forEachIndexed { i, item ->
-                QuickTile(
-                    title = item.title, value = item.value, icon = item.icon, width = tileW,
-                    modifier = off.then(if (i == 0) Modifier.focusRequester(c.first) else Modifier),
-                    qaName = "QM " + item.title, onFocus = c.touched,
-                    onClick = { item.onNext(); c.touched() },
-                )
+        // Aziz 13.12.: alle Kacheln auf EINER Seite – Breite aus dem Platz berechnet (etwas kleiner als vorher),
+        // die Reihe läuft nur noch seitlich mit, wenn es selbst mit der kleinsten Kachel nicht reicht
+        val count = c.main.size + if (c.more.isNotEmpty()) 1 else 0
+        val gap = 8.dp
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val fit = if (count > 0) (maxWidth - gap * (count - 1)) / count else maxWidth
+            val tileW = fit.coerceIn(84.dp, if (touch) 104.dp else 108.dp)
+            val tiles: @Composable () -> Unit = {
+                c.main.forEachIndexed { i, item ->
+                    QuickTile(
+                        title = item.title, value = item.value, icon = item.icon, width = tileW,
+                        modifier = off.then(if (i == 0) Modifier.focusRequester(c.first) else Modifier),
+                        qaName = "QM " + item.title, onFocus = c.touched,
+                        onClick = { item.onNext(); c.touched() },
+                    )
+                }
+                if (c.more.isNotEmpty()) {
+                    QuickTile(
+                        title = "Mehr …", value = if (c.moreOpen) "geöffnet" else "${c.more.size} weitere", icon = LineIcon.MORE, width = tileW,
+                        modifier = off.focusRequester(c.moreEntry).then(if (c.main.isEmpty()) Modifier.focusRequester(c.first) else Modifier),
+                        qaName = "QM Mehr", onFocus = c.touched, open = c.moreOpen,
+                        onClick = c.toggleMore,
+                    )
+                }
             }
-            if (c.more.isNotEmpty()) {
-                QuickTile(
-                    title = "Mehr …", value = if (c.moreOpen) "geöffnet" else "${c.more.size} weitere", icon = LineIcon.MORE, width = tileW,
-                    modifier = off.focusRequester(c.moreEntry).then(if (c.main.isEmpty()) Modifier.focusRequester(c.first) else Modifier),
-                    qaName = "QM Mehr", onFocus = c.touched, open = c.moreOpen,
-                    onClick = c.toggleMore,
-                )
-            }
+            if (touch) FlowRow(horizontalArrangement = Arrangement.spacedBy(gap), verticalArrangement = Arrangement.spacedBy(gap)) { tiles() }
+            // Reihe reicht bis an den Bildschirmrand, die Kacheln bleiben bündig mit „Schnellmenü“: so hat die
+            // markierte Kachel links/rechts Platz für Vergrößerung und Schatten (Aziz 08.12.)
+            else Row(
+                Modifier.bleed(20.dp).horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(gap),
+            ) { tiles() }
         }
-        if (touch) FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { tiles() }
-        // Reihe reicht bis an den Bildschirmrand, die Kacheln bleiben bündig mit „Schnellmenü“: so hat die
-        // markierte Kachel links/rechts Platz für Vergrößerung und Schatten (Aziz 08.12.: linke Ecke sah abgeschnitten aus –
-        // die seitlich laufende Reihe schneidet alles ab, was über ihren Rand ragt)
-        else Row(
-            Modifier.bleed(20.dp).horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) { tiles() }
         if (c.nav.isNotEmpty()) {
             // seitlich verschiebbar: am Handy hochkant passten „Filme · Serien · Einstellungen“ nicht nebeneinander
             // (Einstellungen wurde Buchstabe für Buchstabe umgebrochen, Test-Bild 02.12.)
@@ -272,28 +280,28 @@ private fun QuickTile(
         Column(
             modifier = Modifier
                 .width(width)
-                .height(if (Device.isTouch) 100.dp else 92.dp)
+                .height(if (Device.isTouch) 92.dp else 82.dp)
                 .graphicsLayer { val sc = if (focused) 1.06f else 1f; scaleX = sc; scaleY = sc }
                 .glowCard(tint, focused = focused, shape = shape, strength = if (open) 1.5f else 0.9f)
-                .padding(horizontal = 11.dp, vertical = 9.dp),
+                .padding(horizontal = 9.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
-            IconDisc(icon, tint, 26.dp, focused = focused || open)
+            IconDisc(icon, tint, 22.dp, focused = focused || open)
             Column {
                 Text(
-                    title, color = Palette.Text, fontSize = 14.sp,
+                    title, color = Palette.Text, fontSize = 13.sp,
                     fontWeight = if (focused) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    value, color = if (focused) Palette.Text.copy(alpha = 0.85f) else Palette.TextSoft, fontSize = 12.sp,
-                    maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 14.sp,
+                    value, color = if (focused) Palette.Text.copy(alpha = 0.85f) else Palette.TextSoft, fontSize = 11.sp,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 13.sp,
                 )
             }
         }
     }
 }
 
-/** „Wechseln zu“: Filme, Serien, Einstellungen als schmale Knöpfe */
+/** „Wechseln zu“: Sender suchen, Filme, Serien, Einstellungen als schmale Knöpfe */
 @Composable
 private fun QuickPill(item: QuickItem, modifier: Modifier, onFocus: () -> Unit) {
     Focusable(modifier = modifier, onClick = item.onNext, onFocus = onFocus, qaName = "QM " + item.title) { focused ->
@@ -451,8 +459,8 @@ private fun SideNavButton(item: QuickItem, modifier: Modifier, onFocus: () -> Un
         ) {
             IconDisc(item.icon, tint, 26.dp, focused = focused)
             Text(
-                item.title, color = Palette.Text, fontSize = 12.sp,
-                fontWeight = if (focused) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                item.title, color = Palette.Text, fontSize = 12.sp, lineHeight = 13.sp, textAlign = TextAlign.Center,
+                fontWeight = if (focused) FontWeight.SemiBold else FontWeight.Normal, maxLines = 2, overflow = TextOverflow.Ellipsis,
             )
         }
     }

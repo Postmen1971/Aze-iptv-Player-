@@ -1401,6 +1401,15 @@ for st in 0 1; do
   adb shell input keyevent KEYCODE_PROG_GREEN; sleep 2
   if [ "$(count "FOCUS QM Ton")" -gt "$nf" ]; then
     shot "test20-schnellmenue-$st"
+    # Aziz 13.12.: „Programm“ raus, alle Kacheln auf einer Seite, „Sender suchen“ unter „Wechseln zu“
+    qhas -F "POS QM Programm|" && fail "Schnellmenü $st: Kachel „Programm“ ist noch da"
+    qhas -F "POS QM Sender suchen|" || fail "Schnellmenü $st: „Sender suchen“ fehlt unter „Wechseln zu“"
+    if [ "$st" = 0 ]; then
+      # ganz rechts „Mehr …“ muss ohne Weiterblättern vollständig zu sehen sein (gleich breit sichtbar wie „Ton“)
+      wt=$(qa | grep -F "POS QM Ton|" | tail -1 | cut -d'|' -f5); wm=$(qa | grep -F "POS QM Mehr|" | tail -1 | cut -d'|' -f5)
+      log "Schnellmenü: sichtbare Breite Ton=$wt Mehr=$wm"
+      [ "${wm:-0}" -ge $(( ${wt:-999} - 3 )) ] || fail "Schnellmenü: nicht alle Kacheln auf einer Seite („Mehr …“ sichtbar ${wm:-0} px, „Ton“ ${wt:-?} px)"
+    fi
     if [ "$st" = 0 ]; then focus_to "QM Mehr" KEYCODE_DPAD_RIGHT 8; else focus_to "QM Mehr" KEYCODE_DPAD_DOWN 8; fi
     if [ "$(qa | grep -o "FOCUS .*" | tail -1)" = "FOCUS QM Mehr" ]; then
       m=$(count "QM_MEHR auf")
@@ -1418,6 +1427,19 @@ for st in 0 1; do
     adb shell input keyevent KEYCODE_BACK
     for i in 1 2 3 4; do [ "$(count "GONE QM Ton")" -gt "$g" ] && break; sleep 1; done
     [ "$(count "GONE QM Ton")" -gt "$g" ] || fail "Schnellmenü $st: Zurück schließt das Menü nicht ($(qa | grep -E 'QM_' | tail -3 | tr '\n' ' '))"
+    # „Sender suchen“ im Schnellmenü öffnet die Sendersuche
+    sleep 1; nf=$(count "FOCUS QM Ton")
+    adb shell input keyevent KEYCODE_PROG_GREEN; sleep 2
+    if [ "$(count "FOCUS QM Ton")" -gt "$nf" ]; then
+      if [ "$st" = 0 ]; then focus_to "QM Sender suchen" KEYCODE_DPAD_DOWN 3; else focus_to "QM Sender suchen" KEYCODE_DPAD_DOWN 14; fi
+      if [ "$(qa | grep -o "FOCUS .*" | tail -1)" = "FOCUS QM Sender suchen" ]; then
+        ns=$(count "SENDERSUCHE auf")
+        adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 2
+        [ "$(count "SENDERSUCHE auf")" -gt "$ns" ] || fail "Schnellmenü $st: „Sender suchen“ öffnet die Suche nicht"
+        shot "test20-schnellmenue-$st-suche"
+        adb shell input keyevent KEYCODE_BACK; sleep 1
+      else fail "Schnellmenü $st: „Sender suchen“ nicht erreichbar ($(qa | grep -o 'FOCUS .*' | tail -2 | tr '\n' ' '))"; adb shell input keyevent KEYCODE_BACK; sleep 1; fi
+    fi
   else fail "Schnellmenü $st: öffnet nicht oder Markierung nicht auf „Ton“ ($(qa | grep -o 'FOCUS .*' | tail -2 | tr '\n' ' '))"; fi
 done
 adb shell am start -S -n $PKG/.MainActivity --ei aze_test_quickstyle 0 >/dev/null; sleep 3
@@ -1840,6 +1862,7 @@ adb shell input keyevent --longpress KEYCODE_DPAD_CENTER; sleep 2
 if wait_for "SENDER_MENUE" $((nm+1)) 6 >/dev/null; then
   shot "test26-sender-fenster"
   name=$(qa | grep -o "SENDER_MENUE .*" | tail -1 | sed 's/SENDER_MENUE //')
+  qhas -F "POS A Sender suchen …|" || fail "Sender-Fenster: Eintrag „Sender suchen …“ fehlt"
   [ "$(count "FAVORIT an")" -eq "$fa" ] || fail "Langes OK: Sender kam sofort in die Favoriten (ohne Fenster)"
   first=$(qa | grep -o "FOCUS .*" | tail -1)
   note "Sender-Fenster" "$name · Markierung: $first"

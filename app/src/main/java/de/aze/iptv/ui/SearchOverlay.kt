@@ -69,7 +69,7 @@ fun SearchOverlay(app: AppController, onClose: () -> Unit) {
     var query by remember { mutableStateOf("") }
     val field = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
-    LaunchedEffect(Unit) { runCatching { field.requestFocus() } }
+    LaunchedEffect(Unit) { qaLog("SENDERSUCHE auf"); runCatching { field.requestFocus() } }
 
     // Suchtexte einmal vorbereiten und suchen – im Hintergrund, damit die Eingabe bei großen Listen nicht hakt.
     val lineup = app.lineup
