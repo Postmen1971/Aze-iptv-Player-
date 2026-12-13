@@ -49,21 +49,20 @@ import androidx.compose.ui.unit.sp
  * Alles gezeichnet (keine Bilddateien) – passt sich dem Farbschema an.
  */
 
-/** Logo: Kreis mit schräger Umlaufbahn, kleinem Satelliten und Abspielzeichen. */
+/**
+ * Logo „Monogramm A“ (Aziz 13.12.): großes A aus zwei runden Strichen, der Querstrich ist ein Abspielzeichen im
+ * Verlauf [orbit] → Violett. Gleiches Bild wie App-Symbol und Fire-TV-Kachel (res/mipmap*/ic_aze_a, drawable*/banner_aze_a).
+ */
 @Composable
-fun AzeLogo(size: Dp, ring: Color = Palette.Text, orbit: Color = Palette.Highlight, modifier: Modifier = Modifier) {
+fun AzeLogo(size: Dp, ring: Color = Palette.Text, orbit: Color = Tints.Sky, modifier: Modifier = Modifier) {
     Canvas(modifier.size(size)) {
         val u = this.size.width / 120f
-        val c = Offset(60 * u, 60 * u)
-        drawCircle(ring, radius = 40 * u, center = c, style = Stroke(width = 3f * u))
-        rotate(-24f, pivot = c) {
-            drawOval(orbit, topLeft = Offset(4 * u, 40 * u), size = Size(112 * u, 40 * u), style = Stroke(width = 2.6f * u))
-        }
-        drawCircle(orbit, radius = 4.5f * u, center = Offset(110 * u, 38 * u))
-        val play = Path().apply {
-            moveTo(52 * u, 44 * u); lineTo(78 * u, 60 * u); lineTo(52 * u, 76 * u); close()
-        }
-        drawPath(play, ring)
+        val a = Path().apply { moveTo(28 * u, 98 * u); lineTo(60 * u, 22 * u); lineTo(92 * u, 98 * u) }
+        drawPath(a, ring, style = Stroke(width = 9f * u, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        val play = Path().apply { moveTo(50 * u, 60 * u); lineTo(74 * u, 74 * u); lineTo(50 * u, 88 * u); close() }
+        val brush = androidx.compose.ui.graphics.Brush.linearGradient(listOf(orbit, Tints.Series.copy(alpha = orbit.alpha)), Offset(50 * u, 60 * u), Offset(74 * u, 88 * u))
+        drawPath(play, brush)
+        drawPath(play, brush, style = Stroke(width = 3f * u, join = StrokeJoin.Round))
     }
 }
 

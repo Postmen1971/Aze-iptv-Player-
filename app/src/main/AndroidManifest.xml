@@ -30,8 +30,9 @@
         android:allowBackup="false"
         android:fullBackupContent="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
-        android:banner="@drawable/banner"
-        android:icon="@drawable/ic_launcher"
+        android:banner="@drawable/banner_aze_a"
+        android:icon="@mipmap/ic_aze_a"
+        android:roundIcon="@mipmap/ic_aze_a"
         android:label="${appLabel}"
         android:largeHeap="true"
         android:supportsRtl="true"
@@ -40,6 +41,8 @@
 
         <activity
             android:name=".MainActivity"
+            android:banner="@drawable/banner_aze_a"
+            android:icon="@mipmap/ic_aze_a"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|density|uiMode|fontScale|locale|layoutDirection|colorMode|touchscreen|mcc|mnc"
             android:exported="true"
             android:supportsPictureInPicture="true"
