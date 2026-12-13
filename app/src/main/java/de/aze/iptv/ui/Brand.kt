@@ -51,7 +51,7 @@ import androidx.compose.ui.unit.sp
 
 /**
  * Logo „Monogramm A“ (Aziz 13.12.): großes A aus zwei runden Strichen, der Querstrich ist ein Abspielzeichen im
- * Verlauf [orbit] → Violett. Gleiches Bild wie App-Symbol und Fire-TV-Kachel (res/mipmap*/ic_aze_a, drawable*/banner_aze_a).
+ * Verlauf [orbit] → Violett. Gleiches Bild wie App-Symbol und Fire-TV-Kachel (res: mipmap-…/ic_aze_a, drawable-…/banner_aze_a).
  */
 @Composable
 fun AzeLogo(size: Dp, ring: Color = Palette.Text, orbit: Color = Tints.Sky, modifier: Modifier = Modifier) {
