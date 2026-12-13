@@ -245,7 +245,7 @@ private fun EventRow(e: de.aze.iptv.data.MatchEvent) {
         else Box(Modifier.size(width = 11.dp, height = 15.dp).background(androidx.compose.ui.graphics.Color(0xFFE53935), RoundedCornerShape(2.dp)))
     }
     val text: @Composable (androidx.compose.ui.text.style.TextAlign) -> Unit = { align ->
-        Text(e.name + what, color = Palette.Text, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = align)
+        Text(e.name + what, color = Palette.Text, fontSize = 15.sp, lineHeight = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = align)
     }
     Row(Modifier.fillMaxWidth().qaPos("EREIGNIS ${e.minute} ${if (e.home) "H" else "G"} ${if (e.isGoal) "TOR" else "ROT"} ${e.name}"),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {

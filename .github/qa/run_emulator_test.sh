@@ -2250,7 +2250,7 @@ if wait_for "TICKER_ABFRAGE 1 live" $((na+1)) 40 >/dev/null; then
     nd=$(count "TICKER_DETAILS auf")
     adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 3
     if [ "$(count "TICKER_DETAILS auf")" -gt "$nd" ]; then
-      wait_for "TICKER_DETAILS [0-9]" 1 10 >/dev/null; sleep 1.5; shot "test31-spiel-fenster"
+      for i in 1 2 3 4 5 6 7 8 9 10; do qhas -F "POS EREIGNIS 45+2 H" && break; sleep 1; done; sleep 1; shot "test31-spiel-fenster"
       qhas -F "POS EREIGNIS 23 H TOR Max Muster|" || fail "Spiel-Fenster: Tor 23' Max Muster (Heim) fehlt"
       qhas -F "POS EREIGNIS 41 G ROT Karl Rot|" || fail "Spiel-Fenster: Rot 41' Karl Rot (Gast) fehlt"
       qhas -F "POS EREIGNIS 45+2 H TOR Elf Schuetze|" || fail "Spiel-Fenster: Elfmeter 45+2' fehlt"
