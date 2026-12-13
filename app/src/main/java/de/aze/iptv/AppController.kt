@@ -1518,6 +1518,14 @@ class AppController(context: Context, outerScope: CoroutineScope) : de.aze.iptv.
     }
 
     /** Liveticker (Aziz 12.12.): aus / nur Tore / an – im Schnellmenü umschaltbar */
+    /** Sortierung der Film-/Serien-Kacheln (Aziz 13.12.): 0 wie Anbieter, 1 Neueste zuerst, 2 Beste Bewertung */
+    var vodSort by mutableStateOf(store.vodSort.coerceIn(0, 2))
+        private set
+    fun nextVodSort() {
+        vodSort = (vodSort + 1) % 3
+        store.vodSort = vodSort
+        de.aze.iptv.ui.qaLog("VOD_SORT ${de.aze.iptv.data.Similar.sortLabel(vodSort)}")
+    }
     var tickerMode by mutableStateOf(store.tickerMode.coerceIn(0, 2))
         private set
 

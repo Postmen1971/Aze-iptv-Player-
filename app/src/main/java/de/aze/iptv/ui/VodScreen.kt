@@ -248,6 +248,8 @@ fun VodScreen(
                 fromHistory = detailFromHistory,
                 onPlay = { playing = it },
                 onBack = { detailList = null },
+                // Ähnlichen Titel öffnen: die ähnlichen werden die neue Liste (▼▲/Wischen blättert darin)
+                onOpenSimilar = { list, i -> detailList = list; detailIdx = i },
                 onTrailer = { ids ->
                     // auf Wunsch gleich in der YouTube-App (Einstellung), Zurück kommt hierher; sonst im Player der App
                     if (app.trailerExternal) app.markVodReturn(de.aze.iptv.data.VodRef.of(src.id, series, dl[idx]))
@@ -636,7 +638,8 @@ private fun Browse(
         CAT_DL -> dlRefs
         else -> null
     }
-    LaunchedEffect(api, series, selCat?.id, cats, catList, specialData) {
+    val vodSort = app.vodSort
+    LaunchedEffect(api, series, selCat?.id, cats, catList, specialData, vodSort) {
         val c = selCat ?: return@LaunchedEffect
         // Altes Raster bleibt kurz stehen: ist die Kategorie schnell da (Gesamtliste im Speicher), gibt es kein
         // „Lade …“-Aufblitzen; erst wenn es dauert, kommt die Ladeanzeige.
@@ -663,7 +666,9 @@ private fun Browse(
                 }
                 else -> if (series) api.series(c.id) else api.movies(c.id)
             }
-            if (adultOn) withContext(kotlinx.coroutines.Dispatchers.Default) { l.filterNot { de.aze.iptv.data.AdultFilter.isAdult(it.name) } } else l
+            val f = if (adultOn) withContext(kotlinx.coroutines.Dispatchers.Default) { l.filterNot { de.aze.iptv.data.AdultFilter.isAdult(it.name) } } else l
+            // Sortieren (Aziz 13.12.): nur echte Kategorien – eigene Listen (Weiterschauen, Neu …) behalten ihre Reihenfolge
+            if (vodSort != 0 && !c.id.startsWith("@") && c.id != CAT_NEW) withContext(kotlinx.coroutines.Dispatchers.Default) { de.aze.iptv.data.Similar.sort(f, vodSort) } else f
         }
             // abgebrochen (Kategorie gewechselt): nicht als Fehler werten und die neue Liste nicht überschreiben
             .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
@@ -1062,6 +1067,10 @@ private fun Browse(
                 if (cats != null && (shownCats.isNotEmpty() || multiShown)) item(key = "suche") {
                     VodSearchRow(kind = kind, query = query, modifier = Modifier.focusRequester(searchFocus)) { openSearch() }
                 }
+                // Sortieren (Aziz 13.12.): OK schaltet Wie Anbieter → Neueste zuerst → Beste Bewertung
+                if (cats != null && (shownCats.isNotEmpty() || multiShown)) item(key = "sortieren") {
+                    VodSortRow(app.vodSort) { app.nextVodSort() }
+                }
                 // Je Playlist eine Kopfzeile (Name; ab zwei Playlists mit Anzahl und ▲/▼ zum Auf-/Zuklappen,
                 // wie die Gruppen beim Fernsehen), darunter ihre Kategorien. Schlüssel = Playlist + Kategorie-id:
                 // beim Wechsel in die andere Playlist bleibt die markierte Zeile dieselbe.
@@ -1200,6 +1209,25 @@ private fun Browse(
             }
         }
     }
+    }
+}
+
+/** Zeile „Sortieren“ unter der Suche: OK wechselt die Reihenfolge der Kacheln */
+@Composable
+private fun VodSortRow(mode: Int, onClick: () -> Unit) {
+    Focusable(modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp), qaName = "VOD_SORTIEREN", onClick = onClick) { focused ->
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(if (focused) Modifier.focusGlow(RoundedCornerShape(10.dp), Tints.Orange) else Modifier.background(Palette.Highlight.copy(alpha = 0.05f), RoundedCornerShape(10.dp)))
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            LineIconView(LineIcon.SLIDERS, if (focused) Palette.OnFocus else Tints.Orange, size = 16.dp, modifier = Modifier.padding(end = 8.dp))
+            Text("Sortieren", color = if (focused) Palette.OnFocus else Palette.TextSoft, fontSize = 14.sp, modifier = Modifier.weight(1f))
+            Text(de.aze.iptv.data.Similar.sortLabel(mode), color = if (focused) Palette.OnFocus else Tints.Orange, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                modifier = Modifier.qaPos("SORT_WERT ${de.aze.iptv.data.Similar.sortLabel(mode)}"))
+        }
     }
 }
 
@@ -1689,6 +1717,7 @@ private fun DetailView(
     onPlay: (Playing) -> Unit,
     onBack: () -> Unit,
     onTrailer: (List<String>) -> Unit = {},
+    onOpenSimilar: (List<VodItem>, Int) -> Unit = { _, _ -> },
 ) {
     BackHandler(onBack = onBack)
     var info by remember(item.id) { mutableStateOf<VodDetails?>(if (series) null else HeroInfo.get("m:$sourceId:${item.id}")) }
@@ -1724,6 +1753,28 @@ private fun DetailView(
             trailers = (more.take(2) + own + more.drop(2)).distinct()
             qaLog("TRAILER_KANDIDATEN ${trailers.size}")
         }
+    }
+    // Ähnliche Titel (Aziz 13.12.): TMDB nach Empfehlungen und denselben Hauptthemen (Genre + Schlagwörter),
+    // nur was der Anbieter hat, ohne ausgeblendete Kategorien; Rest aus derselben Kategorie (beste Bewertung)
+    var similar by remember(item.id) { mutableStateOf<List<VodItem>?>(null) }
+    LaunchedEffect(item.id, info) {
+        if (series) return@LaunchedEffect // vorerst nur Filme (Aziz 13.12.)
+        delay(350) // beim schnellen Durchblättern nicht für jeden Titel suchen
+        val adultOn = app.adultFilter
+        val lib = runCatching { api.all(series) }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrDefault(emptyList())
+        val visible = withContext(kotlinx.coroutines.Dispatchers.Default) {
+            lib.filter { v ->
+                (v.cat == null || !app.isVodHidden(sourceId, series, v.cat)) && !(adultOn && de.aze.iptv.data.AdultFilter.isAdult(v.name))
+            }
+        }
+        val same = item.cat?.let { c -> visible.filter { it.cat == c } }.orEmpty()
+        val i = info
+        val cands = withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching { de.aze.iptv.data.Tmdb.similarTitles(i?.tmdbId, i?.originalName ?: item.name, i?.year ?: item.year, series, adult = !adultOn) }.getOrDefault(emptyList())
+        }
+        val r = withContext(kotlinx.coroutines.Dispatchers.Default) { de.aze.iptv.data.Similar.pick(item, cands, visible, same) }
+        similar = r
+        qaLog("AEHNLICH ${item.name}: ${r.size} (TMDB ${cands.size})")
     }
     val watched = app.isWatched(sourceId, series, item.id)
     val dScope = rememberCoroutineScope()
@@ -2073,6 +2124,36 @@ private fun DetailView(
                                 }
                             }
                         }
+                        similar?.takeIf { it.isNotEmpty() }?.let { sim -> SimilarRow(sim, series, compact) { idx -> onOpenSimilar(sim, idx) } }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** „Ähnliche Filme“: kleine Cover in einer Reihe, OK öffnet die Details (Aziz 13.12.) */
+@Composable
+private fun SimilarRow(list: List<VodItem>, series: Boolean, compact: Boolean, onOpen: (Int) -> Unit) {
+    val ctx = LocalContext.current
+    val w = if (compact) 64.dp else 76.dp
+    Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(if (series) "Ähnliche Serien" else "Ähnliche Filme", color = Palette.TextMuted, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+        androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 4.dp, horizontal = 2.dp)) {
+            itemsIndexed(list, key = { _, v -> v.id }) { idx, v ->
+                Focusable(onClick = { qaLog("AEHNLICH_OEFFNET ${v.name}"); onOpen(idx) }, qaName = "AE ${v.name}") { focused ->
+                    Column(Modifier.width(w), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Box(
+                            Modifier.width(w).height(w * 1.5f)
+                                .then(if (focused) Modifier.focusGlow(RoundedCornerShape(8.dp), Tints.Film) else Modifier)
+                                .clip(RoundedCornerShape(8.dp)).background(Palette.Raised),
+                        ) {
+                            if (v.poster != null) coil.compose.AsyncImage(
+                                model = posterRequest(ctx, v.poster, v.name, series), contentDescription = v.name,
+                                contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize(),
+                            ) else Text(v.name, color = Palette.TextSoft, fontSize = 11.sp, maxLines = 4, modifier = Modifier.padding(4.dp))
+                        }
+                        Text(v.name, color = if (focused) Palette.Text else Palette.TextSoft, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }

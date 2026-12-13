@@ -117,7 +117,7 @@ object Tmdb {
             .map { it.optString("key") }.distinct().take(5)
     }
 
-    private fun searchId(title: String, year: String?, series: Boolean): String? = runCatching {
+    internal fun searchId(title: String, year: String?, series: Boolean): String? = runCatching {
         val q = URLEncoder.encode(title, "UTF-8")
         val y = when {
             year == null -> ""
@@ -147,4 +147,50 @@ object Tmdb {
                 .firstOrNull()
         }
     }.getOrNull()
+
+    /**
+     * Ähnliche Titel (Aziz 13.12.): Empfehlungen und „ähnlich“ von TMDB plus eine Suche nach denselben HAUPTTHEMEN –
+     * gleiches Haupt-Genre und die wichtigsten Schlagwörter (z. B. Rache, Raubüberfall, Erotik). Liefert (Titel, Jahr)
+     * in Rangfolge, deutsch und Originaltitel. [adult] = Erwachsenen-Titel mitsuchen (nur wenn der Filter aus ist).
+     * Läuft im Hintergrund; Ergebnis wird je Titel im Speicher gemerkt.
+     */
+    fun similarTitles(tmdbId: String?, name: String, year: String?, series: Boolean, adult: Boolean): List<Pair<String, String?>> {
+        if (!enabled) return emptyList()
+        val kind = if (series) "tv" else "movie"
+        val key = "sim:$kind:${tmdbId ?: name}:$adult"
+        simMem[key]?.let { return it }
+        val (title, y) = clean(name)
+        val id = tmdbId ?: searchId(title, y ?: year, series) ?: (if (y != null || year != null) searchId(title, null, series) else null) ?: return emptyList()
+        val k = BuildConfig.TMDB_KEY
+        fun get(url: String): JSONObject? = runCatching {
+            http.newCall(Request.Builder().url(url).build()).execute().use { r -> if (r.isSuccessful) JSONObject(r.body?.string() ?: "{}") else null }
+        }.getOrNull()
+        fun titles(o: JSONObject?): List<Pair<String, String?>> {
+            val arr = o?.optJSONArray("results") ?: return emptyList()
+            return (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }.flatMap { r ->
+                val yr = (r.optString(if (series) "first_air_date" else "release_date")).take(4).takeIf { it.length == 4 }
+                listOf(r.optString(if (series) "name" else "title"), r.optString(if (series) "original_name" else "original_title"))
+                    .filter { it.isNotBlank() }.distinct().map { it to yr }
+            }
+        }
+        val out = ArrayList<Pair<String, String?>>()
+        out += titles(get("https://api.themoviedb.org/3/$kind/$id/recommendations?api_key=$k&language=de-DE"))
+        // Hauptthemen: Haupt-Genre + bis zu 6 Schlagwörter (ODER) – findet Filme mit demselben Thema
+        val info = get("https://api.themoviedb.org/3/$kind/$id?api_key=$k&language=de-DE")
+        val genres = info?.optJSONArray("genres")?.let { a -> (0 until a.length()).map { a.optJSONObject(it)?.optInt("id") ?: 0 }.filter { it > 0 } }.orEmpty()
+        val kw = get("https://api.themoviedb.org/3/$kind/$id/keywords?api_key=$k")
+        val kwArr = kw?.optJSONArray(if (series) "results" else "keywords")
+        val kws = kwArr?.let { a -> (0 until minOf(a.length(), 6)).map { a.optJSONObject(it)?.optInt("id") ?: 0 }.filter { it > 0 } }.orEmpty()
+        if (kws.isNotEmpty() || genres.isNotEmpty()) {
+            val g = genres.take(1).joinToString(",")
+            val kp = kws.joinToString("%7C")
+            out += titles(get("https://api.themoviedb.org/3/discover/$kind?api_key=$k&language=de-DE&sort_by=popularity.desc&include_adult=$adult" +
+                (if (g.isNotEmpty()) "&with_genres=$g" else "") + (if (kp.isNotEmpty()) "&with_keywords=$kp" else "")))
+        }
+        out += titles(get("https://api.themoviedb.org/3/$kind/$id/similar?api_key=$k&language=de-DE"))
+        val res = out.distinctBy { it.first.lowercase() }
+        simMem[key] = res
+        return res
+    }
+    private val simMem = ConcurrentHashMap<String, List<Pair<String, String?>>>()
 }

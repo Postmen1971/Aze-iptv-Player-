@@ -551,6 +551,10 @@ class Store(context: Context) {
     var tickerMode: Int
         get() = prefs.getInt("tickerMode", 0)
         set(v) = prefs.edit().putInt("tickerMode", v).apply()
+    /** Sortierung der Film-/Serien-Kacheln (Aziz 13.12.): 0 Anbieter, 1 Neueste, 2 Bewertung */
+    var vodSort: Int
+        get() = prefs.getInt("vodSort", 0)
+        set(v) = prefs.edit().putInt("vodSort", v).apply()
     var nameDisplay: Int
         // Standard: Infoleiste unten (3). Einmalig auch für bestehende Installationen gesetzt – änderbar in Einstellungen → Bedienung
         get() {

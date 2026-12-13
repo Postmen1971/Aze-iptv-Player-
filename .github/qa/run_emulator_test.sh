@@ -2359,6 +2359,45 @@ adb shell wm size reset; adb shell wm density reset
 alive || fail "Test 34: App nicht mehr da"
 hang_check "Sendungs-Info" "$T34"
 
+log "== Test 35: Filme – Sortieren (Neueste / Bewertung) und „Ähnliche Filme“ in den Details"
+T35=$(date +%H:%M:%S)
+adb shell wm size 540x960; adb shell wm density 160; sleep 2
+c=$(count "VOD_CAT")
+adb shell am start -S -n $PKG/.MainActivity --es aze_test_device tv --es aze_test_xtream "http://10.0.2.2:8090" --ez aze_test_vod true >/dev/null
+wait_for "VOD_CAT" $((c+1)) 60 >/dev/null; sleep 3
+if focus_to "VOD_SORTIEREN" KEYCODE_DPAD_UP 12; then
+  qhas -F "POS SORT_WERT Wie Anbieter|" || note "Test 35" "Sortierung stand nicht auf „Wie Anbieter“"
+  nc=$(count "VOD_CAT")
+  adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 2.5
+  qhas -F "VOD_SORT Neueste zuerst" || fail "Sortieren: OK schaltet nicht auf „Neueste zuerst“"
+  [ "$(count "VOD_CAT")" -gt "$nc" ] || fail "Sortieren: Kacheln werden nach dem Umschalten nicht neu geordnet"
+  shot "test35-neueste"
+  adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 2
+  qhas -F "VOD_SORT Beste Bewertung" || fail "Sortieren: zweites OK schaltet nicht auf „Beste Bewertung“"
+  adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 2
+  qhas -F "VOD_SORT Wie Anbieter" || fail "Sortieren: drittes OK kommt nicht zurück auf „Wie Anbieter“"
+else fail "Sortieren: Zeile „Sortieren“ mit der Fernbedienung nicht erreichbar ($(qa | grep -o 'FOCUS .*' | tail -1))"; fi
+# Ähnliche Filme: ins Raster, ersten Film öffnen
+focus_to "VOD_SORTIEREN" KEYCODE_DPAD_UP 3 >/dev/null; adb shell input keyevent KEYCODE_DPAD_DOWN; sleep 1; adb shell input keyevent KEYCODE_DPAD_DOWN; sleep 1
+adb shell input keyevent KEYCODE_DPAD_RIGHT; sleep 2
+na=$(count "AEHNLICH ")
+adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 6
+if [ "$(count "AEHNLICH ")" -gt "$na" ]; then
+  note "Ähnliche Filme" "$(qa | grep -o 'AEHNLICH .*' | tail -1)"
+  if qhas -F "POS AE "; then
+    shot "test35-aehnlich"
+    for i in 1 2 3 4 5 6; do qa | grep -o "FOCUS .*" | tail -1 | grep -q "^FOCUS AE " && break; adb shell input keyevent KEYCODE_DPAD_DOWN; sleep 1; done
+    if qa | grep -o "FOCUS .*" | tail -1 | grep -q "^FOCUS AE "; then
+      no=$(count "AEHNLICH_OEFFNET")
+      adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 3
+      [ "$(count "AEHNLICH_OEFFNET")" -gt "$no" ] || fail "Ähnliche Filme: OK öffnet den Film nicht"
+    else note "Ähnliche Filme" "Reihe mit ▼ nicht erreicht ($(qa | grep -o 'FOCUS .*' | tail -1))"; fi
+  else note "Ähnliche Filme" "keine Treffer (Test-Anbieter, ohne TMDB) – Reihe nicht gezeigt"; fi
+else fail "Ähnliche Filme: Suche lief in den Details nicht ($(qa | grep -o 'FOCUS .*' | tail -1))"; fi
+adb shell wm size reset; adb shell wm density reset
+alive || fail "Test 35: App nicht mehr da"
+hang_check "Filme sortieren/ähnlich" "$T35"
+
 log "== Absturz-Prüfung"
 alive || fail "App ist am Ende nicht mehr da"
 if adb logcat -d -b crash | grep -q "$PKG"; then
