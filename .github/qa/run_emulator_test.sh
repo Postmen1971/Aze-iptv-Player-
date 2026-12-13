@@ -1038,10 +1038,12 @@ if tap "V 1"; then
   else fail "Handy: „Vormerken“ ist in den Film-Details nicht antippbar"; fi
   # Wischen durch die Filme der Kategorie: ↑ nächster (mit Beschreibung), ↓ voriger, → zurück zur Kachel-Übersicht
   WH=$(scr); SW=${WH%x*}; SH=${WH#*x}
-  adb shell input swipe $((SW/2)) $((SH*3/4)) $((SW/2)) $((SH/4)) 250; sleep 3
+  # Details können länger als der Bildschirm sein („Ähnliche Filme“, 13.12.): erst wird bis unten gescrollt,
+  # dann wechselt das nächste Wischen den Film – also bis zu viermal wischen
+  for i in 1 2 3 4; do adb shell input swipe $((SW/2)) $((SH*3/4)) $((SW/2)) $((SH/4)) 250; sleep 3; [ "$(count "VOD_WISCHEN 2/")" -ge 1 ] && break; done
   [ "$(count "VOD_WISCHEN 2/")" -ge 1 ] || fail "Handy: nach oben wischen zeigt nicht den nächsten Film"
   shot "test14-handy-film-gewischt"
-  adb shell input swipe $((SW/2)) $((SH/4)) $((SW/2)) $((SH*3/4)) 250; sleep 3
+  for i in 1 2 3 4; do adb shell input swipe $((SW/2)) $((SH/4)) $((SW/2)) $((SH*3/4)) 250; sleep 3; [ "$(count "VOD_WISCHEN 1/")" -ge 1 ] && break; done
   [ "$(count "VOD_WISCHEN 1/")" -ge 1 ] || fail "Handy: nach unten wischen geht nicht zum vorigen Film"
   note "Wischen" "$(qa | grep VOD_WISCHEN | tail -2 | tr '\n' ' ')"
   nv=$(qa | grep -c "POS V 1|" || true)
