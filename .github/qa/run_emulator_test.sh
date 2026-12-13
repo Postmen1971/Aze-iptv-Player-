@@ -1431,7 +1431,8 @@ for st in 0 1; do
     sleep 1; nf=$(count "FOCUS QM Ton")
     adb shell input keyevent KEYCODE_PROG_GREEN; sleep 2
     if [ "$(count "FOCUS QM Ton")" -gt "$nf" ]; then
-      if [ "$st" = 0 ]; then focus_to "QM Sender suchen" KEYCODE_DPAD_DOWN 3; else focus_to "QM Sender suchen" KEYCODE_DPAD_DOWN 14; fi
+      # ▼ bis in die Reihe „Wechseln zu“, dann ◀ bis ganz links („Sender suchen“ steht vorn)
+      if [ "$st" = 0 ]; then focus_to "QM Sender suchen" KEYCODE_DPAD_DOWN 3; else focus_to "QM Sender suchen" KEYCODE_DPAD_DOWN 14; fi || focus_to "QM Sender suchen" KEYCODE_DPAD_LEFT 4
       if [ "$(qa | grep -o "FOCUS .*" | tail -1)" = "FOCUS QM Sender suchen" ]; then
         ns=$(count "SENDERSUCHE auf")
         adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 2
@@ -2079,23 +2080,25 @@ shot "test30-einstellungen-schlicht"
 # Zeilen ab dem Start (POS-Meldungen aus früheren Tests mit „Erweitert“ zählen nicht)
 m30=$(qa | grep -n "STANDARD .*erweitert=aus" | tail -1 | cut -d: -f1); m30=$(( ${m30:-1} - 1 ))
 since30() { qa | tail -n +$((m30+1)); }
-since30 | grep -qF "POS SET Erweiterte Einstellungen|" || fail "Schlicht: links fehlt „Erweiterte Einstellungen“"
+# ohne Pipe in grep -q: bei frühem Treffer bekäme qa SIGPIPE und mit pipefail zählte das als „nicht gefunden“ (wie 08.12.)
+s30has() { local o; o=$(since30); grep -qF -e "$1" <<<"$o"; }
+s30has "POS SET Erweiterte Einstellungen|" || fail "Schlicht: links fehlt „Erweiterte Einstellungen“"
 if focus_to "SET Bild & Ton" KEYCODE_DPAD_DOWN 14; then
   sleep 2; shot "test30-bild-ton-schlicht"
-  since30 | grep -qF "POS Original|" || fail "Schlicht: in „Bild & Ton“ fehlt das Bildformat"
-  since30 | grep -qF "POS Immer beste Stufe|" && fail "Schlicht: Bildqualität ist ohne „Erweitert“ zu sehen"
-  since30 | grep -qF "POS SEC Ton-Bild-Synchron" && fail "Schlicht: Lippensynchron ist ohne „Erweitert“ zu sehen"
+  s30has "POS Original|" || fail "Schlicht: in „Bild & Ton“ fehlt das Bildformat"
+  s30has "POS Immer beste Stufe|" && fail "Schlicht: Bildqualität ist ohne „Erweitert“ zu sehen"
+  s30has "POS SEC Ton-Bild-Synchron" && fail "Schlicht: Lippensynchron ist ohne „Erweitert“ zu sehen"
 else fail "Schlicht: Bereich „Bild & Ton“ nicht erreichbar ($(qa | grep -o 'FOCUS .*' | tail -1))"; fi
 if focus_to "SET System & Info" KEYCODE_DPAD_DOWN 10; then
   sleep 2
-  since30 | grep -qF "POS SEC App-Update" || fail "Schlicht: in „System & Info“ fehlt „App-Update“"
-  since30 | grep -qF "POS SEC Hänger-Protokoll" && fail "Schlicht: „Hänger-Protokoll“ ist ohne „Erweitert“ zu sehen"
+  s30has "POS SEC App-Update" || fail "Schlicht: in „System & Info“ fehlt „App-Update“"
+  s30has "POS SEC Hänger-Protokoll" && fail "Schlicht: „Hänger-Protokoll“ ist ohne „Erweitert“ zu sehen"
   # „Erweiterte Einstellungen“ einschalten: Technik erscheint im selben Bereich, wieder aus
   if focus_to "SET Erweiterte Einstellungen" KEYCODE_DPAD_DOWN 6; then
     adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 3
     [ "$(count "ERWEITERT an")" -ge 1 ] || fail "„Erweiterte Einstellungen“ lässt sich nicht einschalten"
     qa | grep -o "SET_PANE .*" | tail -1 | grep -q "System & Info" || fail "Erweitert an: Bereich hat gewechselt ($(qa | grep -o 'SET_PANE .*' | tail -1))"
-    since30 | grep -qF "POS SEC Hänger-Protokoll" || fail "Erweitert an: „Hänger-Protokoll“ erscheint nicht"
+    s30has "POS SEC Hänger-Protokoll" || fail "Erweitert an: „Hänger-Protokoll“ erscheint nicht"
     shot "test30-erweitert-an"
     adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 2
     [ "$(count "ERWEITERT aus")" -ge 1 ] || fail "„Erweiterte Einstellungen“ lassen sich nicht wieder ausschalten"
