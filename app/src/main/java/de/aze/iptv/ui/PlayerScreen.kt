@@ -947,12 +947,16 @@ fun PlayerScreen(
         val sid = player.audioSessionId
         // ohne eigene Tonspur-Kennung (0) ginge der Verstärker auf den ganzen Geräte-Ton – dann nichts tun
         if (sid == C.AUDIO_SESSION_ID_UNSET) return@LaunchedEffect
-        val le = if (cur != null && loudnessSession[0] == sid) cur else {
-            runCatching { cur?.release() }
-            runCatching { android.media.audiofx.LoudnessEnhancer(sid) }.getOrNull().also { loudness[0] = it; loudnessSession[0] = sid }
+        // Anlegen/Setzen des Verstärkers geht über den Audio-Dienst und kann dauern → nicht im Haupt-Thread
+        // (Emulator-Test 13.12.: App hing 1,7 s)
+        val fail = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            val le = if (cur != null && loudnessSession[0] == sid) cur else {
+                runCatching { cur?.release() }
+                runCatching { android.media.audiofx.LoudnessEnhancer(sid) }.getOrNull().also { loudness[0] = it; loudnessSession[0] = sid }
+            }
+            runCatching { le?.setTargetGain(gain); le?.enabled = true }.exceptionOrNull()
         }
-        runCatching { le?.setTargetGain(gain); le?.enabled = true }
-            .onFailure { if (loudnessSession[0] != -sid) { loudnessSession[0] = -sid; qaLog("LAUTSTAERKE_FEHLER ${it.javaClass.simpleName} ${it.message?.take(80)}") } }
+        if (fail != null && loudnessSession[0] != -sid) { loudnessSession[0] = -sid; qaLog("LAUTSTAERKE_FEHLER ${fail.javaClass.simpleName} ${fail.message?.take(80)}") }
     }
     DisposableEffect(Unit) { onDispose { runCatching { loudness[0]?.release() }; loudness[0] = null } }
     // YouTube-App: nur beim Wählen des Senders öffnen, nicht erneut beim Zurückkommen in die App
@@ -964,6 +968,8 @@ fun PlayerScreen(
     var infoForced by remember { mutableStateOf(false) }
     // Sendungs-Info (Aziz 12.12.): bei offener Infoleiste (rechts lang) öffnet OK die Beschreibung der Sendung
     var progInfo by remember { mutableStateOf(false) }
+    // Spiel-Fenster des Livetickers (Aziz 13.12.: OK auf die Tor-Einblendung)
+    var matchDetail by remember { mutableStateOf<de.aze.iptv.data.TodayMatch?>(null) }
     var infoTick by remember { mutableIntStateOf(0) }
     LaunchedEffect(infoTick) {
         if (infoTick == 0 || !infoForced) return@LaunchedEffect
@@ -1233,7 +1239,7 @@ fun PlayerScreen(
                     return@onKeyEvent true
                 }
                 // Offene Fenster (Senderliste, Schnellmenü, Suche, Fußball heute) bekommen die Tasten selbst
-                if (overlay || quickMenu || search || football || matchZap != null || tool != 0 || progInfo) return@onKeyEvent false
+                if (overlay || quickMenu || search || football || matchZap != null || tool != 0 || progInfo || matchDetail != null) return@onKeyEvent false
                 val isOk = code == AndroidKeyEvent.KEYCODE_DPAD_CENTER || code == AndroidKeyEvent.KEYCODE_ENTER ||
                     code == AndroidKeyEvent.KEYCODE_NUMPAD_ENTER
 
@@ -1257,6 +1263,8 @@ fun PlayerScreen(
                                 val yt = app.current?.channel?.url?.takeIf { YouTube.isYouTube(it) }
                                 when {
                                     digits.isNotEmpty() -> commitDigits()
+                                    // Tor-Einblendung steht → Spiel-Fenster (Aziz 13.12.)
+                                    app.tickerGoalShown != null -> matchDetail = app.tickerGoalShown
                                     // YouTube-Sender, der nicht eingebettet laufen darf: OK öffnet ihn in der YouTube-App
                                     yt != null && ytError != null -> {
                                         val ok = runCatching {
@@ -1526,14 +1534,16 @@ fun PlayerScreen(
         }
         // Liveticker (Aziz 12.12.): Leiste nur bei freiem Bild, Tor-Einblendung auch über der Infoleiste
         val zapBarShown = ((app.nameDisplay == 3 && zapInfo) || infoForced) && cur != null
-        val tickerFree = cur != null && !overlay && !quickMenu && !search && !teletext && !football && matchZap == null && tool == 0 && !multiView
+        val tickerFree = cur != null && !overlay && !quickMenu && !search && !teletext && !football && matchZap == null && tool == 0 && !multiView && matchDetail == null && !progInfo
         LiveTickerLayer(
             app,
             showBar = tickerFree && !zapBarShown,
             showGoal = tickerFree,
             lift = zapBarShown,
             modifier = Modifier.fillMaxSize(),
+            onOpen = { matchDetail = it },
         )
+        matchDetail?.let { md -> MatchDetailDialog(app, md, onClose = { matchDetail = null }) }
         // Infoleiste unten beim Umschalten (Einstellung „Infoleiste unten“)
         if (((app.nameDisplay == 3 && zapInfo) || infoForced) && cur != null && !overlay && !quickMenu && !search && !teletext && !football && matchZap == null && tool == 0) {
             val vf = player.videoFormat

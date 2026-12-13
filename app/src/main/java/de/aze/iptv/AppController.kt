@@ -1068,7 +1068,9 @@ class AppController(context: Context, outerScope: CoroutineScope) : de.aze.iptv.
     fun updateChannelVolume(key: String, step: Int) {
         val v = step.coerceIn(-2, 3)
         channelVolumes = if (v == 0) channelVolumes - key else channelVolumes + (key to v)
-        store.saveChannelVolumes(channelVolumes)
+        // verschlüsselt speichern im Hintergrund (Emulator-Test 13.12.: Haupt-Thread hing 1,7 s)
+        val copy = channelVolumes
+        scope.launch(Dispatchers.IO) { store.saveChannelVolumes(copy) }
         de.aze.iptv.ui.qaLog("LAUTSTAERKE ${de.aze.iptv.player.ChannelVolume.label(v)}")
     }
 
@@ -1528,6 +1530,8 @@ class AppController(context: Context, outerScope: CoroutineScope) : de.aze.iptv.
     /** Liveticker: abgefragte Spiele des Tages und Takt (Test-Build kürzer) */
     var tickerMatches by mutableStateOf<List<de.aze.iptv.data.TodayMatch>>(emptyList())
     var tickerPollMs = 45_000L
+    /** Spiel der gerade sichtbaren Tor-Einblendung (OK öffnet dann das Spiel-Fenster, Aziz 13.12.) */
+    var tickerGoalShown by mutableStateOf<de.aze.iptv.data.TodayMatch?>(null)
 
     var expertMode by mutableStateOf(store.expertMode)
         private set

@@ -5,6 +5,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,6 +13,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -47,7 +51,7 @@ import kotlinx.coroutines.withContext
  * @param lift Infoleiste steht unten → Tor-Einblendung höher setzen
  */
 @Composable
-internal fun LiveTickerLayer(app: AppController, showBar: Boolean, showGoal: Boolean, lift: Boolean, modifier: Modifier = Modifier) {
+internal fun LiveTickerLayer(app: AppController, showBar: Boolean, showGoal: Boolean, lift: Boolean, modifier: Modifier = Modifier, onOpen: (de.aze.iptv.data.TodayMatch) -> Unit = {}) {
     val mode = app.tickerMode
     val goals = remember { mutableStateListOf<LiveTicker.Goal>() }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -94,6 +98,11 @@ internal fun LiveTickerLayer(app: AppController, showBar: Boolean, showGoal: Boo
         }
     }
 
+    // Aziz 13.12.: solange die Tor-Einblendung steht, öffnet OK das Spiel-Fenster
+    val shownMatch = if (goal != null && showGoal) goal.match else null
+    androidx.compose.runtime.SideEffect { if (app.tickerGoalShown !== shownMatch) app.tickerGoalShown = shownMatch }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { app.tickerGoalShown = null } }
+
     Box(modifier) {
         val live = LiveTicker.shown(app.tickerMatches)
         // Leiste mit durchlaufenden Ergebnissen abgeschaltet (Aziz 12.12.: nur Tore)
@@ -101,7 +110,9 @@ internal fun LiveTickerLayer(app: AppController, showBar: Boolean, showGoal: Boo
             TickerBar(live, Modifier.align(Alignment.BottomStart).padding(start = 24.dp, bottom = 18.dp))
         }
         if (goal != null && showGoal) {
-            GoalCard(goal, Modifier.align(Alignment.BottomStart).padding(start = 24.dp, bottom = if (lift) 150.dp else 18.dp))
+            GoalCard(goal, Modifier.align(Alignment.BottomStart).padding(start = 24.dp, bottom = if (lift) 150.dp else 18.dp)
+                // Tablet/Handy: Antippen öffnet das Spiel-Fenster
+                .then(if (Device.isTouch) Modifier.clickable { onOpen(goal.match) } else Modifier))
         }
     }
 }
@@ -163,6 +174,88 @@ private fun GoalCard(g: LiveTicker.Goal, modifier: Modifier) {
                 Text(m.away, color = Palette.Text, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     fontWeight = if (g.home == false) FontWeight.SemiBold else FontWeight.Normal)
             }
+            Text(Device.hint("OK = Spiel-Details", "Antippen = Spiel-Details"), color = Palette.TextMuted, fontSize = 12.sp, maxLines = 1)
+        }
+    }
+}
+
+/**
+ * Spiel-Fenster (Aziz 13.12.): OK auf die Tor-Einblendung → Stand, laufende Minute und – nach Minuten geordnet – wer
+ * die Tore geschossen und wer Rot gesehen hat, jeweils auf der Seite der betroffenen Mannschaft. Aktualisiert sich
+ * alle 45 s, solange es offen ist. Nur Anzeige.
+ */
+@Composable
+internal fun MatchDetailDialog(app: AppController, start: de.aze.iptv.data.TodayMatch, onClose: () -> Unit) {
+    var events by remember { mutableStateOf<List<de.aze.iptv.data.MatchEvent>?>(null) }
+    var failed by remember { mutableStateOf(false) }
+    val m = app.tickerMatches.firstOrNull { it.id == start.id } ?: start
+    LaunchedEffect(start.id) {
+        qaLog("TICKER_DETAILS auf ${start.home} ${start.away}")
+        while (true) {
+            val r = withContext(Dispatchers.IO) { runCatching { Football.incidents(start.id) } }
+            r.onSuccess { events = it; failed = false; qaLog("TICKER_DETAILS ${it.count { e -> e.isGoal }} Tore ${it.size - it.count { e -> e.isGoal }} Rot") }
+                .onFailure { failed = true; qaLog("TICKER_DETAILS_FEHLER ${it.javaClass.simpleName}") }
+            delay(maxOf(app.tickerPollMs, 4_000L))
+        }
+    }
+    val first = remember { androidx.compose.ui.focus.FocusRequester() }
+    LaunchedEffect(Unit) { androidx.compose.runtime.withFrameNanos { }; runCatching { first.requestFocus() } }
+    GlowDialog(tint = Tints.Green, onDismiss = { qaLog("TICKER_DETAILS zu"); onClose() }, minWidth = 420.dp, maxWidth = 620.dp, spacing = 10.dp) {
+        val st = when {
+            m.status.isEmpty() -> "noch nicht begonnen"
+            m.status.all { it.isDigit() } -> "${m.status}. Minute"
+            m.status.endsWith("'") -> "${m.status.dropLast(1)}. Minute"
+            m.status == "HZ" -> "Halbzeit"
+            m.status == "Ende" -> "Spielende"
+            else -> m.status
+        }
+        WindowHeader(LineIcon.FOOTBALL, Tints.Green, m.league, sub = st)
+        // Stand groß, Heim links, Gast rechts
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(m.home, color = Palette.Text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 2,
+                overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.End, modifier = Modifier.weight(1f))
+            Text(m.score ?: "-:-", color = Tints.Green, fontSize = 28.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.qaPos("TICKER_STAND ${m.score}"))
+            Text(m.away, color = Palette.Text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 2,
+                overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        }
+        val ev = events
+        when {
+            ev == null && !failed -> Text("Lade Spielverlauf …", color = Palette.TextMuted, fontSize = 14.sp)
+            ev == null -> Text("Spielverlauf gerade nicht abrufbar.", color = Palette.TextMuted, fontSize = 14.sp)
+            ev.isEmpty() -> Text("Noch keine Tore oder Platzverweise.", color = Palette.TextMuted, fontSize = 14.sp)
+            else -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                // eine Zeile je Ereignis, nach Minute; Heim-Ereignisse links, Gast-Ereignisse rechts
+                ev.forEach { e -> EventRow(e) }
+            }
+        }
+        WindowAction("Schließen", LineIcon.CLOSE, Tints.Grey, Modifier.focusRequester(first), qaName = "A Schließen", onClick = { qaLog("TICKER_DETAILS zu"); onClose() })
+    }
+}
+
+@Composable
+private fun EventRow(e: de.aze.iptv.data.MatchEvent) {
+    val what = when (e.type) {
+        de.aze.iptv.data.MatchEvent.PENALTY -> " (Elfmeter)"
+        de.aze.iptv.data.MatchEvent.OWN_GOAL -> " (Eigentor)"
+        de.aze.iptv.data.MatchEvent.YELLOW_RED -> " (Gelb-Rot)"
+        else -> ""
+    }
+    val mark: @Composable () -> Unit = {
+        if (e.isGoal) Text("⚽", fontSize = 15.sp)
+        else Box(Modifier.size(width = 11.dp, height = 15.dp).background(androidx.compose.ui.graphics.Color(0xFFE53935), RoundedCornerShape(2.dp)))
+    }
+    val text: @Composable (androidx.compose.ui.text.style.TextAlign) -> Unit = { align ->
+        Text(e.name + what, color = Palette.Text, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = align)
+    }
+    Row(Modifier.fillMaxWidth().qaPos("EREIGNIS ${e.minute} ${if (e.home) "H" else "G"} ${if (e.isGoal) "TOR" else "ROT"} ${e.name}"),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically) {
+            if (e.home) { Box(Modifier.weight(1f, fill = false)) { text(androidx.compose.ui.text.style.TextAlign.End) }; mark() }
+        }
+        Text("${e.minute}'", color = Palette.TextSoft, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.width(52.dp))
+        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (!e.home) { mark(); Box(Modifier.weight(1f, fill = false)) { text(androidx.compose.ui.text.style.TextAlign.Start) } }
         }
     }
 }

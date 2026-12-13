@@ -21,6 +21,12 @@ class TodayMatch(
     val live: Boolean,
 )
 
+/** Ein Ereignis im Spiel (Tor oder Platzverweis) – [home] = Heim-Mannschaft betroffen */
+class MatchEvent(val home: Boolean, val minute: String, val sort: Int, val type: Int, val name: String) {
+    val isGoal get() = type == GOAL || type == PENALTY || type == OWN_GOAL
+    companion object { const val GOAL = 1; const val PENALTY = 2; const val OWN_GOAL = 3; const val YELLOW_RED = 4; const val RED = 5 }
+}
+
 /** Ein Sender, der laut Programmzeitschrift das Spiel zeigt. */
 class MatchChannel(
     val channel: NumberedChannel,
@@ -83,6 +89,48 @@ object Football {
             }
         }
         throw lastError ?: IllegalStateException("Keine Daten")
+    }
+
+    /**
+     * Tore und Platzverweise eines Spiels (Aziz 13.12.: OK auf die Tor-Einblendung) – gleiche Quelle und gleiche
+     * Ereignis-Arten wie SkorText (36 Tor, 37 Elfmeter, 39 Eigentor, 44 Gelb-Rot, 45 Rot). Läuft im Hintergrund.
+     */
+    fun incidents(id: String): List<MatchEvent> {
+        val path = "/v1/api/app/incidents/soccer/$id?locale=en"
+        var lastError: Exception? = null
+        for (h in testHost?.let { listOf(it) } ?: hosts) {
+            try {
+                return parseIncidents(JSONObject(Http.text(h + path)))
+            } catch (e: Exception) {
+                lastError = e
+            }
+        }
+        throw lastError ?: IllegalStateException("Keine Daten")
+    }
+
+    private val incTypes = mapOf(36 to MatchEvent.GOAL, 37 to MatchEvent.PENALTY, 39 to MatchEvent.OWN_GOAL, 44 to MatchEvent.YELLOW_RED, 45 to MatchEvent.RED)
+
+    fun parseIncidents(o: JSONObject): List<MatchEvent> {
+        val out = ArrayList<MatchEvent>()
+        val incs = o.optJSONObject("Incs") ?: return out
+        val periods = incs.keys().asSequence().toList().sortedBy { it.toIntOrNull() ?: 0 }
+        for (per in periods) {
+            val arr = incs.optJSONArray(per) ?: continue
+            for (i in 0 until arr.length()) {
+                val it = arr.optJSONObject(i) ?: continue
+                val all = ArrayList<JSONObject>().apply {
+                    add(it)
+                    it.optJSONArray("Incs")?.let { sub -> for (k in 0 until sub.length()) sub.optJSONObject(k)?.let { x -> add(x) } }
+                }
+                for (x in all) {
+                    val type = incTypes[x.optInt("IT", -1)] ?: continue
+                    val mn = x.optInt("Min", 0); val ex = x.optInt("MinEx", 0)
+                    val name = listOf("Pn", "Ln", "Snm").map { k -> x.optString(k) }.firstOrNull { n -> n.isNotBlank() } ?: "?"
+                    out.add(MatchEvent(home = x.optInt("Nm", 1) != 2, minute = if (ex > 0) "$mn+$ex" else "$mn", sort = mn * 100 + ex, type = type, name = name))
+                }
+            }
+        }
+        return out.sortedBy { it.sort }
     }
 
     private val esd = SimpleDateFormat("yyyyMMddHHmmss", Locale.ROOT).apply { timeZone = TimeZone.getTimeZone("UTC") }

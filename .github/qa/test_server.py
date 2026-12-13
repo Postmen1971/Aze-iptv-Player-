@@ -186,6 +186,19 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_body(b"ok", "text/plain")
         if path.startswith("v1/api/app/date/soccer/"):
             return self.ticker()
+        if path.startswith("v1/api/app/incidents/soccer/"):
+            # Spielverlauf wie LiveScore (Aufbau wie SkorText/samples/api_incidents.json): Heim-Tor 23' (verschachtelt
+            # mit Vorlage), Gelb Gast 30' (darf NICHT erscheinen), Rot Gast 41', Elfmeter Heim 45+2'
+            body = {"Eid": "t1", "Incs": {
+                "1": [
+                    {"Min": 23, "Nm": 1, "Sc": [1, 0], "Incs": [
+                        {"Min": 23, "Nm": 1, "Pn": "Max Muster", "IT": 36, "Sc": [1, 0]},
+                        {"Min": 23, "Nm": 1, "Pn": "Vorlage Mann", "IT": 63}]},
+                    {"Min": 30, "Nm": 2, "Pn": "Gelb Spieler", "IT": 43},
+                    {"Min": 41, "Nm": 2, "Pn": "Karl Rot", "IT": 45},
+                    {"Min": 45, "MinEx": 2, "Nm": 1, "Pn": "Elf Schuetze", "IT": 37},
+                ]}}
+            return self.send_body(json.dumps(body).encode(), "application/json")
         # Filme und Folgen des Test-Anbieters: ganze Datei mit Länge und Sprüngen (Range) wie echte Anbieter
         if path.startswith("movie/") or path.startswith("series/"):
             return self.send_file("film.ts" if path.startswith("movie/") else "folge.ts")

@@ -2246,6 +2246,24 @@ if wait_for "TICKER_ABFRAGE 1 live" $((na+1)) 40 >/dev/null; then
   [ "$(count "POS TICKER_LEISTE")" -eq "$nl" ] || fail "Liveticker: Ergebnis-Leiste erscheint (soll nur Tore zeigen)"
   if wait_for "TICKER_TOR Test" $((nt+1)) 30 >/dev/null; then
     sleep 1.5; shot "test31-tor"
+    # Aziz 13.12.: OK auf die Tor-Einblendung → Spiel-Fenster mit Stand, Torschützen und Rot je Mannschaftsseite
+    nd=$(count "TICKER_DETAILS auf")
+    adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 3
+    if [ "$(count "TICKER_DETAILS auf")" -gt "$nd" ]; then
+      wait_for "TICKER_DETAILS [0-9]" 1 10 >/dev/null; sleep 1.5; shot "test31-spiel-fenster"
+      qhas -F "POS EREIGNIS 23 H TOR Max Muster|" || fail "Spiel-Fenster: Tor 23' Max Muster (Heim) fehlt"
+      qhas -F "POS EREIGNIS 41 G ROT Karl Rot|" || fail "Spiel-Fenster: Rot 41' Karl Rot (Gast) fehlt"
+      qhas -F "POS EREIGNIS 45+2 H TOR Elf Schuetze|" || fail "Spiel-Fenster: Elfmeter 45+2' fehlt"
+      qhas -F "Gelb Spieler" && fail "Spiel-Fenster: Gelbe Karte wird gezeigt (nur Tore und Rot)"
+      qhas -F "Vorlage Mann" && fail "Spiel-Fenster: Vorlage wird als Ereignis gezeigt"
+      # nach Minuten geordnet: 23' über 41' über 45+2'
+      y1=$(qa | grep -F "POS EREIGNIS 23 H" | tail -1 | cut -d'|' -f3); y2=$(qa | grep -F "POS EREIGNIS 41 G" | tail -1 | cut -d'|' -f3); y3=$(qa | grep -F "POS EREIGNIS 45+2 H" | tail -1 | cut -d'|' -f3)
+      [ "${y1:-0}" -lt "${y2:-0}" ] && [ "${y2:-0}" -lt "${y3:-0}" ] || fail "Spiel-Fenster: nicht nach Minuten geordnet ($y1 $y2 $y3)"
+      # Heim links, Gast rechts vom Minuten-Feld: Mittelpunkt der Zeilen ist gleich – Seite über das Protokoll-Kürzel geprüft
+      nz=$(count "TICKER_DETAILS zu")
+      adb shell input keyevent KEYCODE_BACK; sleep 2
+      [ "$(count "TICKER_DETAILS zu")" -gt "$nz" ] || fail "Spiel-Fenster: Zurück schließt nicht"
+    else fail "Liveticker: OK auf die Tor-Einblendung öffnet kein Spiel-Fenster"; fi
     qa | grep -F ": TICKER_TOR " | tail -1 | grep -q "Test Heim 1:0 Test Gast" || fail "Liveticker: falsches Tor gemeldet ($(qa | grep -F ': TICKER_TOR ' | tail -1))"
     sleep 6
     qa | grep -F ": TICKER_TOR " | grep -q "Zweit" && fail "Liveticker: Tor aus der 2. Bundesliga gemeldet (nur große Ligen)"
