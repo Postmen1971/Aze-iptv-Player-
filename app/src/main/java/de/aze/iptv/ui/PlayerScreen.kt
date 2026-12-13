@@ -1928,7 +1928,23 @@ internal fun ZapBar(app: AppController, cur: de.aze.iptv.data.NumberedChannel, q
                 Box(Modifier.padding(vertical = 2.dp).fillMaxWidth().height(3.dp).background(Palette.Raised.copy(alpha = 0.8f), RoundedCornerShape(2.dp))) {
                     Box(Modifier.fillMaxWidth(prog.progress(now)).height(3.dp).background(Palette.ProgressBrush, RoundedCornerShape(2.dp)))
                 }
-                next?.let { Text("Danach " + hm.format(java.util.Date(it.start)) + " " + it.title, color = Palette.TextMuted, fontSize = 13.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }
+                // nächste Sendung in gedämpftem Grün (Aziz 13.12.: passend zum Gesamtbild – wie das Gelb der laufenden
+                // Sendung zurückhaltend, Grün wie Fußball/Liveticker); „Danach“ bleibt grau
+                next?.let {
+                    Text(
+                        androidx.compose.ui.text.buildAnnotatedString {
+                            append("Danach  ")
+                            pushStyle(androidx.compose.ui.text.SpanStyle(color = Tints.Green.copy(alpha = 0.72f)))
+                            append(hm.format(java.util.Date(it.start)))
+                            pop()
+                            pushStyle(androidx.compose.ui.text.SpanStyle(color = Tints.Green.copy(alpha = 0.88f), fontWeight = FontWeight.Medium))
+                            append("  " + it.title)
+                            pop()
+                        },
+                        color = Palette.TextMuted, fontSize = 13.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        modifier = Modifier.qaPos("INFO_DANACH"),
+                    )
+                }
             } else {
                 Text("Keine Programminfo", color = Palette.TextMuted, fontSize = 13.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             }
