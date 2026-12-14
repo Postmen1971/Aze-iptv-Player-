@@ -1263,6 +1263,7 @@ class AppController(context: Context, outerScope: CoroutineScope) : de.aze.iptv.
                 rebuild(restoreKey = if (waitForChoice || startFirst) null else store.lastChannelKey).join()
                 updateStatus(emptyMap())
             } finally {
+                startEnricher(initialDelayMs = 120_000) // Deep Discovery Stufe 2: 2 min nach dem Start, gedrosselt
                 loading = false
             }
             if (epgEnabled) epg = runCatching { epgRepo.load() }.getOrDefault(Epg.EMPTY).withManual(epgMap)
@@ -1531,11 +1532,76 @@ class AppController(context: Context, outerScope: CoroutineScope) : de.aze.iptv.
     }
 
     /** Liveticker (Aziz 12.12.): aus / nur Tore / an – im Schnellmenü umschaltbar */
+    /**
+     * Deep Discovery Stufe 2 (Aziz 14.12.): Beschreibung/Genres/Schlagwörter aller Filme und Serien nach und nach von
+     * TMDB holen und auf dem Gerät speichern. Gedrosselt (etwa 2 Titel/s), Pause solange ein Film/eine Folge läuft;
+     * nur Titel gehen raus, nie Suchbegriffe; Erwachsenen-Titel nur mit „Erwachsene: an“. Neueste zuerst.
+     */
+    var enrichDone by androidx.compose.runtime.mutableIntStateOf(0)
+        private set
+    var enrichTotal by androidx.compose.runtime.mutableIntStateOf(0)
+        private set
+    private var enrichJob: Job? = null
+    private val enrichDir = context.filesDir.also { de.aze.iptv.data.TmdbMeta.init(it) }
+
+    fun startEnricher(initialDelayMs: Long = 0) {
+        if (!de.aze.iptv.data.Tmdb.enabled || enrichJob?.isActive == true) return
+        // Test-Build: nicht tausende Test-Titel bei TMDB abfragen
+        if (BuildConfig.TEST_HOOKS) return
+        enrichJob = scope.launch(Dispatchers.IO) {
+            delay(initialDelayMs)
+            de.aze.iptv.data.TmdbMeta.loadKeys()
+            class Todo(val key: String, val name: String, val year: String?, val series: Boolean, val added: Long, val adult: Boolean)
+            val todo = ArrayList<Todo>()
+            val seen = HashSet<String>()
+            for (src in vodSources) for (series in listOf(false, true)) {
+                val api = vodProvider(src)
+                val cats = runCatching { if (series) api.seriesCategories() else api.movieCategories() }.getOrDefault(emptyList()).associate { it.id to it.name }
+                val items = runCatching { api.all(series) }.getOrDefault(emptyList())
+                for (v in items) {
+                    val c = v.cat
+                    if (c != null && isVodHidden(src.id, series, c)) continue
+                    val k = de.aze.iptv.data.TmdbMeta.key(series, v.name, v.year)
+                    if (!seen.add(k)) continue
+                    val adult = de.aze.iptv.data.AdultFilter.isAdult(v.name) || (c != null && de.aze.iptv.data.VodLibrary.adultCategory(cats[c].orEmpty()))
+                    todo.add(Todo(k, v.name, v.year, series, v.added, adult))
+                }
+            }
+            val withAdult = discoverAdult
+            val list = todo.filter { withAdult || !it.adult }.sortedByDescending { it.added }
+            enrichTotal = list.size
+            enrichDone = list.count { de.aze.iptv.data.TmdbMeta.known(it.key) }
+            de.aze.iptv.ui.qaLog("TMDB_ANREICHERN start ${enrichDone}/${enrichTotal}")
+            var fails = 0
+            for (t in list) {
+                if (de.aze.iptv.data.TmdbMeta.known(t.key)) continue
+                while (vodPlaying) delay(20_000) // Film läuft → nicht stören
+                val r = runCatching { de.aze.iptv.data.Tmdb.meta(t.name, t.year, t.series, t.adult) }
+                if (r.isFailure) {
+                    // Netz weg o. Ä.: kurz warten, nach vielen Fehlern länger
+                    fails++
+                    delay(if (fails > 5) 120_000 else 10_000)
+                    continue
+                }
+                fails = 0
+                de.aze.iptv.data.TmdbMeta.put(t.key, r.getOrNull())
+                enrichDone++
+                if (enrichDone % 200 == 0) de.aze.iptv.ui.qaLog("TMDB_ANREICHERN ${enrichDone}/${enrichTotal}")
+                delay(350)
+            }
+            de.aze.iptv.ui.qaLog("TMDB_ANREICHERN fertig ${enrichDone}/${enrichTotal}")
+        }
+    }
+
     /** Deep Discovery: Erwachsenen-Inhalte ja/nein. Suchbegriffe werden NICHT gespeichert (Aziz 14.12.) */
     init { store.discoverRecent = emptyList() } // früher gespeicherte Suchen löschen
     var discoverAdult by mutableStateOf(store.discoverAdult)
         private set
-    fun toggleDiscoverAdult() { discoverAdult = !discoverAdult; store.discoverAdult = discoverAdult }
+    fun toggleDiscoverAdult() {
+        discoverAdult = !discoverAdult; store.discoverAdult = discoverAdult
+        // Erwachsene jetzt an: deren Titel auch noch holen (neu starten)
+        if (discoverAdult) { enrichJob?.cancel(); enrichJob = null; startEnricher() }
+    }
 
     /** Sortierung der Film-/Serien-Kacheln (Aziz 13.12.): 0 wie Anbieter, 1 Neueste zuerst, 2 Beste Bewertung */
     var vodSort by mutableStateOf(store.vodSort.coerceIn(0, 2))

@@ -117,14 +117,14 @@ object Tmdb {
             .map { it.optString("key") }.distinct().take(5)
     }
 
-    internal fun searchId(title: String, year: String?, series: Boolean): String? = runCatching {
+    internal fun searchId(title: String, year: String?, series: Boolean, adult: Boolean = false): String? = runCatching {
         val q = URLEncoder.encode(title, "UTF-8")
         val y = when {
             year == null -> ""
             series -> "&first_air_date_year=$year"
             else -> "&year=$year"
         }
-        val url = "https://api.themoviedb.org/3/search/${if (series) "tv" else "movie"}?api_key=${BuildConfig.TMDB_KEY}&language=de-DE&include_adult=false&query=$q$y"
+        val url = "https://api.themoviedb.org/3/search/${if (series) "tv" else "movie"}?api_key=${BuildConfig.TMDB_KEY}&language=de-DE&include_adult=$adult&query=$q$y"
         http.newCall(Request.Builder().url(url).build()).execute().use { r ->
             if (!r.isSuccessful) return@use null
             JSONObject(r.body?.string() ?: return@use null).optJSONArray("results")?.optJSONObject(0)?.optLong("id")?.takeIf { it > 0 }?.toString()
@@ -193,4 +193,23 @@ object Tmdb {
         return res
     }
     private val simMem = ConcurrentHashMap<String, List<Pair<String, String?>>>()
+
+    /**
+     * Deep Discovery Stufe 2 (Aziz 14.12.): Beschreibung (deutsch), Genres und Schlagwörter eines Titels.
+     * null = bei TMDB nicht gefunden. Wirft bei Netzfehlern (dann später nochmal versuchen).
+     */
+    fun meta(name: String, year: String?, series: Boolean, adult: Boolean): TmdbMeta.Meta? {
+        val (title, y) = clean(name)
+        val id = searchId(title, y ?: year, series, adult) ?: (if (y != null || year != null) searchId(title, null, series, adult) else null) ?: return null
+        val kind = if (series) "tv" else "movie"
+        val url = "https://api.themoviedb.org/3/$kind/$id?api_key=${BuildConfig.TMDB_KEY}&language=de-DE&append_to_response=keywords"
+        val o = http.newCall(Request.Builder().url(url).build()).execute().use { r ->
+            if (!r.isSuccessful) throw java.io.IOException("TMDB ${r.code}")
+            JSONObject(r.body?.string() ?: "{}")
+        }
+        val genres = o.optJSONArray("genres")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it)?.optString("name") } }.orEmpty()
+        val kwArr = o.optJSONObject("keywords")?.optJSONArray(if (series) "results" else "keywords")
+        val kws = kwArr?.let { a -> (0 until minOf(a.length(), 20)).mapNotNull { a.optJSONObject(it)?.optString("name") } }.orEmpty()
+        return TmdbMeta.Meta(genres.joinToString(", "), kws.joinToString(", "), o.optString("overview"))
+    }
 }

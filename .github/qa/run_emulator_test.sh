@@ -889,7 +889,7 @@ open_pane() {
   last_is "SET_PANE" "SET_PANE $c"
 }
 # die 12 Bereiche seit 1.0.380 (Aziz 03.12.)
-for c in "Playlists" "Listen bearbeiten" "Start" "Live-TV" "Filme & Serien" "Downloads" "Bild & Ton" "Fernbedienung" "Aussehen" "PIN & Kinderschutz" "Sichern & Wiederherstellen" "System & Info" "Suchen"; do
+for c in "Playlists" "Listen bearbeiten" "Start" "Live-TV" "Filme & Serien" "Downloads" "Bild & Ton" "Fußball" "Fernbedienung" "Aussehen" "PIN & Kinderschutz" "Sichern & Wiederherstellen" "System & Info" "Suchen"; do
   open_pane "$c" || { fail "Touch: Bereich „$c“ öffnet sich nicht ($(qa | grep SET_PANE | tail -1 | sed 's/.*: //'))"; shot "test13-bereich"; }
 done
 # Sichern: Code muss erscheinen (Bereich sicher öffnen, Knopf erst nach dem Aufbau antippen)

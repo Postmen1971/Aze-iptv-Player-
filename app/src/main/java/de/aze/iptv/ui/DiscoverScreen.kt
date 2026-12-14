@@ -82,6 +82,7 @@ fun DiscoverScreen(app: AppController, onOpenVod: (Boolean) -> Unit, onClose: ()
                 runCatching { field.requestFocus() }
             }
         }
+        app.startEnricher()
         entries = Discovery.index(app) { progress = it }
     }
     // suchen, sobald man kurz nicht tippt (oder mit „Suchen“ auf der Tastatur)
@@ -132,6 +133,12 @@ fun DiscoverScreen(app: AppController, onOpenVod: (Boolean) -> Unit, onClose: ()
                     else -> "${g.sumOf { it.hits.size }} Treffer – sortiert nach Übereinstimmung"
                 },
                 color = Palette.TextMuted, fontSize = 14.sp, modifier = Modifier.qaPos("DISCOVERY_STATUS"),
+            )
+            // Stufe 2: wie weit die Beschreibungen der Filme/Serien schon geholt sind
+            if (app.enrichTotal > 0 && app.enrichDone < app.enrichTotal) Text(
+                "Beschreibungen für Filme und Serien: ${app.enrichDone} von ${app.enrichTotal} geladen – " +
+                    "bis dahin wird bei den übrigen nur im Titel und in der Kategorie gesucht.",
+                color = Palette.TextMuted, fontSize = 12.sp,
             )
             if (g != null) LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(bottom = 16.dp)) {
                 items(g, key = { it.title }) { grp ->
@@ -221,7 +228,7 @@ private fun HitCard(h: Discovery.Hit, onClick: () -> Unit) {
                 Text(where, color = if (e.kind == Discovery.TV && e.start <= now && now < e.stop) Palette.Running else Palette.TextMuted,
                     fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(h.m.reason, color = Palette.TextSoft, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 15.sp)
-                if (e.kind == Discovery.TV && !e.hasDesc) Text("Keine Beschreibung vorhanden", color = Palette.TextMuted, fontSize = 11.sp, maxLines = 1)
+                if (!e.hasDesc) Text("Keine Beschreibung vorhanden", color = Palette.TextMuted, fontSize = 11.sp, maxLines = 1)
                 else if (e.desc != null) Text(e.desc, color = Palette.TextMuted, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 13.sp)
             }
         }

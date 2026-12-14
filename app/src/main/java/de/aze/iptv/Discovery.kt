@@ -57,7 +57,7 @@ object Discovery {
 
     /** Index bauen (oder den gemerkten nehmen, solange Senderliste, EPG und Playlists gleich sind) */
     suspend fun index(app: AppController, progress: (String) -> Unit = {}): List<Entry> {
-        val key = listOf(app.lineup, app.epg, app.vodSources.map { it.id + it.url }, app.vodHidden)
+        val key = listOf(app.lineup, app.epg, app.vodSources.map { it.id + it.url }, app.vodHidden, de.aze.iptv.data.TmdbMeta.found / 100)
         cache?.let { (k, v) -> if (k.size == key.size && k.indices.all { k[it] === key[it] || k[it] == key[it] }) return v }
         building = true
         try {
@@ -112,6 +112,9 @@ object Discovery {
         val out = ArrayList<Entry>()
         val dedupe = HashSet<String>()
         val catFp = HashMap<String, Map<String, Float>>()
+        // Stufe 2: Beschreibung/Genres/Schlagwörter von TMDB (soweit schon geholt) – nur für den Aufbau gelesen
+        progress("Beschreibungen …")
+        val metas = withContext(Dispatchers.IO) { de.aze.iptv.data.TmdbMeta.readAll() }
         for (src in app.vodSources) for (series in listOf(false, true)) {
             progress(if (series) "Serien aus ${src.name} …" else "Filme aus ${src.name} …")
             val api = app.vodProvider(src)
@@ -129,15 +132,19 @@ object Discovery {
                     // gleicher Titel in mehreren Playlists: einmal zeigen (die erste Playlist)
                     if (!dedupe.add((if (series) "s|" else "m|") + VodSearch.normalize(clean) + "|" + (v.year?.take(4) ?: year ?: ""))) continue
                     val cf = catFp.getOrPut(cn) { if (cn.isBlank()) emptyMap() else Topics.analyze("", cn) }
-                    val tf = Topics.analyze(v.name)
+                    val meta = metas[de.aze.iptv.data.TmdbMeta.key(series, v.name, v.year)]
+                    val tf = if (meta == null) Topics.analyze(v.name)
+                        else Topics.analyze(v.name, meta.genres, meta.overview + " " + meta.keywords)
                     val fp = if (cf.isEmpty()) tf else if (tf.isEmpty()) cf else (cf.keys + tf.keys).associateWith { maxOf(cf[it] ?: 0f, tf[it] ?: 0f) }
                     out.add(
                         Entry(
                             if (series) SERIE else FILM, v.name, listOfNotNull(cn.ifBlank { null }, src.name.takeIf { app.vodSources.size > 1 }).joinToString(" · "),
-                            v.poster, 0, 0, fp, VodSearch.normalize(v.name + " " + cn),
+                            v.poster, 0, 0, fp,
+                            VodSearch.normalize(v.name + " " + cn + if (meta != null) " " + meta.genres + " " + meta.keywords + " " + meta.overview.take(350) else ""),
                             adult = de.aze.iptv.data.AdultFilter.isAdult(v.name) || (cn.isNotBlank() && VodLibrary.adultCategory(cn)),
-                            hasDesc = false,
+                            hasDesc = meta != null && meta.overview.isNotBlank(),
                             ref = VodRef(src.id, series, v.id, v.name, v.poster, v.rating, v.year, v.ext, v.cat),
+                            desc = meta?.overview?.takeIf { it.isNotBlank() }?.take(140),
                         ),
                     )
                 }

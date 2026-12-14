@@ -349,6 +349,8 @@ fun SettingsScreen(app: AppController, onClose: () -> Unit, onOpenVod: (de.aze.i
                     PipSection(app)
                     PlaybackSection(app, onEditList = { editingList = true }, part = 2)
                 }
+                // eigener Bereich (Aziz 14.12.: hat mit Bild & Ton nichts zu tun)
+                "Fußball" -> FootballSettingsSection(app)
                 "Fernbedienung" -> ControlsSection(app)
                 "Aussehen" -> AppearanceSection(app)
                 "PIN & Kinderschutz" -> {
@@ -1904,7 +1906,6 @@ private fun PlaybackSection(app: AppController, onEditList: () -> Unit, part: In
                 "Im Schnellmenü lässt sich das je Sender auch von Hand umschalten.",
             color = Palette.TextMuted, fontSize = Type.Hint,
         )
-        TvSwitch("Fußball & Liveticker", "„Fußball heute“, SkorText, Spiele und Liveticker – aus = überall ausgeblendet", app.footballShown) { app.updateFootballShown(!app.footballShown) }
         TvSwitch("Multi-View (Beta)", "2 Sender gleichzeitig – jedes Bild ist eine eigene Verbindung; aus = nicht im Schnellmenü", app.multiViewOn) { app.updateMultiViewOn(!app.multiViewOn) }
         if (app.expertMode || app.showDiag) TvSwitch("Fehlersuche-Anzeige", "Messzeile oben links (Bilder/s, Vorrat, Zustand) – nur bei „Erweitert“ zu sehen", app.showDiag) { app.updateShowDiag(!app.showDiag) }
         }
@@ -2824,7 +2825,7 @@ internal const val AREA_SYSTEM = "System & Info"
  * „Fernsehen“ steht davor (zurück zum Bild), „Erweitert“ dahinter.
  */
 internal val SETTINGS_AREAS = (if (BuildConfig.SELFTEST) listOf(AREA_SELFTEST) else emptyList()) + listOf(
-    "Suchen", "Playlists", AREA_LISTS, "Start", "Live-TV", "Filme & Serien", "Downloads", "Bild & Ton",
+    "Suchen", "Playlists", AREA_LISTS, "Start", "Live-TV", "Filme & Serien", "Downloads", "Bild & Ton", "Fußball",
     "Fernbedienung", "Aussehen", "PIN & Kinderschutz", AREA_BACKUP, AREA_SYSTEM,
 )
 
@@ -2842,6 +2843,7 @@ internal fun areaTint(area: String?): androidx.compose.ui.graphics.Color = when 
     "Filme & Serien" -> Tints.Film
     "Downloads" -> Tints.Series
     "Bild & Ton" -> Tints.Sky
+    "Fußball" -> Tints.Green
     "Fernbedienung" -> Tints.Green
     "Aussehen" -> Tints.Rose
     "PIN & Kinderschutz" -> Tints.Orange
@@ -2868,6 +2870,7 @@ private fun areaValue(app: AppController, area: String): String? = when (area) {
     "Filme & Serien" -> "Weiterschauen ${app.vodContinue.size} · Merkliste ${app.vodWatch.size}"
     "Downloads" -> when (val n = de.aze.iptv.data.Downloader.entries.size) { 0 -> "keine"; 1 -> "1 Download"; else -> "$n Downloads" }
     "Bild & Ton" -> app.aspectMode.label + if (app.subtitlesOn) " · Untertitel an" else ""
+    "Fußball" -> if (!app.footballShown) "ausgeblendet" else "Liveticker " + de.aze.iptv.data.LiveTicker.label(app.tickerMode)
     "Fernbedienung" -> if (app.zapInGroup) "Zappen: nur in der Gruppe" else "Zappen: alle Sender"
     "Aussehen" -> app.appStyle.title + " · " + Palette.scheme.name
     "PIN & Kinderschutz" -> (if (app.pinEnabled) "PIN an" else "PIN aus") + if (app.adultFilter) " · Filter an" else " · Filter aus"
@@ -2895,6 +2898,7 @@ private val CATEGORY_HINT = mapOf(
     "Filme & Serien" to "Weiterschauen, Verlauf, Merkliste und Trailer.",
     "Downloads" to "Heruntergeladene Filme und Folgen: ansehen, anhalten, löschen.",
     "Bild & Ton" to "Bildformat und Untertitel. Bild und Ton richten sich sonst nach deinem Gerät.",
+    "Fußball" to "Fußball heute, SkorText, Spiele und Liveticker – zeigen oder ganz ausblenden.",
     "Fernbedienung" to "Zappen und die Infoleiste beim Umschalten.",
     "Aussehen" to "Stil und Farben.",
     "PIN & Kinderschutz" to "PIN für die Einstellungen, gesperrte Sender und Gruppen, Erwachsenen-Filter.",
@@ -2947,6 +2951,7 @@ private val SETTINGS_INDEX = listOf(
     Triple("Lippensynchron (Ton-Bild)", "ton bild synchron lippen verzögerung versatz audio", "Bild & Ton"),
     Triple("Bild-im-Bild", "bild im bild pip kleines fenster handy tablet verlassen", "Bild & Ton"),
     Triple("Untertitel übersetzen", "untertitel übersetzen deutsch sprache englisch türkisch arabisch russisch japanisch chinesisch", "Filme & Serien"),
+    Triple("Fußball & Liveticker ausblenden", "fußball fussball liveticker ticker tor skortext spiele heute ausblenden einblenden", "Fußball"),
     Triple("Zappen in der Gruppe", "zappen umschalten gruppe hoch runter", "Fernbedienung"),
     Triple("Infoleiste beim Umschalten", "infoleiste info leiste sendername anzeigen dauer sekunden", "Fernbedienung"),
     Triple("Infoleiste durchsichtig (Schieber)", "infoleiste durchsichtig transparenz transparent deckend schieber", "Fernbedienung"),
@@ -3045,6 +3050,7 @@ private fun GuideSection() {
 
 /** Symbole links neben den Bereichen */
 private val CATEGORY_ICON = mapOf(
+    "Fußball" to LineIcon.FOOTBALL,
     "Suchen" to LineIcon.SEARCH,
     "Playlists" to LineIcon.PLAYLIST,
     AREA_LISTS to LineIcon.EYE,
@@ -3078,4 +3084,21 @@ internal fun ConfirmDialog(question: String, detail: String, yes: String, danger
         }
     }
     LaunchedEffect(Unit) { runCatching { noFocus.requestFocus() } }
+}
+
+/** Fußball & Liveticker (Aziz 14.12.): eigener Bereich – ab Werk an, aus = überall ausgeblendet */
+@Composable
+private fun FootballSettingsSection(app: AppController) {
+    Section("Fußball & Liveticker", startOpen = true) {
+        TvSwitch(
+            "Fußball zeigen",
+            "„Fußball heute“, SkorText, Spiele und Liveticker – aus = überall ausgeblendet, der Liveticker fragt dann nichts mehr ab",
+            app.footballShown,
+        ) { app.updateFootballShown(!app.footballShown) }
+        if (app.footballShown) TvSwitch(
+            "Liveticker",
+            "Laufende Spiele unten am Rand und Tore als kurze Einblendung",
+            app.tickerMode != de.aze.iptv.data.LiveTicker.OFF,
+        ) { app.updateTickerMode(de.aze.iptv.data.LiveTicker.next(app.tickerMode)) }
+    }
 }

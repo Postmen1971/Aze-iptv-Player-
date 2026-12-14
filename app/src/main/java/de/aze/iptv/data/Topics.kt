@@ -20,7 +20,7 @@ object Topics {
         Triple("partnerschaft", "Partnerschaft", "beziehung partner ehe$ ehen$ ehepaar paare paar$ hochzeit scheidung affare seitensprung fremdgeh swinger partnertausch eifersucht treue relationship couple marriage divorce evlilik iliski bosanma ihanet|sexualitat familie psychologie romantik"),
         Triple("sexualitat", "Sexualität", "sex$ sexual sexuell erotik erotisch lust$ intim swinger partnertausch fetisch bdsm nackt fkk lgbt homosex queer bordell prostitu cinsel erotic|partnerschaft tabu alternativ"),
         Triple("alternativ", "Alternative Lebensformen", "swinger partnertausch polyamor offene beziehung offene ehe aussteiger kommune lebensform lebensmodell lebensweise minimalis nomad vanlife tiny house wohnmobil auswander selbstversorg|gesellschaft partnerschaft tabu"),
-        Triple("tabu", "Gesellschaftliche Tabuthemen", "tabu verbot verboten scham geheim skandal verborgen stigma unaussprech grenzen doppelleben|gesellschaft psychologie"),
+        Triple("tabu", "Gesellschaftliche Tabuthemen", "tabu verbot verboten scham geheim skandal verborgen stigma unaussprech grenzen doppelleben inzest incest ensest|gesellschaft psychologie"),
         Triple("gesellschaft", "Gesellschaft", "gesellschaft sozial soziolog armut obdachlos migration integration rassismus gleichberecht generation jugend alltag schicksal milieu toplum society social|tabu politik psychologie"),
         Triple("psychologie", "Psychologie", "psycho seele trauma depress angst sucht therapie verhalten emotion gefuhl narziss mental manipul psikoloji|gesellschaft medizin"),
         Triple("familie", "Familie", "famil eltern mutter vater kinder geschwister adoption erzieh grossfamilie aile cocuk family|partnerschaft gesellschaft"),
