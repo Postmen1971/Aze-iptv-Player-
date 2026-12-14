@@ -2412,6 +2412,7 @@ if focus_to "QM Entdecken" KEYCODE_DPAD_DOWN 3 || focus_to "QM Entdecken" KEYCOD
     for i in $(seq 1 40); do qhas -F "DISCOVERY_INDEX" && break; sleep 1; done
     note "Deep Discovery" "$(qa | grep -o 'DISCOVERY_INDEX.*' | tail -1)"
     qhas -F "DISCOVERY_INDEX" || fail "Entdecken: Inhalte werden nicht eingelesen"
+    qhas -F "DISCOVERY_FELD fokus" || fail "Entdecken: Suchfeld hat beim Öffnen keinen Fokus"
     adb shell input text "Abenteuer"; sleep 4
     for i in $(seq 1 10); do qhas -F "DISCOVERY_SUCHE „Abenteuer“" && break; sleep 1; done
     note "Deep Discovery Suche" "$(qa | grep -o 'DISCOVERY_SUCHE.*' | tail -1)"

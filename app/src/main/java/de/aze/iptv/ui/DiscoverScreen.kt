@@ -45,6 +45,8 @@ import androidx.compose.ui.unit.sp
 import de.aze.iptv.AppController
 import de.aze.iptv.Discovery
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import androidx.compose.ui.focus.onFocusChanged
 
 /** Suchbegriffe und geöffnete Titel nur im Test-Build protokollieren – im echten Build bleibt nichts davon stehen (Aziz 14.12.) */
 private fun dLog(msg: String) { if (de.aze.iptv.BuildConfig.TEST_HOOKS) qaLog(msg) }
@@ -63,13 +65,22 @@ fun DiscoverScreen(app: AppController, onOpenVod: (Boolean) -> Unit, onClose: ()
     var progress by remember { mutableStateOf("Inhalte werden eingelesen …") }
     var groups by remember { mutableStateOf<List<Discovery.Group>?>(null) }
     val field = remember { FocusRequester() }
+    var fieldFocused by remember { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
     val adult = app.discoverAdult
 
     androidx.compose.runtime.DisposableEffect(Unit) { Discovery.opened(); onDispose { Discovery.closed() } }
     LaunchedEffect(Unit) {
         qaLog("DISCOVERY auf")
-        runCatching { field.requestFocus() }
+        // Das Schnellmenü gibt den Fokus beim Schließen erst einen Moment später ab → Suchfeld mehrmals anfordern
+        launch {
+            repeat(8) {
+                androidx.compose.runtime.withFrameNanos { }
+                delay(120)
+                if (fieldFocused) return@launch
+                runCatching { field.requestFocus() }
+            }
+        }
         entries = Discovery.index(app) { progress = it }
     }
     // suchen, sobald man kurz nicht tippt (oder mit „Suchen“ auf der Tastatur)
@@ -103,7 +114,8 @@ fun DiscoverScreen(app: AppController, onOpenVod: (Boolean) -> Unit, onClose: ()
                     focusedTextColor = Palette.Text, unfocusedTextColor = Palette.Text,
                     focusedBorderColor = Tints.Series, unfocusedBorderColor = Palette.Line, cursorColor = Tints.Series,
                 ),
-                modifier = Modifier.fillMaxWidth().focusRequester(field),
+                modifier = Modifier.fillMaxWidth().focusRequester(field)
+                    .onFocusChanged { fieldFocused = it.isFocused; if (it.isFocused) qaLog("DISCOVERY_FELD fokus") },
             )
             // Nur der Schalter – keine Vorschläge, kein „Zuletzt gesucht“: Stichworte gibt Aziz selbst ein, niemand soll
             // daraus etwas schließen können (Aziz 14.12.)
