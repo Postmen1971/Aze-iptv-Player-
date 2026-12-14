@@ -52,8 +52,8 @@ import kotlinx.coroutines.withContext
  */
 @Composable
 internal fun LiveTickerLayer(app: AppController, showBar: Boolean, showGoal: Boolean, lift: Boolean, modifier: Modifier = Modifier, onOpen: (de.aze.iptv.data.TodayMatch) -> Unit = {}) {
-    // Fußball in den Einstellungen ausgeblendet (Aziz 14.12.) → Liveticker aus, fragt nichts ab
-    val mode = if (app.footballShown) app.tickerMode else LiveTicker.OFF
+    // eigener Schalter (Aziz 14.12.): unabhängig von „Fußball heute“
+    val mode = app.tickerMode
     val goals = remember { mutableStateListOf<LiveTicker.Goal>() }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
 

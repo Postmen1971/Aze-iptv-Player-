@@ -2870,7 +2870,7 @@ private fun areaValue(app: AppController, area: String): String? = when (area) {
     "Filme & Serien" -> "Weiterschauen ${app.vodContinue.size} · Merkliste ${app.vodWatch.size}"
     "Downloads" -> when (val n = de.aze.iptv.data.Downloader.entries.size) { 0 -> "keine"; 1 -> "1 Download"; else -> "$n Downloads" }
     "Bild & Ton" -> app.aspectMode.label + if (app.subtitlesOn) " · Untertitel an" else ""
-    "Fußball" -> if (!app.footballShown) "ausgeblendet" else "Liveticker " + de.aze.iptv.data.LiveTicker.label(app.tickerMode)
+    "Fußball" -> "Fußball heute " + (if (app.footballShown) "an" else "aus") + " · Liveticker " + de.aze.iptv.data.LiveTicker.label(app.tickerMode)
     "Fernbedienung" -> if (app.zapInGroup) "Zappen: nur in der Gruppe" else "Zappen: alle Sender"
     "Aussehen" -> app.appStyle.title + " · " + Palette.scheme.name
     "PIN & Kinderschutz" -> (if (app.pinEnabled) "PIN an" else "PIN aus") + if (app.adultFilter) " · Filter an" else " · Filter aus"
@@ -2898,7 +2898,7 @@ private val CATEGORY_HINT = mapOf(
     "Filme & Serien" to "Weiterschauen, Verlauf, Merkliste und Trailer.",
     "Downloads" to "Heruntergeladene Filme und Folgen: ansehen, anhalten, löschen.",
     "Bild & Ton" to "Bildformat und Untertitel. Bild und Ton richten sich sonst nach deinem Gerät.",
-    "Fußball" to "Fußball heute, SkorText, Spiele und Liveticker – zeigen oder ganz ausblenden.",
+    "Fußball" to "„Fußball heute“ und der Liveticker – jedes für sich an- oder ausschalten.",
     "Fernbedienung" to "Zappen und die Infoleiste beim Umschalten.",
     "Aussehen" to "Stil und Farben.",
     "PIN & Kinderschutz" to "PIN für die Einstellungen, gesperrte Sender und Gruppen, Erwachsenen-Filter.",
@@ -3090,14 +3090,15 @@ internal fun ConfirmDialog(question: String, detail: String, yes: String, danger
 @Composable
 private fun FootballSettingsSection(app: AppController) {
     Section("Fußball & Liveticker", startOpen = true) {
+        // zwei getrennte Schalter (Aziz 14.12.): manche wollen das eine, aber nicht das andere
         TvSwitch(
-            "Fußball zeigen",
-            "„Fußball heute“, SkorText, Spiele und Liveticker – aus = überall ausgeblendet, der Liveticker fragt dann nichts mehr ab",
+            "Fußball heute",
+            "„Fußball heute“, SkorText und Spiele – aus = nicht im Seitenmenü und nicht im Schnellmenü",
             app.footballShown,
         ) { app.updateFootballShown(!app.footballShown) }
-        if (app.footballShown) TvSwitch(
+        TvSwitch(
             "Liveticker",
-            "Laufende Spiele unten am Rand und Tore als kurze Einblendung",
+            "Tore als kurze Einblendung – aus = fragt nichts ab und steht nicht im Schnellmenü",
             app.tickerMode != de.aze.iptv.data.LiveTicker.OFF,
         ) { app.updateTickerMode(de.aze.iptv.data.LiveTicker.next(app.tickerMode)) }
     }

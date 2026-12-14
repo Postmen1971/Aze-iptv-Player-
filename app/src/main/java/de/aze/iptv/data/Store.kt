@@ -553,7 +553,8 @@ class Store(context: Context) {
 
     /** Liveticker: 0 aus, 1 nur Tore, 2 an (Aziz 12.12.) */
     var tickerMode: Int
-        get() = prefs.getInt("tickerMode", 0)
+        // ab Werk an (Aziz 14.12.); im Test-Build aus, damit keine Tor-Einblendungen die Tests stören
+        get() = prefs.getInt("tickerMode", if (de.aze.iptv.BuildConfig.TEST_HOOKS) 0 else 1)
         set(v) = prefs.edit().putInt("tickerMode", v).apply()
     /** Sortierung der Film-/Serien-Kacheln (Aziz 13.12.): 0 Anbieter, 1 Neueste, 2 Bewertung */
     var vodSort: Int
