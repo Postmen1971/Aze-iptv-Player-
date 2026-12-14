@@ -46,11 +46,8 @@ import de.aze.iptv.AppController
 import de.aze.iptv.Discovery
 import kotlinx.coroutines.delay
 
-/** Themen zum Antippen, wenn noch nichts gesucht wurde */
-private val SUGGEST = listOf(
-    "True Crime", "Geschichte", "Wissenschaft", "Psychologie", "Gesellschaftliche Tabuthemen",
-    "Alternative Lebensformen", "Natur und Tiere", "Weltall", "Krieg", "Familie",
-)
+/** Suchbegriffe und geöffnete Titel nur im Test-Build protokollieren – im echten Build bleibt nichts davon stehen (Aziz 14.12.) */
+private fun dLog(msg: String) { if (de.aze.iptv.BuildConfig.TEST_HOOKS) qaLog(msg) }
 
 /**
  * AZE Deep Discovery (Aziz 14.12.): Themensuche über Programmzeitschrift, Filme und Serien aller Playlists.
@@ -82,8 +79,7 @@ fun DiscoverScreen(app: AppController, onOpenVod: (Boolean) -> Unit, onClose: ()
         if (asked.length < 2) { groups = null; return@LaunchedEffect }
         val g = Discovery.search(e, asked, adult)
         groups = g
-        app.rememberDiscover(asked)
-        qaLog("DISCOVERY_SUCHE „$asked“: " + g.joinToString(" | ") { it.title + " " + it.hits.size })
+        dLog("DISCOVERY_SUCHE „$asked“: " + g.joinToString(" | ") { it.title + " " + it.hits.size })
     }
 
     Box(Modifier.fillMaxSize().background(Palette.Ground.copy(alpha = 0.97f))) {
@@ -109,22 +105,14 @@ fun DiscoverScreen(app: AppController, onOpenVod: (Boolean) -> Unit, onClose: ()
                 ),
                 modifier = Modifier.fillMaxWidth().focusRequester(field),
             )
-            // Schalter + zuletzt gesucht bzw. Themen-Vorschläge
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(vertical = 2.dp)) {
-                item(key = "adult") {
-                    Chip(if (adult) "Erwachsene: an" else "Erwachsene: aus", Tints.Orange, "D Erwachsene") { app.toggleDiscoverAdult(); qaLog("DISCOVERY_ERWACHSENE ${app.discoverAdult}") }
-                }
-                val recent = app.discoverRecent
-                if (recent.isNotEmpty()) {
-                    items(recent, key = { "r:$it" }) { r -> Chip(r, Tints.Sky, "D Zuletzt $r") { query = r; asked = r } }
-                    item(key = "clear") { Chip("Verlauf löschen", Palette.Error, "D Verlauf löschen") { app.clearDiscoverRecent() } }
-                } else items(SUGGEST, key = { "s:$it" }) { s -> Chip(s, Tints.Sky, "D Thema $s") { query = s; asked = s } }
-            }
+            // Nur der Schalter – keine Vorschläge, kein „Zuletzt gesucht“: Stichworte gibt Aziz selbst ein, niemand soll
+            // daraus etwas schließen können (Aziz 14.12.)
+            Row { Chip(if (adult) "Erwachsene: an" else "Erwachsene: aus", Tints.Orange, "D Erwachsene") { app.toggleDiscoverAdult() } }
             val g = groups
             Text(
                 when {
                     entries == null -> progress
-                    asked.length < 2 -> "${entries!!.size} Inhalte durchsuchbar. Tippe ein Thema, z. B. „Dokus über Paare“ oder „Osmanische Geschichte“."
+                    asked.length < 2 -> "${entries!!.size} Inhalte durchsuchbar. Gib ein Stichwort oder Thema ein."
                     g == null -> "Suche …"
                     g.isEmpty() -> "Nichts Passendes gefunden." + if (!adult) " (Erwachsenen-Inhalte sind ausgeschlossen.)" else ""
                     else -> "${g.sumOf { it.hits.size }} Treffer – sortiert nach Übereinstimmung"
@@ -149,7 +137,7 @@ fun DiscoverScreen(app: AppController, onOpenVod: (Boolean) -> Unit, onClose: ()
 
 private fun open(app: AppController, h: Discovery.Hit, onOpenVod: (Boolean) -> Unit, onClose: () -> Unit) {
     val e = h.e
-    qaLog("DISCOVERY_OEFFNET ${e.kind} ${e.title}")
+    dLog("DISCOVERY_OEFFNET ${e.kind} ${e.title}")
     when {
         e.ref != null -> { app.pendingVodReturn = e.ref; onOpenVod(e.ref.series) }
         e.channel != null -> {
@@ -188,7 +176,7 @@ private fun HitCard(h: Discovery.Hit, onClick: () -> Unit) {
     val ctx = LocalContext.current
     val now = System.currentTimeMillis()
     val tint = when (e.kind) { Discovery.TV -> Tints.Live; Discovery.FILM -> Tints.Film; else -> Tints.Series }
-    Focusable(onClick = onClick, qaName = "DH ${e.title}") { focused ->
+    Focusable(onClick = onClick, qaName = if (de.aze.iptv.BuildConfig.TEST_HOOKS) "DH ${e.title}" else null) { focused ->
         Row(
             Modifier.width(320.dp).height(132.dp)
                 .then(if (focused) Modifier.focusGlow(RoundedCornerShape(14.dp), tint) else Modifier.background(Palette.Panel.copy(alpha = 0.85f), RoundedCornerShape(14.dp)))

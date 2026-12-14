@@ -1531,15 +1531,8 @@ class AppController(context: Context, outerScope: CoroutineScope) : de.aze.iptv.
     }
 
     /** Liveticker (Aziz 12.12.): aus / nur Tore / an – im Schnellmenü umschaltbar */
-    /** Deep Discovery: zuletzt gesuchte Themen (höchstens 8) und Erwachsenen-Inhalte ja/nein */
-    var discoverRecent by mutableStateOf(store.discoverRecent)
-        private set
-    fun rememberDiscover(q: String) {
-        val t = q.trim(); if (t.length < 2) return
-        discoverRecent = (listOf(t) + discoverRecent.filterNot { it.equals(t, true) }).take(8)
-        store.discoverRecent = discoverRecent
-    }
-    fun clearDiscoverRecent() { discoverRecent = emptyList(); store.discoverRecent = emptyList() }
+    /** Deep Discovery: Erwachsenen-Inhalte ja/nein. Suchbegriffe werden NICHT gespeichert (Aziz 14.12.) */
+    init { store.discoverRecent = emptyList() } // früher gespeicherte Suchen löschen
     var discoverAdult by mutableStateOf(store.discoverAdult)
         private set
     fun toggleDiscoverAdult() { discoverAdult = !discoverAdult; store.discoverAdult = discoverAdult }
