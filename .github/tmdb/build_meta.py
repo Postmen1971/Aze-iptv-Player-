@@ -16,6 +16,8 @@ PL = os.environ.get('AZE_PLAYLIST', '').strip()
 OLD = sys.argv[1] if len(sys.argv) > 1 else 'old.tsv.gz'
 OUT = sys.argv[2] if len(sys.argv) > 2 else 'tmdb_meta.tsv.gz'
 MAX_NEW = int(os.environ.get('MAX_NEW', '60000'))
+# wie die App (Http.USER_AGENT) – manche Anbieter lassen nur Player-Kennungen durch
+UA = 'VLC/3.0.20 LibVLC/3.0.20'
 ADULT = re.compile(r'(?i)(xxx|adult|erotik|erotic|18\+|porn)')
 
 def note(msg): print(msg, flush=True)
@@ -31,7 +33,7 @@ def creds(pl):
 def get(url, tries=3, timeout=60):
     for i in range(tries):
         try:
-            req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0 AZE-IPTV-Meta'})
+            req = urllib.request.Request(url, headers={'User-Agent': UA})
             with urllib.request.urlopen(req, timeout=timeout) as r:
                 return json.loads(r.read().decode('utf-8', 'replace'))
         except Exception as e:
@@ -46,7 +48,9 @@ def catalog():
         try:
             out += catalog_one(line)
         except Exception as e:
-            note(f'Playlist {n}: nicht lesbar ({type(e).__name__}) – übersprungen')
+            code = getattr(e, 'code', None)
+            why = getattr(e, 'reason', None)
+            note(f'Playlist {n}: nicht lesbar ({type(e).__name__} {code or ""} {why or ""}) – übersprungen')
     return out
 
 def catalog_one(pl):

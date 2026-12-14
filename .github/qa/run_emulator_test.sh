@@ -2282,12 +2282,13 @@ if focus_to "QM Liveticker" KEYCODE_DPAD_RIGHT 8; then
   adb shell input keyevent KEYCODE_BACK; sleep 1   # Menü schließt sich sonst nach 6 s selbst
   ab=$(count "TICKER_ABFRAGE"); sleep 10
   [ "$(count "TICKER_ABFRAGE")" -eq "$ab" ] || fail "Liveticker: fragt nach dem Ausschalten weiter ab"
-  adb shell input keyevent --longpress KEYCODE_DPAD_CENTER; sleep 2
-  if focus_to "QM Liveticker" KEYCODE_DPAD_RIGHT 8; then
-    adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 1.5
-    [ "$(count "TICKER an")" -gt "$n2" ] || fail "Liveticker: Schnellmenü schaltet nicht wieder an"
-    adb shell input keyevent KEYCODE_BACK; sleep 1
-  else fail "Liveticker: beim zweiten Öffnen nicht erreichbar"; fi
+  # Aziz 14.12.: ist der Liveticker aus, steht er NICHT mehr im Schnellmenü (wieder an nur in den Einstellungen)
+  adb shell input keyevent --longpress KEYCODE_DPAD_CENTER; sleep 2.5
+  qhas -F "POS QM Ton|" || note "Liveticker" "Schnellmenü beim zweiten Öffnen nicht gesehen"
+  nq=$(count "POS QM Liveticker|")
+  sleep 1
+  qa | tail -60 | grep -qF "POS QM Liveticker|" && fail "Liveticker: steht ausgeschaltet noch im Schnellmenü"
+  adb shell input keyevent KEYCODE_BACK; sleep 1
 else fail "Liveticker: „Liveticker“ im Schnellmenü nicht erreichbar ($(qa | grep -o 'FOCUS .*' | tail -1))"; fi
 adb shell wm size reset; adb shell wm density reset
 alive || fail "Test 31: App nicht mehr da"
