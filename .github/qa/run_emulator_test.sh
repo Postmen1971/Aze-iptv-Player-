@@ -2420,7 +2420,8 @@ if focus_to "QM Entdecken" KEYCODE_DPAD_DOWN 3 || focus_to "QM Entdecken" KEYCOD
     shot "test36-entdecken"
     # Erwachsene bleiben aus, bis man sie einschaltet
     qhas -F "POS D Erwachsene|" || fail "Entdecken: Schalter „Erwachsene“ fehlt"
-    # ersten Treffer öffnen
+    # ersten Treffer öffnen: Enter („Suchen“ auf der Tastatur) schließt die Tastatur und geht nach unten
+    adb shell input keyevent KEYCODE_ENTER; sleep 2
     for i in 1 2 3 4 5 6; do qa | grep -o "FOCUS .*" | tail -1 | grep -q "^FOCUS DH " && break; adb shell input keyevent KEYCODE_DPAD_DOWN; sleep 1; done
     if qa | grep -o "FOCUS .*" | tail -1 | grep -q "^FOCUS DH "; then
       no=$(count "DISCOVERY_OEFFNET")

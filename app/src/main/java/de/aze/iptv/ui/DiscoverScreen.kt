@@ -67,6 +67,7 @@ fun DiscoverScreen(app: AppController, onOpenVod: (Boolean) -> Unit, onClose: ()
     val field = remember { FocusRequester() }
     var fieldFocused by remember { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     val adult = app.discoverAdult
 
     androidx.compose.runtime.DisposableEffect(Unit) { Discovery.opened(); onDispose { Discovery.closed() } }
@@ -109,7 +110,8 @@ fun DiscoverScreen(app: AppController, onOpenVod: (Boolean) -> Unit, onClose: ()
                 singleLine = true,
                 placeholder = { Text("Was möchtest du entdecken?", color = Palette.TextMuted) },
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { asked = query.trim(); focusManager.moveFocus(FocusDirection.Down) }),
+                // „Suchen“/Enter auf der Tastatur: Tastatur zu, weiter nach unten zu den Treffern
+                keyboardActions = KeyboardActions(onSearch = { asked = query.trim(); keyboard?.hide(); focusManager.moveFocus(FocusDirection.Down) }),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedTextColor = Palette.Text, unfocusedTextColor = Palette.Text,
                     focusedBorderColor = Tints.Series, unfocusedBorderColor = Palette.Line, cursorColor = Tints.Series,
