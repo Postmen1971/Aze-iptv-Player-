@@ -39,7 +39,18 @@ def get(url, tries=3, timeout=60):
             time.sleep(2 + 3 * i)
 
 def catalog():
-    host, user, pw = creds(PL)
+    """Alle Playlists aus dem Secret – eine je Zeile (Aziz 14.12.: zwei Playlists)."""
+    out = []
+    lines = [l.strip() for l in PL.splitlines() if l.strip() and not l.strip().startswith('#')]
+    for n, line in enumerate(lines, 1):
+        try:
+            out += catalog_one(line)
+        except Exception as e:
+            note(f'Playlist {n}: nicht lesbar ({type(e).__name__}) – übersprungen')
+    return out
+
+def catalog_one(pl):
+    host, user, pw = creds(pl)
     base = f"{host}/player_api.php?username={urllib.parse.quote(user)}&password={urllib.parse.quote(pw)}"
     out = []
     for series, cats_a, items_a in ((False, 'get_vod_categories', 'get_vod_streams'), (True, 'get_series_categories', 'get_series')):
