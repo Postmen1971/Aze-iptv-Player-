@@ -2434,6 +2434,23 @@ else fail "Entdecken: Eintrag im Schnellmenü fehlt ($(qa | grep -o 'FOCUS .*' |
 alive || fail "Test 36: App nicht mehr da"
 hang_check "Deep Discovery" "$T36"
 
+log "== Test 37: VLC – verlassene Sender werden erst im Hintergrund angehalten (kein „App reagiert nicht“)"
+T37=$(date +%H:%M:%S)
+nv=$(count "FIRST_FRAME_VLC"); na=$(count "VLC_ABBAU")
+adb shell am start -S -n $PKG/.MainActivity --es aze_test_device tv --es aze_test_engine vlc >/dev/null
+for i in $(seq 1 25); do [ "$(count "FIRST_FRAME_VLC")" -gt "$nv" ] && break; sleep 1; done
+if [ "$(count "FIRST_FRAME_VLC")" -gt "$nv" ]; then
+  for k in KEYCODE_CHANNEL_UP KEYCODE_CHANNEL_UP KEYCODE_CHANNEL_DOWN KEYCODE_CHANNEL_UP; do adb shell input keyevent $k; sleep 4; done
+  sleep 4
+  note "VLC-Abbau" "$(qa | grep -o 'VLC_ABBAU.*' | tail -3 | tr '\n' ' ')"
+  [ "$(count "VLC_ABBAU")" -ge $((na+3)) ] || fail "VLC: verlassene Sender werden nicht im Hintergrund angehalten ($(count "VLC_ABBAU") Abbau)"
+  qa | grep -o 'VLC_ABBAU.*' | tail -4 | grep -q "zu lange" && note "VLC-Abbau" "einmal länger als 4 s"
+  shot "test37-vlc"
+else note "VLC-Abbau" "kein VLC-Bild im Emulator – übersprungen"; fi
+alive || fail "Test 37: App nicht mehr da"
+hang_check "VLC umschalten" "$T37"
+adb shell am start -S -n $PKG/.MainActivity --es aze_test_device tv --es aze_test_engine auto >/dev/null; sleep 4
+
 log "== Absturz-Prüfung"
 alive || fail "App ist am Ende nicht mehr da"
 if adb logcat -d -b crash | grep -q "$PKG"; then

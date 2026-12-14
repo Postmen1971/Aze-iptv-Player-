@@ -183,6 +183,10 @@ class MainActivity : ComponentActivity() {
                 app.updateTickerMode(intent.getIntExtra("aze_test_ticker_mode", 2))
             }
             if (intent?.hasExtra("aze_test_quickstyle") == true) app.updateQuickStyle(intent.getIntExtra("aze_test_quickstyle", 0))
+            // Test: Abspielprogramm erzwingen (vlc / media3 / auto) – für den VLC-Abbau-Test (Aziz 14.12.)
+            intent?.getStringExtra("aze_test_engine")?.let { e ->
+                app.updateEngine(when (e) { "vlc" -> de.aze.iptv.player.PlayerEngine.VLC; "media3" -> de.aze.iptv.player.PlayerEngine.MEDIA3; else -> de.aze.iptv.player.PlayerEngine.AUTO })
+            }
             // „Zuletzt gesehen“ testen: einschalten, 5 s, leere Liste
             if (intent?.getBooleanExtra("aze_test_recent", false) == true) {
                 app.updateRecentEnabled(false)
