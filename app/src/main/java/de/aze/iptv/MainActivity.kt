@@ -124,6 +124,17 @@ class MainActivity : ComponentActivity() {
                 de.aze.iptv.data.HangLog.add(
                     "APP_ENDE um $at: $reason · ${info.description.orEmpty().take(140)} · Speicher ${info.rss / 1024} MB · Wichtigkeit ${info.importance}",
                 )
+                // „Reagierte nicht“ (Aziz 14.12.): Android hebt auf, woran der Haupt-Thread hing → die wichtigsten Zeilen
+                // ins Protokoll, damit die Ursache beim nächsten Mal feststeht (keine Inhalte, nur Programmstellen)
+                if (info.reason == android.app.ApplicationExitInfo.REASON_ANR) runCatching {
+                    val text = info.traceInputStream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                    val main = text.substringAfter("\"main\"", "").lineSequence().drop(1)
+                        .takeWhile { it.isNotBlank() }
+                        .map { it.trim() }
+                        .filter { it.startsWith("at ") || it.startsWith("native:") || it.startsWith("- waiting") || it.startsWith("- locked") || it.startsWith("#") }
+                        .take(18).toList()
+                    if (main.isNotEmpty()) de.aze.iptv.data.HangLog.add("ANR_HAUPTFADEN " + main.joinToString(" | ").take(1800))
+                }
             }
         }
 

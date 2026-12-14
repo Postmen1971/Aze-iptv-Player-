@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -596,9 +597,20 @@ fun PlayerScreen(
                 qaLog("NOTBREMSE ${gap}s ${app.current?.channel?.name} (Versuch $brakeTries, Wächter-Eingriffe $watchdogRestarts) | $snap")
                 lastRestartEr = nowEr
                 frozen = 0; starved = 0; jump = 0; stallSec = 0; healthy = 0; gap = 0
-                verdictAt = 0
-                fullRestart[0] = true
-                restartTick++
+                if (brakeTries == 1 && key != null) {
+                    // Aziz 14.12. (Protokoll): nach der Notbremse half erst das LEICHTE Neuverbinden des Wächters 10 s
+                    // später – innerhalb von 1 s. Darum erster Versuch jetzt gleich leicht (gleiche Adresse, letztes Bild
+                    // bleibt), erst der zweite startet den Sender komplett neu.
+                    verdictAt = nowEr; verdictKind = "NOTBREMSE"; verdictKey = key
+                    keepFrame(true)
+                    player.stop()
+                    preparedAt = System.currentTimeMillis()
+                    player.prepare()
+                } else {
+                    verdictAt = 0
+                    fullRestart[0] = true
+                    restartTick++
+                }
                 continue
             }
             // Stehendes Bild bei laufendem Player: 6 s (bewährt) oder 4 s (Schalter unter Einstellungen → System)
@@ -649,6 +661,9 @@ fun PlayerScreen(
     var search by remember { mutableStateOf(false) }
     // AZE Deep Discovery (Aziz 14.12.): Themensuche über TV, Filme und Serien
     var discover by remember { mutableStateOf(false) }
+    // VLC-Bilder: aktueller Sender + verlassene, die gerade im Hintergrund angehalten werden
+    val vlcSlots = remember { androidx.compose.runtime.mutableStateListOf<VlcSlot>() }
+    val vlcSlotSerial = remember { intArrayOf(0) }
     var ytError by remember { mutableStateOf<String?>(null) }
     // Fußball-Videotext (SkorText) als Ebene über dem Programm
     var teletext by remember { mutableStateOf(false) }
@@ -1395,6 +1410,41 @@ fun PlayerScreen(
         val ytUrl = app.current?.channel?.url?.takeIf { YouTube.isYouTube(it) }
         // Vorschau: Rest des Bildschirms ruhig dunkel
         if (preview) Box(Modifier.fillMaxSize().background(Palette.Ground))
+        // VLC (Aziz 14.12.): verlassene Sender erst im Hintergrund anhalten, dann entfernen – das Entfernen einer
+        // VLC-Bildfläche, die noch ein 4K-Bild ausgibt, blockierte die App („App reagierte nicht“ nach TRT 4K)
+        val vlcWanted = if (useVlc && !multiView && ytUrl == null && !inBackground) resolvedUrl?.let { (currentKey ?: "") to it } else null
+        LaunchedEffect(vlcWanted) {
+            val id = vlcWanted?.let { it.first + "|" + it.second }
+            for (i in vlcSlots.indices) if (!vlcSlots[i].retired && vlcSlots[i].id != id) vlcSlots[i] = vlcSlots[i].copy(retired = true)
+            if (vlcWanted != null && id != null && vlcSlots.none { it.id == id && !it.retired }) {
+                vlcSlotSerial[0]++
+                vlcSlots.add(VlcSlot(id + "#" + vlcSlotSerial[0], id, vlcWanted.second))
+            }
+        }
+        for (slot in vlcSlots.toList()) key(slot.uid) {
+            VlcVideo(
+                            url = slot.url,
+                            cachingMs = level.vlcCachingMs(),
+                            aspect = aspect,
+                            handle = vlcHandle,
+                            audioDelayMs = syncMs,
+                            volume = de.aze.iptv.player.ChannelVolume.vlcVolume(app.volumeFor(currentKey)),
+                            onFirstFrame = { noPicture = false; retries = 0 },
+                            modifier = if (slot.retired) Modifier.size(1.dp) else if (preview) previewModifier else Modifier.fillMaxSize(),
+                    retired = slot.retired,
+                    onRetired = { vlcSlots.removeAll { it.uid == slot.uid } },
+                            onError = {
+                                noPicture = true
+                                // Portal-Link abgelaufen? Neuen anfordern.
+                                if (currentKey != null && StalkerClient.isStalker(currentKey) && retries < 5) {
+                                    retries++
+                                    // als retryJob: schaltet man vorher um, wird er abgebrochen (sonst traf er den neuen Sender)
+                                    retryJob?.cancel()
+                                    retryJob = scope.launch { delay(3_000); relinkTick++ }
+                                }
+                            },
+                        )
+        }
         if (multiView) {
             // Multi-View zeigt eigene Bilder – hier kein zweiter Player (YouTube/VLC)
         } else if (ytUrl != null) {
@@ -1409,31 +1459,7 @@ fun PlayerScreen(
                 )
             }
         } else if (useVlc) {
-            val vlcUrl = resolvedUrl
-            if (!inBackground && vlcUrl != null) {
-                key(currentKey, vlcUrl) {
-                    VlcVideo(
-                        url = vlcUrl,
-                        cachingMs = level.vlcCachingMs(),
-                        aspect = aspect,
-                        handle = vlcHandle,
-                        audioDelayMs = syncMs,
-                        volume = de.aze.iptv.player.ChannelVolume.vlcVolume(app.volumeFor(currentKey)),
-                        onFirstFrame = { noPicture = false; retries = 0 },
-                        modifier = if (preview) previewModifier else Modifier.fillMaxSize(),
-                        onError = {
-                            noPicture = true
-                            // Portal-Link abgelaufen? Neuen anfordern.
-                            if (currentKey != null && StalkerClient.isStalker(currentKey) && retries < 5) {
-                                retries++
-                                // als retryJob: schaltet man vorher um, wird er abgebrochen (sonst traf er den neuen Sender)
-                                retryJob?.cancel()
-                                retryJob = scope.launch { delay(3_000); relinkTick++ }
-                            }
-                        },
-                    )
-                }
-            }
+            // VLC wird weiter oben gezeichnet (eigene Liste, siehe vlcSlots)
         } else key(if (afrOn || afr50On) displayWatch.surfaceTick else 0) {
             // Nach einem Frequenzwechsel die Bildfläche neu anlegen: manche Geräte lassen die alte stehen (Standbild)
             AndroidView(
@@ -1963,3 +1989,6 @@ internal fun ZapBar(app: AppController, cur: de.aze.iptv.data.NumberedChannel, q
         Text(hm.format(java.util.Date(now)), color = Palette.Text, fontSize = if (narrow) 20.sp else 26.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false)
     }
 }
+
+/** Ein VLC-Bild: [retired] = Sender verlassen, wird im Hintergrund angehalten und danach entfernt */
+internal data class VlcSlot(val uid: String, val id: String, val url: String, val retired: Boolean = false)

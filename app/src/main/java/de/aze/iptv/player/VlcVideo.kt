@@ -13,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import de.aze.iptv.data.Http
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.delay
 import org.videolan.libvlc.LibVLC
 import org.videolan.libvlc.Media
@@ -67,11 +68,21 @@ fun VlcVideo(
     audioDelayMs: Int = 0,
     /** Lautstärke 0…200 (Lautstärke je Sender, siehe ChannelVolume) */
     volume: Int = 100,
+    /**
+     * Sender wird verlassen (Aziz 14.12.: „App reagierte nicht“ beim Umschalten weg von TRT 4K): erst im Hintergrund
+     * stumm schalten und anhalten, DANN entfernen ([onRetired]). Wird die Bildfläche entfernt, während VLC noch
+     * ein (4K-)Bild ausgibt, wartet Android auf VLC – auf dem Haupt-Thread.
+     */
+    retired: Boolean = false,
+    onRetired: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val delayMs by rememberUpdatedState(audioDelayMs)
     val firstFrame by rememberUpdatedState(onFirstFrame)
     val error by rememberUpdatedState(onError)
+    val isRetired by rememberUpdatedState(retired)
+    /** schon im Hintergrund angehalten → beim Entfernen nur noch freigeben */
+    val stopped = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
     var restart by remember { mutableIntStateOf(0) }
     var failures by remember { mutableIntStateOf(0) }
 
@@ -103,7 +114,13 @@ fun VlcVideo(
             }
         }
         onDispose {
-            handle.player = null
+            if (handle.player === mp) handle.player = null
+            if (stopped.get()) {
+                // schon angehalten: Bildfläche lösen geht jetzt schnell
+                runCatching { mp.detachViews() }
+                VlcEngine.releaseOnly(mp)
+                return@onDispose
+            }
             runCatching {
                 mp.setEventListener(null)
                 mp.detachViews()
@@ -118,7 +135,22 @@ fun VlcVideo(
         }
     }
 
+    // Verlassen: im Hintergrund stumm + anhalten (höchstens 4 s warten), dann darf die Fläche weg
+    LaunchedEffect(retired) {
+        if (!retired) return@LaunchedEffect
+        if (handle.player === mp) handle.player = null
+        runCatching { mp.setEventListener(null) }
+        val t0 = System.currentTimeMillis()
+        val ok = kotlinx.coroutines.withTimeoutOrNull(4_000) {
+            kotlinx.coroutines.withContext(VlcEngine.dispatcher) { runCatching { mp.setVolume(0); mp.stop() } }
+        } != null
+        if (ok) stopped.set(true)
+        de.aze.iptv.ui.qaLog("VLC_ABBAU ${System.currentTimeMillis() - t0} ms${if (ok) "" else " (zu lange, trotzdem entfernt)"}")
+        onRetired()
+    }
+
     LaunchedEffect(url, cachingMs, restart) {
+        if (retired) return@LaunchedEffect
         if (restart > 0) {
             // Neu verbinden: erst schnell (Anbieter mit nur 1 Verbindung geben die alte verzögert frei), dann seltener
             val steps = longArrayOf(2_000, 4_000, 8_000, 15_000)
@@ -136,13 +168,14 @@ fun VlcVideo(
         mp.play()
         runCatching { mp.setVolume(volume) }
     }
-    LaunchedEffect(volume) { runCatching { mp.setVolume(volume) } }
+    LaunchedEffect(volume) { if (!retired) runCatching { mp.setVolume(volume) } }
 
     // VLC-Wächter: Bild war schon da, aber 8 s bewegt sich die Wiedergabe-Zeit nicht mehr (hängt/puffert ohne Daten)
     // → neu verbinden. VLC meldet so einen Hänger sonst nie als Fehler.
     LaunchedEffect(Unit) {
         while (true) {
             delay(1_000)
+            if (isRetired) continue
             val t = lastProgress.get()
             if (t > 0 && System.currentTimeMillis() - t > 8_000) {
                 lastProgress.set(0L)
@@ -181,6 +214,12 @@ object VlcEngine {
     private val releaser = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
         Thread(r, "vlc-release").apply { isDaemon = true }
     }
+
+    /** derselbe Thread als Coroutine-Dispatcher: Anhalten beim Verlassen läuft in derselben Reihe wie Freigaben */
+    val dispatcher by lazy { releaser.asCoroutineDispatcher() }
+
+    /** schon angehalten: nur noch freigeben */
+    fun releaseOnly(mp: MediaPlayer) { releaser.execute { runCatching { mp.release() } } }
 
     fun release(mp: MediaPlayer) {
         releaser.execute {
