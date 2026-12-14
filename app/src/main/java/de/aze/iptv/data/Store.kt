@@ -277,6 +277,10 @@ class Store(context: Context) {
     var multiViewOn: Boolean
         get() = prefs.getBoolean("multiViewOn", true)
         set(v) = prefs.edit().putBoolean("multiViewOn", v).apply()
+    /** „Fußball heute“, SkorText und Liveticker zeigen (Aziz 14.12.: ausblendbar, ab Werk an) */
+    var footballShown: Boolean
+        get() = prefs.getBoolean("footballShown", true)
+        set(v) = prefs.edit().putBoolean("footballShown", v).apply()
 
     /** Schnelles Umschalten (einzelner Wechsel startet nach 60 ms statt 220 ms) – abschaltbar zum Vergleichen */
     var zapFast: Boolean

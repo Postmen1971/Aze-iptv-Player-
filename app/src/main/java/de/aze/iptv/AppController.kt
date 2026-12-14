@@ -1011,6 +1011,16 @@ class AppController(context: Context, outerScope: CoroutineScope) : de.aze.iptv.
         store.multiViewOn = on
     }
 
+    /** Fußball (Fußball heute, SkorText, Spiele, Liveticker) zeigen – aus = überall ausgeblendet, Liveticker fragt nichts ab */
+    var footballShown by mutableStateOf(store.footballShown.also { de.aze.iptv.ui.FootballUi.shown = it })
+        private set
+    fun updateFootballShown(on: Boolean) {
+        footballShown = on
+        store.footballShown = on
+        de.aze.iptv.ui.FootballUi.shown = on
+        de.aze.iptv.ui.qaLog("FUSSBALL_ANZEIGE ${if (on) "an" else "aus"}")
+    }
+
     fun updateShowDiag(on: Boolean) {
         showDiag = on
         store.showDiag = on

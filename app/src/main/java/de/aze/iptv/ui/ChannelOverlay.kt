@@ -860,8 +860,8 @@ internal fun SideMenu(
         add(Triple("Filme", LineIcon.MOVIE, { onVod(false) }))
         add(Triple("Serien", LineIcon.SERIES, { onVod(true) }))
         add(Triple(searchLabel, LineIcon.SEARCH, onSearch))
-        if (onFootball != null) add(Triple("Fußball heute", LineIcon.FOOTBALL, onFootball))
-        if (onSkorText != null) add(Triple("SkorText", LineIcon.SKORTEXT, onSkorText))
+        if (onFootball != null && FootballUi.shown) add(Triple("Fußball heute", LineIcon.FOOTBALL, onFootball))
+        if (onSkorText != null && FootballUi.shown) add(Triple("SkorText", LineIcon.SKORTEXT, onSkorText))
         if (multi) add(Triple("Playlist: $playlistLabel", LineIcon.PLAYLIST, onPlaylist))
     }
     // Handy quer (wenig Höhe): Menü scrollt und ist etwas enger – sonst waren „Einstellungen“ und „App beenden“ nicht erreichbar

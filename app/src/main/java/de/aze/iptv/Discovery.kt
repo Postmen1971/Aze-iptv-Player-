@@ -49,6 +49,12 @@ object Discovery {
 
     private const val TV_HOURS = 72
 
+    /** Speicher sparen (Aziz 14.12.): 5 Minuten nach dem Schließen von „Entdecken“ den Index wieder freigeben */
+    private val handler by lazy { android.os.Handler(android.os.Looper.getMainLooper()) }
+    private val release = Runnable { cache = null; de.aze.iptv.ui.qaLog("DISCOVERY_FREI") }
+    fun opened() = handler.removeCallbacks(release)
+    fun closed() { handler.removeCallbacks(release); handler.postDelayed(release, 5 * 60_000L) }
+
     /** Index bauen (oder den gemerkten nehmen, solange Senderliste, EPG und Playlists gleich sind) */
     suspend fun index(app: AppController, progress: (String) -> Unit = {}): List<Entry> {
         val key = listOf(app.lineup, app.epg, app.vodSources.map { it.id + it.url }, app.vodHidden)

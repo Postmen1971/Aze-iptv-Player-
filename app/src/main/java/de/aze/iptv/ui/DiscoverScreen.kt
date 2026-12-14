@@ -69,6 +69,7 @@ fun DiscoverScreen(app: AppController, onOpenVod: (Boolean) -> Unit, onClose: ()
     val focusManager = LocalFocusManager.current
     val adult = app.discoverAdult
 
+    androidx.compose.runtime.DisposableEffect(Unit) { Discovery.opened(); onDispose { Discovery.closed() } }
     LaunchedEffect(Unit) {
         qaLog("DISCOVERY auf")
         runCatching { field.requestFocus() }

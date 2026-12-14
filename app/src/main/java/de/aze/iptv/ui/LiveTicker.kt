@@ -52,7 +52,8 @@ import kotlinx.coroutines.withContext
  */
 @Composable
 internal fun LiveTickerLayer(app: AppController, showBar: Boolean, showGoal: Boolean, lift: Boolean, modifier: Modifier = Modifier, onOpen: (de.aze.iptv.data.TodayMatch) -> Unit = {}) {
-    val mode = app.tickerMode
+    // Fußball in den Einstellungen ausgeblendet (Aziz 14.12.) → Liveticker aus, fragt nichts ab
+    val mode = if (app.footballShown) app.tickerMode else LiveTicker.OFF
     val goals = remember { mutableStateListOf<LiveTicker.Goal>() }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
 
@@ -178,6 +179,9 @@ private fun GoalCard(g: LiveTicker.Goal, modifier: Modifier) {
         }
     }
 }
+
+/** Fußball sichtbar? (Einstellungen; gesetzt von AppController) – für Menüs ohne AppController */
+internal object FootballUi { var shown by androidx.compose.runtime.mutableStateOf(true) }
 
 /**
  * Spiel-Fenster (Aziz 13.12.): OK auf die Tor-Einblendung → Stand, laufende Minute und – nach Minuten geordnet – wer

@@ -50,13 +50,23 @@ object Topics {
         Triple("fantasy", "Fantasy & Science-Fiction", "fantasy science fiction sci fi scifi zauber magie drache zukunft dystop bilim kurgu|weltall"),
         Triple("western", "Western", "western cowboy|"),
         Triple("doku", "Doku & Reportage", "doku dokument documentary reportage report$ belgesel hintergrund magazin investigat enthull|"),
+        Triple("zeitreise", "Zeitreise & Paralleluniversen", "zeitreise zeitmaschine zeitschleife zeitreisend zeitsprung paralleluniversum parallelwelt multiversum zukunft vergangenheit time travel timetravel zaman yolculugu|fantasy wissenschaft"),
+        Triple("katastrophe", "Katastrophen & Überleben", "katastroph uberleben survival apokalyp weltuntergang erdbeben tsunami sturm hurrikan flugzeugabsturz absturz feuer brand untergang gestrandet felaket deprem disaster|natur action"),
+        Triple("superheld", "Superhelden & Comics", "superheld superhero marvel comic mutant superkraft|action fantasy"),
+        Triple("spionage", "Spionage & Geheimdienst", "spion spionage geheimdienst agent cia kgb bnd mossad verdeckt undercover casus|thriller politik"),
+        Triple("cyber", "Hacker & Digitale Welt", "hacker cyber darknet internet uberwachung datenschutz algorithmus soziale medien siber|technik crime"),
+        Triple("drogen", "Drogen & Sucht", "drogen kokain heroin dealer kartell sucht alkohol uyusturucu drug|crime gesellschaft psychologie"),
+        Triple("maerchen", "Märchen & Sagen", "marchen sage sagen mythen fabel prinzessin hexe zwerg masal fairy|kinder fantasy"),
+        Triple("kampfsport", "Kampfsport", "kampfsport karate kung fu kickbox boxer mma ninja samurai|action sport"),
+        Triple("piraten", "Piraten & Seefahrt", "pirat seefahrt segel schiff kapitan meuterei korsar|abenteuer geschichte"),
+        Triple("abenteuer", "Abenteuer", "abenteuer expedition schatz entdecker dschungel macera adventure|reisen action"),
         Triple("erotik", "Erotik", "erotik erotic porn xxx adult playboy strip|sexualitat"),
     )
 
     private const val KEY = 3
     private val PHRASES = setOf(
         "offene beziehung", "offene ehe", "tiny house", "kalter krieg", "kunstliche intelligenz", "hip hop",
-        "science fiction", "sci fi", "bilim kurgu",
+        "science fiction", "sci fi", "bilim kurgu", "time travel", "zaman yolculugu", "soziale medien", "kung fu",
     )
 
     val all: List<Topic>
@@ -105,11 +115,16 @@ object Topics {
         for (tok in n.split(' ')) {
             if (tok.length < 2) continue
             // Wortanfang
+            var covered = 0
             byKey[tok.take(KEY)]?.forEach { s ->
-                if (if (s.exact) tok == s.text else tok.startsWith(s.text)) found.getOrPut(s.topic) { HashSet() }.add(s.text)
+                if (if (s.exact) tok == s.text else tok.startsWith(s.text)) {
+                    found.getOrPut(s.topic) { HashSet() }.add(s.text)
+                    covered = maxOf(covered, s.text.length)
+                }
             }
-            // zusammengesetzte Wörter: Stamm (ab 5 Buchstaben) mitten im Wort, z. B. „swingerPAARE“, „lebensMODELL“
-            if (tok.length >= 8) for (i in 1..tok.length - 5) {
+            // zusammengesetzte Wörter: Stamm (ab 5 Buchstaben) mitten im Wort, z. B. „swingerPAARE“, „lebensMODELL“ –
+            // aber nicht innerhalb eines schon erkannten Stamms („ZEITREISEn“ ist keine „Reise“)
+            if (tok.length >= 8) for (i in maxOf(1, covered)..tok.length - 5) {
                 byKey[tok.substring(i, i + KEY)]?.forEach { s ->
                     if (!s.exact && s.text.length >= 5 && tok.regionMatches(i, s.text, 0, s.text.length)) found.getOrPut(s.topic) { HashSet() }.add(s.text)
                 }

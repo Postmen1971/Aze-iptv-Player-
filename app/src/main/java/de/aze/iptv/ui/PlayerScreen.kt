@@ -1716,18 +1716,19 @@ fun PlayerScreen(
                     if (key != null) app.updateChannelAspect(key, next) else app.updateAspect(next)
                 },
                 // „Programm“ (EPG zuordnen) entfernt – Aziz 13.12.: braucht er nicht; geht weiter über die Einstellungen (Erweitert)
-                QuickItem("Fußball", "SkorText", LineIcon.FOOTBALL, QuickGroup.WATCH) {
+                // Fußball-Kacheln nur, wenn in den Einstellungen nicht ausgeblendet (Aziz 14.12.)
+                if (app.footballShown) QuickItem("Fußball", "SkorText", LineIcon.FOOTBALL, QuickGroup.WATCH) {
                     quickMenu = false
                     teletext = true
                     skorLoading = teletextWeb == null
-                },
-                QuickItem("Liveticker", de.aze.iptv.data.LiveTicker.label(app.tickerMode), LineIcon.FOOTBALL, QuickGroup.WATCH) {
+                } else null,
+                if (app.footballShown) QuickItem("Liveticker", de.aze.iptv.data.LiveTicker.label(app.tickerMode), LineIcon.FOOTBALL, QuickGroup.WATCH) {
                     app.updateTickerMode(de.aze.iptv.data.LiveTicker.next(app.tickerMode))
-                },
-                QuickItem("Spiele", "heute", LineIcon.CALENDAR, QuickGroup.WATCH) {
+                } else null,
+                if (app.footballShown) QuickItem("Spiele", "heute", LineIcon.CALENDAR, QuickGroup.WATCH) {
                     quickMenu = false
                     football = true
-                },
+                } else null,
                 if (app.multiViewOn) QuickItem("Multi-View", "Beta · 2 Sender", LineIcon.MULTIVIEW, QuickGroup.WATCH) {
                     quickMenu = false
                     mvSecond = null

@@ -1904,6 +1904,7 @@ private fun PlaybackSection(app: AppController, onEditList: () -> Unit, part: In
                 "Im Schnellmenü lässt sich das je Sender auch von Hand umschalten.",
             color = Palette.TextMuted, fontSize = Type.Hint,
         )
+        TvSwitch("Fußball & Liveticker", "„Fußball heute“, SkorText, Spiele und Liveticker – aus = überall ausgeblendet", app.footballShown) { app.updateFootballShown(!app.footballShown) }
         TvSwitch("Multi-View (Beta)", "2 Sender gleichzeitig – jedes Bild ist eine eigene Verbindung; aus = nicht im Schnellmenü", app.multiViewOn) { app.updateMultiViewOn(!app.multiViewOn) }
         if (app.expertMode || app.showDiag) TvSwitch("Fehlersuche-Anzeige", "Messzeile oben links (Bilder/s, Vorrat, Zustand) – nur bei „Erweitert“ zu sehen", app.showDiag) { app.updateShowDiag(!app.showDiag) }
         }

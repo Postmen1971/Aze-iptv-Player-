@@ -42,4 +42,13 @@ class TopicsTest {
         assertTrue("doku" in fp("Belgesel: Osmanlı Tarihi").keys)
         assertTrue("geschichte" in fp("Belgesel: Osmanlı Tarihi").keys)
     }
+
+    @Test fun timeTravelAndMurder() {
+        assertTrue("zeitreise" in fp("Zurück in die Zukunft", "", "Marty reist mit einer Zeitmaschine in die Vergangenheit.").keys)
+        val q = Topics.query("Filme über Zeitreisen")
+        assertTrue("zeitreise" in q.direct)
+        assertNotNull(Topics.match(q, fp("Die Zeitmaschine"), text("Die Zeitmaschine")))
+        assertTrue("crime" in Topics.query("Mord").direct)
+        assertNotNull(Topics.match(Topics.query("Mord"), fp("Tatort: Der Mörder im Haus", "Krimi"), text("Tatort Der Mörder im Haus Krimi")))
+    }
 }
