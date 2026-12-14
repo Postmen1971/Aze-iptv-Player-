@@ -53,6 +53,12 @@ object Topics {
         Triple("erotik", "Erotik", "erotik erotic porn xxx adult playboy strip|sexualitat"),
     )
 
+    private const val KEY = 3
+    private val PHRASES = setOf(
+        "offene beziehung", "offene ehe", "tiny house", "kalter krieg", "kunstliche intelligenz", "hip hop",
+        "science fiction", "sci fi", "bilim kurgu",
+    )
+
     val all: List<Topic>
     private val byKey = HashMap<String, MutableList<Stem>>()
     private val phrases = ArrayList<Stem>()
@@ -79,12 +85,6 @@ object Topics {
         all = list
         index = list.withIndex().associate { it.value.id to it.index }
     }
-
-    private const val KEY = 3
-    private val PHRASES = setOf(
-        "offene beziehung", "offene ehe", "tiny house", "kalter krieg", "kunstliche intelligenz", "hip hop",
-        "science fiction", "sci fi", "bilim kurgu",
-    )
 
     fun label(id: String) = all.getOrNull(index[id] ?: -1)?.label ?: id
     fun idOf(i: Int) = all[i].id

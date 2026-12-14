@@ -69,10 +69,10 @@ class AppController(context: Context, outerScope: CoroutineScope) : de.aze.iptv.
 
     /** Programmzeitschrift; Zuordnung zu den Sendern über tvg-id oder Namen. */
     var epg by mutableStateOf(Epg.EMPTY, referentialEqualityPolicy())
+        private set
     /** Beschreibungen aus der Programmzeitschrift durchgehen (Deep Discovery) */
     suspend fun epgDetails(want: (String, Long) -> Boolean, block: (String, Long, de.aze.iptv.data.ProgrammeDetail) -> Unit) =
         epgRepo.forEachDetail(want, block)
-        private set
     var epgLoading by mutableStateOf(false)
         private set
     /** Eigene (externe) EPG-Quellen, eine Adresse je Zeile gespeichert */
