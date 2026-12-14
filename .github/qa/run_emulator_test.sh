@@ -2400,6 +2400,38 @@ adb shell wm size reset; adb shell wm density reset
 alive || fail "Test 35: App nicht mehr da"
 hang_check "Filme sortieren/ähnlich" "$T35"
 
+log "== Test 36: AZE Deep Discovery – Themensuche über TV, Filme und Serien"
+T36=$(date +%H:%M:%S)
+adb shell am start -S -n $PKG/.MainActivity --es aze_test_device tv --es aze_test_xtream "http://10.0.2.2:8090" >/dev/null; sleep 8
+adb shell input keyevent KEYCODE_PROG_GREEN; sleep 2
+focus_to "QM Ton" KEYCODE_DPAD_UP 2 >/dev/null
+if focus_to "QM Entdecken" KEYCODE_DPAD_DOWN 3 || focus_to "QM Entdecken" KEYCODE_DPAD_RIGHT 3 || focus_to "QM Entdecken" KEYCODE_DPAD_DOWN 14; then
+  nd=$(count "DISCOVERY auf")
+  adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 3
+  if [ "$(count "DISCOVERY auf")" -gt "$nd" ]; then
+    for i in $(seq 1 40); do qhas -F "DISCOVERY_INDEX" && break; sleep 1; done
+    note "Deep Discovery" "$(qa | grep -o 'DISCOVERY_INDEX.*' | tail -1)"
+    qhas -F "DISCOVERY_INDEX" || fail "Entdecken: Inhalte werden nicht eingelesen"
+    adb shell input text "Abenteuer"; sleep 4
+    for i in $(seq 1 10); do qhas -F "DISCOVERY_SUCHE „Abenteuer“" && break; sleep 1; done
+    note "Deep Discovery Suche" "$(qa | grep -o 'DISCOVERY_SUCHE.*' | tail -1)"
+    qa | grep -o 'DISCOVERY_SUCHE „Abenteuer“.*' | tail -1 | grep -q "Filme [1-9]" || fail "Entdecken: „Abenteuer“ findet keine Filme"
+    shot "test36-entdecken"
+    # Erwachsene bleiben aus, bis man sie einschaltet
+    qhas -F "POS D Erwachsene|" || fail "Entdecken: Schalter „Erwachsene“ fehlt"
+    # ersten Treffer öffnen
+    for i in 1 2 3 4 5 6; do qa | grep -o "FOCUS .*" | tail -1 | grep -q "^FOCUS DH " && break; adb shell input keyevent KEYCODE_DPAD_DOWN; sleep 1; done
+    if qa | grep -o "FOCUS .*" | tail -1 | grep -q "^FOCUS DH "; then
+      no=$(count "DISCOVERY_OEFFNET")
+      adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 4
+      [ "$(count "DISCOVERY_OEFFNET")" -gt "$no" ] || fail "Entdecken: OK auf einen Treffer öffnet nichts"
+      shot "test36-geoeffnet"
+    else fail "Entdecken: Treffer mit der Fernbedienung nicht erreichbar ($(qa | grep -o 'FOCUS .*' | tail -1))"; fi
+  else fail "Entdecken: öffnet nicht"; fi
+else fail "Entdecken: Eintrag im Schnellmenü fehlt ($(qa | grep -o 'FOCUS .*' | tail -1))"; fi
+alive || fail "Test 36: App nicht mehr da"
+hang_check "Deep Discovery" "$T36"
+
 log "== Absturz-Prüfung"
 alive || fail "App ist am Ende nicht mehr da"
 if adb logcat -d -b crash | grep -q "$PKG"; then

@@ -1,0 +1,163 @@
+package de.aze.iptv
+
+import de.aze.iptv.data.NumberedChannel
+import de.aze.iptv.data.Topics
+import de.aze.iptv.data.VodLibrary
+import de.aze.iptv.data.VodRef
+import de.aze.iptv.data.VodSearch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
+import kotlin.coroutines.coroutineContext
+
+/**
+ * AZE Deep Discovery (Aziz 14.12.): ein Index über ALLE Inhalte – Programmzeitschrift (jetzt bis 3 Tage), Filme und
+ * Serien aus allen Playlists – mit thematischem Fingerabdruck je Inhalt (siehe [Topics]). Suche nach Themen statt nur
+ * nach Titeln; jeder Treffer sagt, warum er passt. Nur echte, vorhandene Inhalte; fehlende Beschreibung wird angezeigt.
+ * Erwachsenen-Inhalte nur, wenn der Nutzer das in der Suche einschaltet. Alles bleibt auf dem Gerät.
+ * Eigenes Modul: hängt nur lesend an AppController (Senderliste, EPG, Film-Anbieter).
+ */
+object Discovery {
+    const val TV = 0
+    const val FILM = 1
+    const val SERIE = 2
+
+    class Entry(
+        val kind: Int,
+        val title: String,
+        /** Sender bzw. Kategorie · Playlist */
+        val sub: String,
+        val cover: String?,
+        val start: Long,
+        val stop: Long,
+        val fp: Map<String, Float>,
+        /** normalisierter Suchtext (Titel, Kategorie, Beschreibung) */
+        val text: String,
+        val adult: Boolean,
+        val hasDesc: Boolean,
+        val channel: NumberedChannel? = null,
+        val ref: VodRef? = null,
+        val desc: String? = null,
+    )
+
+    class Hit(val e: Entry, val m: Topics.Match)
+    class Group(val title: String, val hits: List<Hit>)
+
+    @Volatile private var cache: Pair<List<Any?>, List<Entry>>? = null
+    @Volatile var building = false
+        private set
+
+    private const val TV_HOURS = 72
+
+    /** Index bauen (oder den gemerkten nehmen, solange Senderliste, EPG und Playlists gleich sind) */
+    suspend fun index(app: AppController, progress: (String) -> Unit = {}): List<Entry> {
+        val key = listOf(app.lineup, app.epg, app.vodSources.map { it.id + it.url }, app.vodHidden)
+        cache?.let { (k, v) -> if (k.size == key.size && k.indices.all { k[it] === key[it] || k[it] == key[it] }) return v }
+        building = true
+        try {
+            val out = ArrayList<Entry>()
+            withContext(Dispatchers.Default) { out += tvEntries(app, progress) }
+            out += vodEntries(app, progress)
+            cache = key to out
+            de.aze.iptv.ui.qaLog("DISCOVERY_INDEX ${out.size} (TV ${out.count { it.kind == TV }}, Filme ${out.count { it.kind == FILM }}, Serien ${out.count { it.kind == SERIE }})")
+            return out
+        } finally { building = false }
+    }
+
+    private suspend fun tvEntries(app: AppController, progress: (String) -> Unit): List<Entry> {
+        val epg = app.epg
+        val now = System.currentTimeMillis()
+        val until = now + TV_HOURS * 3_600_000L
+        progress("Programmzeitschrift …")
+        // je EPG-Kennung nur ein Sender (HD/SD doppelt → der mit der kleinsten Nummer)
+        val seen = HashSet<String>()
+        val rows = ArrayList<Triple<NumberedChannel, String, de.aze.iptv.data.Programme>>()
+        for (nc in app.lineup.all.sortedBy { it.number }) {
+            val id = epg.idFor(nc.channel) ?: continue
+            if (!seen.add(id)) continue
+            epg.programmes(nc.channel)?.forEach { p -> if (p.stop > now && p.start < until) rows.add(Triple(nc, id, p)) }
+        }
+        val wanted = HashSet<String>(rows.size * 2)
+        rows.forEach { wanted.add(it.second + "|" + it.third.start) }
+        val details = HashMap<String, de.aze.iptv.data.ProgrammeDetail>()
+        app.epgDetails({ id, st -> (id + "|" + st) in wanted }) { id, st, d -> details[id + "|" + st] = d }
+        coroutineContext.ensureActive()
+        val dedupe = HashSet<String>()
+        val out = ArrayList<Entry>(rows.size)
+        for ((nc, id, p) in rows) {
+            if (!dedupe.add(VodSearch.normalize(p.title) + "|" + p.start)) continue
+            val d = details[id + "|" + p.start]
+            val desc = d?.desc.orEmpty()
+            val cat = d?.category.orEmpty()
+            val title = if (d?.subTitle.isNullOrBlank()) p.title else p.title + " – " + d!!.subTitle
+            out.add(
+                Entry(
+                    TV, title, nc.channel.name, nc.channel.logo, p.start, p.stop,
+                    Topics.analyze(title, cat, desc), VodSearch.normalize("$title $cat ${desc.take(400)}"),
+                    adult = app.isAdultChannel(nc.channel) || de.aze.iptv.data.AdultFilter.isAdult(title),
+                    hasDesc = desc.isNotBlank(), channel = nc, desc = desc.takeIf { it.isNotBlank() },
+                ),
+            )
+        }
+        return out
+    }
+
+    private suspend fun vodEntries(app: AppController, progress: (String) -> Unit): List<Entry> {
+        val out = ArrayList<Entry>()
+        val dedupe = HashSet<String>()
+        val catFp = HashMap<String, Map<String, Float>>()
+        for (src in app.vodSources) for (series in listOf(false, true)) {
+            progress(if (series) "Serien aus ${src.name} …" else "Filme aus ${src.name} …")
+            val api = app.vodProvider(src)
+            val cats = runCatching { if (series) api.seriesCategories() else api.movieCategories() }
+                .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrDefault(emptyList())
+            val catName = cats.associate { it.id to it.name }
+            val items = runCatching { api.all(series) }
+                .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrDefault(emptyList())
+            withContext(Dispatchers.Default) {
+                for (v in items) {
+                    val c = v.cat
+                    if (c != null && app.isVodHidden(src.id, series, c)) continue
+                    val cn = c?.let { catName[it] }.orEmpty()
+                    val (clean, year) = de.aze.iptv.data.Tmdb.clean(v.name)
+                    // gleicher Titel in mehreren Playlists: einmal zeigen (die erste Playlist)
+                    if (!dedupe.add((if (series) "s|" else "m|") + VodSearch.normalize(clean) + "|" + (v.year?.take(4) ?: year ?: ""))) continue
+                    val cf = catFp.getOrPut(cn) { if (cn.isBlank()) emptyMap() else Topics.analyze("", cn) }
+                    val tf = Topics.analyze(v.name)
+                    val fp = if (cf.isEmpty()) tf else if (tf.isEmpty()) cf else (cf.keys + tf.keys).associateWith { maxOf(cf[it] ?: 0f, tf[it] ?: 0f) }
+                    out.add(
+                        Entry(
+                            if (series) SERIE else FILM, v.name, listOfNotNull(cn.ifBlank { null }, src.name.takeIf { app.vodSources.size > 1 }).joinToString(" · "),
+                            v.poster, 0, 0, fp, VodSearch.normalize(v.name + " " + cn),
+                            adult = de.aze.iptv.data.AdultFilter.isAdult(v.name) || (cn.isNotBlank() && VodLibrary.adultCategory(cn)),
+                            hasDesc = false,
+                            ref = VodRef(src.id, series, v.id, v.name, v.poster, v.rating, v.year, v.ext, v.cat),
+                        ),
+                    )
+                }
+            }
+            coroutineContext.ensureActive()
+        }
+        return out
+    }
+
+    /** Suchen und in Gruppen ordnen. [adult] = Erwachsenen-Inhalte einbeziehen */
+    suspend fun search(entries: List<Entry>, q: String, adult: Boolean): List<Group> = withContext(Dispatchers.Default) {
+        val query = Topics.query(q)
+        if (query.direct.isEmpty() && query.words.isEmpty()) return@withContext emptyList()
+        val hits = ArrayList<Hit>()
+        for (e in entries) {
+            if (e.adult && !adult) continue
+            Topics.match(query, e.fp, e.text)?.let { hits.add(Hit(e, it)) }
+        }
+        val byScore = compareByDescending<Hit> { it.m.percent }.thenBy { if (it.e.kind == TV) it.e.start else 0L }
+        val doku = hits.filter { (it.e.fp["doku"] ?: 0f) > 0f }.sortedWith(byScore)
+        val rest = hits.filterNot { (it.e.fp["doku"] ?: 0f) > 0f }
+        listOf(
+            Group("Dokus & Reportagen", doku.take(40)),
+            Group("Im Fernsehen – jetzt und demnächst", rest.filter { it.e.kind == TV }.sortedWith(byScore).take(40)),
+            Group("Filme", rest.filter { it.e.kind == FILM }.sortedWith(byScore).take(40)),
+            Group("Serien", rest.filter { it.e.kind == SERIE }.sortedWith(byScore).take(40)),
+        ).filter { it.hits.isNotEmpty() }
+    }
+}

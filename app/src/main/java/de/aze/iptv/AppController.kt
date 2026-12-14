@@ -69,6 +69,9 @@ class AppController(context: Context, outerScope: CoroutineScope) : de.aze.iptv.
 
     /** Programmzeitschrift; Zuordnung zu den Sendern über tvg-id oder Namen. */
     var epg by mutableStateOf(Epg.EMPTY, referentialEqualityPolicy())
+    /** Beschreibungen aus der Programmzeitschrift durchgehen (Deep Discovery) */
+    suspend fun epgDetails(want: (String, Long) -> Boolean, block: (String, Long, de.aze.iptv.data.ProgrammeDetail) -> Unit) =
+        epgRepo.forEachDetail(want, block)
         private set
     var epgLoading by mutableStateOf(false)
         private set
@@ -1518,6 +1521,19 @@ class AppController(context: Context, outerScope: CoroutineScope) : de.aze.iptv.
     }
 
     /** Liveticker (Aziz 12.12.): aus / nur Tore / an – im Schnellmenü umschaltbar */
+    /** Deep Discovery: zuletzt gesuchte Themen (höchstens 8) und Erwachsenen-Inhalte ja/nein */
+    var discoverRecent by mutableStateOf(store.discoverRecent)
+        private set
+    fun rememberDiscover(q: String) {
+        val t = q.trim(); if (t.length < 2) return
+        discoverRecent = (listOf(t) + discoverRecent.filterNot { it.equals(t, true) }).take(8)
+        store.discoverRecent = discoverRecent
+    }
+    fun clearDiscoverRecent() { discoverRecent = emptyList(); store.discoverRecent = emptyList() }
+    var discoverAdult by mutableStateOf(store.discoverAdult)
+        private set
+    fun toggleDiscoverAdult() { discoverAdult = !discoverAdult; store.discoverAdult = discoverAdult }
+
     /** Sortierung der Film-/Serien-Kacheln (Aziz 13.12.): 0 wie Anbieter, 1 Neueste zuerst, 2 Beste Bewertung */
     var vodSort by mutableStateOf(store.vodSort.coerceIn(0, 2))
         private set

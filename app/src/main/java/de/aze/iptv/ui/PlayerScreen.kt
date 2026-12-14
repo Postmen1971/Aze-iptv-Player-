@@ -647,6 +647,8 @@ fun PlayerScreen(
     var overlay by remember { mutableStateOf(false) }
     var quickMenu by remember { mutableStateOf(false) }
     var search by remember { mutableStateOf(false) }
+    // AZE Deep Discovery (Aziz 14.12.): Themensuche über TV, Filme und Serien
+    var discover by remember { mutableStateOf(false) }
     var ytError by remember { mutableStateOf<String?>(null) }
     // Fußball-Videotext (SkorText) als Ebene über dem Programm
     var teletext by remember { mutableStateOf(false) }
@@ -1239,7 +1241,7 @@ fun PlayerScreen(
                     return@onKeyEvent true
                 }
                 // Offene Fenster (Senderliste, Schnellmenü, Suche, Fußball heute) bekommen die Tasten selbst
-                if (overlay || quickMenu || search || football || matchZap != null || tool != 0 || progInfo || matchDetail != null) return@onKeyEvent false
+                if (overlay || quickMenu || search || discover || football || matchZap != null || tool != 0 || progInfo || matchDetail != null) return@onKeyEvent false
                 val isOk = code == AndroidKeyEvent.KEYCODE_DPAD_CENTER || code == AndroidKeyEvent.KEYCODE_ENTER ||
                     code == AndroidKeyEvent.KEYCODE_NUMPAD_ENTER
 
@@ -1534,7 +1536,7 @@ fun PlayerScreen(
         }
         // Liveticker (Aziz 12.12.): Leiste nur bei freiem Bild, Tor-Einblendung auch über der Infoleiste
         val zapBarShown = ((app.nameDisplay == 3 && zapInfo) || infoForced) && cur != null
-        val tickerFree = cur != null && !overlay && !quickMenu && !search && !teletext && !football && matchZap == null && tool == 0 && !multiView && matchDetail == null && !progInfo
+        val tickerFree = cur != null && !overlay && !quickMenu && !search && !discover && !teletext && !football && matchZap == null && tool == 0 && !multiView && matchDetail == null && !progInfo
         LiveTickerLayer(
             app,
             showBar = tickerFree && !zapBarShown,
@@ -1584,9 +1586,12 @@ fun PlayerScreen(
         if (search) {
             SearchOverlay(app = app, onClose = { search = false })
         }
+        if (discover) {
+            DiscoverScreen(app, onOpenVod = { series -> discover = false; onOpenVod(series) }, onClose = { discover = false })
+        }
 
         // Tablet/Handy: Knopfleiste (oben) und große Zapp-Knöpfe (rechts); verschwindet nach 6 s
-        if (touchDevice && touchBar && !overlay && !quickMenu && !search && !football && !teletext && matchZap == null && tool == 0) {
+        if (touchDevice && touchBar && !overlay && !quickMenu && !search && !discover && !football && !teletext && matchZap == null && tool == 0) {
             LaunchedEffect(touchTick) {
                 delay(6_000)
                 touchBar = false
@@ -1760,6 +1765,11 @@ fun PlayerScreen(
                 QuickItem("Sender suchen", "öffnen ›", LineIcon.SEARCH, QuickGroup.NAV) {
                     quickMenu = false
                     search = true
+                },
+                // Deep Discovery (Aziz 14.12.): Themen finden in TV, Filmen und Serien
+                QuickItem("Entdecken", "Themen ›", LineIcon.STAR, QuickGroup.NAV) {
+                    quickMenu = false
+                    discover = true
                 },
                 QuickItem("Filme", "öffnen ›", LineIcon.MOVIE, QuickGroup.NAV) {
                     quickMenu = false

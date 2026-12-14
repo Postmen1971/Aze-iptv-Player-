@@ -168,6 +168,24 @@ class EpgRepository(context: Context) {
         }.getOrNull()
     }
 
+    /**
+     * Alle gespeicherten Beschreibungen einmal durchgehen (Deep Discovery): [want] entscheidet je EPG-Kennung + Beginn,
+     * ob die Sendung gebraucht wird; nur dann wird [block] aufgerufen. Liest die Datei nur einmal von vorn bis hinten.
+     */
+    suspend fun forEachDetail(want: (String, Long) -> Boolean, block: (String, Long, ProgrammeDetail) -> Unit) = withContext(Dispatchers.IO) {
+        if (!descFile.exists()) return@withContext
+        runCatching {
+            DataInputStream(BufferedInputStream(descFile.inputStream(), 64 * 1024)).use { input ->
+                while (true) {
+                    val ch = runCatching { input.readUTF() }.getOrNull() ?: break
+                    val st = input.readLong()
+                    val sub = input.readUTF(); val cat = input.readUTF(); val year = input.readUTF(); val desc = input.readUTF()
+                    if (want(ch, st)) block(ch, st, ProgrammeDetail(sub, cat, year, desc))
+                }
+            }
+        }
+    }
+
     init {
         runCatching { File(context.filesDir, "epg.bin").delete() }
     }

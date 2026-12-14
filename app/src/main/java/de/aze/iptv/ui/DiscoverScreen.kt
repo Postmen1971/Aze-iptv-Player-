@@ -1,0 +1,226 @@
+package de.aze.iptv.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import de.aze.iptv.AppController
+import de.aze.iptv.Discovery
+import kotlinx.coroutines.delay
+
+/** Themen zum Antippen, wenn noch nichts gesucht wurde */
+private val SUGGEST = listOf(
+    "True Crime", "Geschichte", "Wissenschaft", "Psychologie", "Gesellschaftliche Tabuthemen",
+    "Alternative Lebensformen", "Natur und Tiere", "Weltall", "Krieg", "Familie",
+)
+
+/**
+ * AZE Deep Discovery (Aziz 14.12.): Themensuche über Programmzeitschrift, Filme und Serien aller Playlists.
+ * Ergebnisse in Gruppen (Dokus, TV, Filme, Serien), je Treffer Übereinstimmung in Prozent und der Grund.
+ * OK auf eine Sendung, die gerade läuft = umschalten; Film/Serie = Details öffnen.
+ */
+@Composable
+fun DiscoverScreen(app: AppController, onOpenVod: (Boolean) -> Unit, onClose: () -> Unit) {
+    BackHandler(onBack = onClose)
+    var query by remember { mutableStateOf("") }
+    var asked by remember { mutableStateOf("") }
+    var entries by remember { mutableStateOf<List<Discovery.Entry>?>(null) }
+    var progress by remember { mutableStateOf("Inhalte werden eingelesen …") }
+    var groups by remember { mutableStateOf<List<Discovery.Group>?>(null) }
+    val field = remember { FocusRequester() }
+    val focusManager = LocalFocusManager.current
+    val adult = app.discoverAdult
+
+    LaunchedEffect(Unit) {
+        qaLog("DISCOVERY auf")
+        runCatching { field.requestFocus() }
+        entries = Discovery.index(app) { progress = it }
+    }
+    // suchen, sobald man kurz nicht tippt (oder mit „Suchen“ auf der Tastatur)
+    LaunchedEffect(query) { delay(600); asked = query.trim() }
+    LaunchedEffect(asked, entries, adult) {
+        val e = entries ?: return@LaunchedEffect
+        if (asked.length < 2) { groups = null; return@LaunchedEffect }
+        val g = Discovery.search(e, asked, adult)
+        groups = g
+        app.rememberDiscover(asked)
+        qaLog("DISCOVERY_SUCHE „$asked“: " + g.joinToString(" | ") { it.title + " " + it.hits.size })
+    }
+
+    Box(Modifier.fillMaxSize().background(Palette.Ground.copy(alpha = 0.97f))) {
+        Column(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                IconDisc(LineIcon.SEARCH, Tints.Series, 38.dp)
+                Column(Modifier.weight(1f)) {
+                    Text("AZE DEEP DISCOVERY", color = Palette.Text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 3.sp)
+                    Text("Suche nach Themen – im Fernsehen, in Filmen und Serien aller Playlists", color = Palette.TextMuted, fontSize = 13.sp)
+                }
+                WindowLook(Tints.Series) { TvButton("Schließen", onClick = onClose) }
+            }
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                singleLine = true,
+                placeholder = { Text("Was möchtest du entdecken?", color = Palette.TextMuted) },
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { asked = query.trim(); focusManager.moveFocus(FocusDirection.Down) }),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = Palette.Text, unfocusedTextColor = Palette.Text,
+                    focusedBorderColor = Tints.Series, unfocusedBorderColor = Palette.Line, cursorColor = Tints.Series,
+                ),
+                modifier = Modifier.fillMaxWidth().focusRequester(field),
+            )
+            // Schalter + zuletzt gesucht bzw. Themen-Vorschläge
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(vertical = 2.dp)) {
+                item(key = "adult") {
+                    Chip(if (adult) "Erwachsene: an" else "Erwachsene: aus", Tints.Orange, "D Erwachsene") { app.toggleDiscoverAdult(); qaLog("DISCOVERY_ERWACHSENE ${app.discoverAdult}") }
+                }
+                val recent = app.discoverRecent
+                if (recent.isNotEmpty()) {
+                    items(recent, key = { "r:$it" }) { r -> Chip(r, Tints.Sky, "D Zuletzt $r") { query = r; asked = r } }
+                    item(key = "clear") { Chip("Verlauf löschen", Palette.Error, "D Verlauf löschen") { app.clearDiscoverRecent() } }
+                } else items(SUGGEST, key = { "s:$it" }) { s -> Chip(s, Tints.Sky, "D Thema $s") { query = s; asked = s } }
+            }
+            val g = groups
+            Text(
+                when {
+                    entries == null -> progress
+                    asked.length < 2 -> "${entries!!.size} Inhalte durchsuchbar. Tippe ein Thema, z. B. „Dokus über Paare“ oder „Osmanische Geschichte“."
+                    g == null -> "Suche …"
+                    g.isEmpty() -> "Nichts Passendes gefunden." + if (!adult) " (Erwachsenen-Inhalte sind ausgeschlossen.)" else ""
+                    else -> "${g.sumOf { it.hits.size }} Treffer – sortiert nach Übereinstimmung"
+                },
+                color = Palette.TextMuted, fontSize = 14.sp, modifier = Modifier.qaPos("DISCOVERY_STATUS"),
+            )
+            if (g != null) LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(bottom = 16.dp)) {
+                items(g, key = { it.title }) { grp ->
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("${grp.title}  ·  ${grp.hits.size}", color = Palette.TextSoft, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(vertical = 4.dp, horizontal = 2.dp)) {
+                            items(grp.hits, key = { h -> h.e.kind.toString() + h.e.title + h.e.start + h.e.sub + (h.e.ref?.id ?: "") }) { h ->
+                                HitCard(h) { open(app, h, onOpenVod, onClose) }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun open(app: AppController, h: Discovery.Hit, onOpenVod: (Boolean) -> Unit, onClose: () -> Unit) {
+    val e = h.e
+    qaLog("DISCOVERY_OEFFNET ${e.kind} ${e.title}")
+    when {
+        e.ref != null -> { app.pendingVodReturn = e.ref; onOpenVod(e.ref.series) }
+        e.channel != null -> {
+            val now = System.currentTimeMillis()
+            if (e.start <= now && now < e.stop) { app.play(e.channel); onClose() }
+            else app.message = "„${e.title}“ läuft ${whenText(e.start)} auf ${e.channel.channel.name}"
+        }
+    }
+}
+
+private fun whenText(start: Long): String {
+    val now = java.util.Calendar.getInstance()
+    val c = java.util.Calendar.getInstance().apply { timeInMillis = start }
+    val day = when (c.get(java.util.Calendar.DAY_OF_YEAR) - now.get(java.util.Calendar.DAY_OF_YEAR)) {
+        0 -> "heute"; 1 -> "morgen"; 2 -> "übermorgen"
+        else -> java.text.SimpleDateFormat("EEE dd.MM.", java.util.Locale.GERMANY).format(java.util.Date(start))
+    }
+    return "$day um " + java.text.SimpleDateFormat("HH:mm", java.util.Locale.GERMANY).format(java.util.Date(start))
+}
+
+@Composable
+private fun Chip(label: String, tint: androidx.compose.ui.graphics.Color, qa: String, onClick: () -> Unit) {
+    Focusable(onClick = onClick, qaName = qa) { focused ->
+        Text(
+            label, color = if (focused) Palette.OnFocus else Palette.TextSoft, fontSize = 13.sp, maxLines = 1,
+            modifier = Modifier
+                .then(if (focused) Modifier.focusGlow(RoundedCornerShape(16.dp), tint) else Modifier.background(tint.copy(alpha = 0.12f), RoundedCornerShape(16.dp)))
+                .padding(horizontal = 12.dp, vertical = 6.dp),
+        )
+    }
+}
+
+@Composable
+private fun HitCard(h: Discovery.Hit, onClick: () -> Unit) {
+    val e = h.e
+    val ctx = LocalContext.current
+    val now = System.currentTimeMillis()
+    val tint = when (e.kind) { Discovery.TV -> Tints.Live; Discovery.FILM -> Tints.Film; else -> Tints.Series }
+    Focusable(onClick = onClick, qaName = "DH ${e.title}") { focused ->
+        Row(
+            Modifier.width(320.dp).height(132.dp)
+                .then(if (focused) Modifier.focusGlow(RoundedCornerShape(14.dp), tint) else Modifier.background(Palette.Panel.copy(alpha = 0.85f), RoundedCornerShape(14.dp)))
+                .padding(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Box(Modifier.width(74.dp).height(112.dp).clip(RoundedCornerShape(8.dp)).background(Palette.Raised), contentAlignment = Alignment.Center) {
+                when {
+                    e.ref != null && e.cover != null -> coil.compose.AsyncImage(
+                        model = posterRequest(ctx, e.cover, e.title, e.kind == Discovery.SERIE), contentDescription = null,
+                        contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(),
+                    )
+                    e.cover != null -> coil.compose.AsyncImage(model = e.cover, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.size(60.dp))
+                    else -> LineIconView(if (e.kind == Discovery.TV) LineIcon.TV else LineIcon.MOVIE, Palette.TextMuted, size = 26.dp)
+                }
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(e.title, color = if (focused) Palette.Text else Palette.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 17.sp, modifier = Modifier.weight(1f))
+                    Text("${h.m.percent} %", color = tint, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 6.dp))
+                }
+                val where = when (e.kind) {
+                    Discovery.TV -> (if (e.start <= now && now < e.stop) "läuft jetzt" else whenText(e.start)) + " · " + e.sub
+                    Discovery.FILM -> "Film" + (if (e.sub.isNotBlank()) " · " + e.sub else "")
+                    else -> "Serie" + (if (e.sub.isNotBlank()) " · " + e.sub else "")
+                }
+                Text(where, color = if (e.kind == Discovery.TV && e.start <= now && now < e.stop) Palette.Running else Palette.TextMuted,
+                    fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(h.m.reason, color = Palette.TextSoft, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 15.sp)
+                if (e.kind == Discovery.TV && !e.hasDesc) Text("Keine Beschreibung vorhanden", color = Palette.TextMuted, fontSize = 11.sp, maxLines = 1)
+                else if (e.desc != null) Text(e.desc, color = Palette.TextMuted, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 13.sp)
+            }
+        }
+    }
+}

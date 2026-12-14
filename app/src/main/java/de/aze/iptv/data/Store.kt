@@ -555,6 +555,14 @@ class Store(context: Context) {
     var vodSort: Int
         get() = prefs.getInt("vodSort", 0)
         set(v) = prefs.edit().putInt("vodSort", v).apply()
+    /** Deep Discovery (Aziz 14.12.): zuletzt gesuchte Themen – nur auf dem Gerät, jederzeit löschbar */
+    var discoverRecent: List<String>
+        get() = prefs.getString("discoverRecent", "").orEmpty().split('\n').filter { it.isNotBlank() }
+        set(v) = prefs.edit().putString("discoverRecent", v.joinToString("\n")).apply()
+    /** Deep Discovery: Erwachsenen-Inhalte einbeziehen (aus = Standard) */
+    var discoverAdult: Boolean
+        get() = prefs.getBoolean("discoverAdult", false)
+        set(v) = prefs.edit().putBoolean("discoverAdult", v).apply()
     var nameDisplay: Int
         // Standard: Infoleiste unten (3). Einmalig auch für bestehende Installationen gesetzt – änderbar in Einstellungen → Bedienung
         get() {

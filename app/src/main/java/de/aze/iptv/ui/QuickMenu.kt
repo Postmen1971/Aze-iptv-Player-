@@ -72,6 +72,7 @@ private fun quickTint(icon: LineIcon): Color = when (icon) {
     LineIcon.MOVIE -> Tints.Film
     LineIcon.SERIES -> Tints.Series
     LineIcon.SEARCH -> Tints.Sky
+    LineIcon.STAR -> Tints.Series
     LineIcon.ENGINE, LineIcon.BUFFER, LineIcon.INFOBAR -> Tints.Teal
     else -> Tints.Grey
 }
