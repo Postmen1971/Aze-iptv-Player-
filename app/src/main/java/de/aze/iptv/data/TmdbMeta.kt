@@ -21,7 +21,36 @@ object TmdbMeta {
 
     fun key(series: Boolean, name: String, year: String?): String {
         val (t, y) = Tmdb.clean(name)
-        return (if (series) "s|" else "m|") + VodSearch.normalize(t) + "|" + (year?.take(4) ?: y ?: "")
+        return (if (series) "s|" else "m|") + VodSearch.normalize(t) + "|" + (year?.take(4)?.takeIf { it.isNotBlank() } ?: y ?: "")
+    }
+
+    /** Prüfsumme des Schlüssels (16 Zeichen) – so steht der Titel in der gemeinsamen Datei (keine Titel im Klartext) */
+    fun short(key: String): String {
+        val d = java.security.MessageDigest.getInstance("SHA-256").digest(key.toByteArray(Charsets.UTF_8))
+        return d.joinToString("") { "%02x".format(it) }.take(16)
+    }
+
+    /** Gemeinsame Datei aller Geräte (GitHub-Release „meta“, nachts gebaut aus Aziz' Playlist) */
+    const val SHARED_URL = "https://github.com/Postmen1971/Aze-iptv-Player-/releases/download/meta/tmdb_meta.tsv.gz"
+
+    /**
+     * Gemeinsame Datei lesen und übernehmen, was zu [wanted] (Prüfsumme → eigener Schlüssel) passt.
+     * Gibt die Zahl übernommener Titel zurück. Wirft bei Netzfehlern.
+     */
+    fun importShared(input: java.io.InputStream, wanted: Map<String, String>): Int {
+        var n = 0
+        java.util.zip.GZIPInputStream(input).bufferedReader(Charsets.UTF_8).useLines { lines ->
+            lines.forEach { l ->
+                val tab = l.indexOf('\t')
+                if (tab <= 0) return@forEach
+                val key = wanted[l.substring(0, tab)] ?: return@forEach
+                if (known(key)) return@forEach
+                val p = l.split('\t')
+                put(key, if (p.size >= 5 && p[1] == "1") Meta(p[2], p[3], p[4]) else null)
+                n++
+            }
+        }
+        return n
     }
 
     @Synchronized fun loadKeys() {

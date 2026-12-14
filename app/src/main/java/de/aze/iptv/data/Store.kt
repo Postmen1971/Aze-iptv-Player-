@@ -563,6 +563,10 @@ class Store(context: Context) {
     var discoverRecent: List<String>
         get() = prefs.getString("discoverRecent", "").orEmpty().split('\n').filter { it.isNotBlank() }
         set(v) = prefs.edit().putString("discoverRecent", v.joinToString("\n")).apply()
+    /** Tag, an dem die gemeinsame Beschreibungs-Datei zuletzt geladen wurde (yyyyMMdd) */
+    var metaSharedDay: String
+        get() = prefs.getString("metaSharedDay", "").orEmpty()
+        set(v) = prefs.edit().putString("metaSharedDay", v).apply()
     /** Deep Discovery: Erwachsenen-Inhalte einbeziehen (aus = Standard) */
     var discoverAdult: Boolean
         get() = prefs.getBoolean("discoverAdult", false)

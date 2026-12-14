@@ -1568,6 +1568,22 @@ class AppController(context: Context, outerScope: CoroutineScope) : de.aze.iptv.
                 }
             }
             val withAdult = discoverAdult
+            // Zuerst die gemeinsame Datei aller Geräte (einmal am Tag): spart das Abfragen fast aller Titel
+            val day = java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.ROOT).format(java.util.Date())
+            if (store.metaSharedDay != day) {
+                val wanted = HashMap<String, String>()
+                todo.forEach { t -> if ((withAdult || !t.adult) && !de.aze.iptv.data.TmdbMeta.known(t.key)) wanted[de.aze.iptv.data.TmdbMeta.short(t.key)] = t.key }
+                if (wanted.isNotEmpty()) runCatching {
+                    val conn = de.aze.iptv.data.Http.open(de.aze.iptv.data.TmdbMeta.SHARED_URL)
+                    try {
+                        if (conn.responseCode == 200) {
+                            val n = de.aze.iptv.data.TmdbMeta.importShared(conn.inputStream, wanted)
+                            de.aze.iptv.ui.qaLog("TMDB_GEMEINSAM übernommen $n von ${wanted.size}")
+                        }
+                    } finally { conn.disconnect() }
+                    store.metaSharedDay = day
+                }.onFailure { de.aze.iptv.ui.qaLog("TMDB_GEMEINSAM nicht geladen: ${it.javaClass.simpleName}") }
+            }
             val list = todo.filter { withAdult || !it.adult }.sortedByDescending { it.added }
             enrichTotal = list.size
             enrichDone = list.count { de.aze.iptv.data.TmdbMeta.known(it.key) }

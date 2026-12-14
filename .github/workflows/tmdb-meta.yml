@@ -1,0 +1,51 @@
+name: Film-Beschreibungen (gemeinsam)
+
+# Deep Discovery Stufe 2 (Aziz 14.12.): einmal pro Nacht Beschreibung/Genres/Schlagwörter neuer Filme und Serien von
+# TMDB holen und als tmdb_meta.tsv.gz im Release „meta“ ablegen. Jede App lädt die Datei und nimmt sich, was zu ihrem
+# Katalog passt. Die Datei enthält nur Prüfsummen statt Titel. Quelle: Secret AZE_PLAYLIST (nur Aziz trägt es ein).
+on:
+  schedule:
+    - cron: '41 1 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: tmdb-meta
+  cancel-in-progress: false
+
+jobs:
+  meta:
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    steps:
+      - uses: actions/checkout@v4
+      - name: Schlüssel wie in der App? (key_cases.tsv)
+        run: |
+          python3 - <<'PY'
+          import sys; sys.path.insert(0, '.github/tmdb')
+          from aze_key import key, short
+          bad = 0
+          for line in open('.github/tmdb/key_cases.tsv', encoding='utf-8'):
+              s, n, y, k, h = line.rstrip('\n').split('\t')
+              kk = key(s == 's', n, y or None)
+              if kk != k or short(kk) != h: print('ABWEICHUNG', n, kk, k); bad += 1
+          sys.exit(1 if bad else 0)
+          PY
+      - name: Bisherige Datei holen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download meta -p tmdb_meta.tsv.gz -O old.tsv.gz 2>/dev/null || echo "noch keine Datei"
+      - name: Neue Titel bei TMDB holen
+        env:
+          AZE_PLAYLIST: ${{ secrets.AZE_PLAYLIST }}
+          TMDB_KEY: ${{ secrets.TMDB_KEY }}
+        run: python3 .github/tmdb/build_meta.py old.tsv.gz tmdb_meta.tsv.gz
+      - name: Hochladen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [ -f tmdb_meta.tsv.gz ] || { echo "nichts zu hochladen"; exit 0; }
+          gh release view meta >/dev/null 2>&1 || gh release create meta --title "Film-Beschreibungen (gemeinsam)" --notes "Automatisch: Beschreibungen/Genres/Schlagwörter für Entdecken. Nur Prüfsummen, keine Titel." --latest=false
+          gh release upload meta tmdb_meta.tsv.gz --clobber
