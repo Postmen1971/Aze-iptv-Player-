@@ -20,7 +20,30 @@ object LiveTicker {
         "Champions League", "Europa League", "Conference League", "Länderspiel",
     )
 
-    fun big(now: List<TodayMatch>) = now.filter { it.league in BIG }
+    fun big(now: List<TodayMatch>) = now.filter { it.league in BIG && !youthClub(it) }
+
+    /**
+     * Aziz 14.12.: keine U21-/U19-/Reserve-Spiele von VEREINEN; bei Nationalmannschaften (auch U21) schon.
+     * Jugend/Reserve erkennt man am Namen (U21, U-19, II, Reserves, Youth …); Nationalmannschaft = Länderspiel
+     * oder der Name ohne „U21“ ist ein Land.
+     */
+    private val YOUTH = Regex("""(?i)(\bU-?\d{2}\b|\bII\b|\bB\s*$|\bReserves?\b|\bYouth\b|\bJugend\b|\bAmateure\b|\bJong\b|\bPrimavera\b|\bSub-?\d{2}\b)""")
+    private val COUNTRIES: Set<String> by lazy {
+        val out = HashSet<String>()
+        for (c in java.util.Locale.getISOCountries()) {
+            val l = java.util.Locale("", c)
+            out.add(l.getDisplayCountry(java.util.Locale.ENGLISH).lowercase())
+            out.add(l.getDisplayCountry(java.util.Locale.GERMAN).lowercase())
+        }
+        out += listOf("england", "scotland", "wales", "northern ireland", "republic of ireland", "kosovo", "turkiye", "türkiye", "turkey", "usa", "czech republic", "bosnia and herzegovina", "north macedonia")
+        out
+    }
+    private fun isCountry(team: String) = YOUTH.replace(team, " ").trim().lowercase().replace(Regex("\\s+"), " ") in COUNTRIES
+    fun youthClub(m: TodayMatch): Boolean {
+        if (!YOUTH.containsMatchIn(m.home) && !YOUTH.containsMatchIn(m.away)) return false
+        if (m.league == "Länderspiel") return false
+        return !(isCountry(m.home) && isCountry(m.away))
+    }
 
     // Aziz 12.12.: nur Tore, keine durchlaufenden Ergebnisse → nur noch an (= Tore) / aus; altes „an mit Leiste“ zählt als an
     fun label(mode: Int) = if (mode == OFF) "aus" else "an"
@@ -45,7 +68,7 @@ object LiveTicker {
     fun goals(before: Map<String, String?>, now: List<TodayMatch>): List<Goal> {
         val out = ArrayList<Goal>()
         for (m in now) {
-            if (m.league !in BIG) continue
+            if (m.league !in BIG || youthClub(m)) continue
             if (!before.containsKey(m.id)) continue
             val (oh, oa) = parse(before[m.id]) ?: (0 to 0)
             val (nh, na) = parse(m.score) ?: continue
@@ -64,7 +87,7 @@ object LiveTicker {
 
     /** Was in der Leiste steht: laufende Spiele (nach Liga, Anstoß). */
     fun shown(now: List<TodayMatch>): List<TodayMatch> =
-        now.filter { it.live && it.league in BIG }.sortedWith(compareBy({ it.league }, { it.kickoff }))
+        now.filter { it.live && it.league in BIG && !youthClub(it) }.sortedWith(compareBy({ it.league }, { it.kickoff }))
 
     /** Text einer Zeile, z. B. „Bundesliga · Bayern München 2:1 Dortmund · 67'“ */
     fun line(m: TodayMatch): String {
