@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -26,6 +27,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -142,13 +144,32 @@ fun DiscoverScreen(app: AppController, onOpenVod: (Boolean) -> Unit, onClose: ()
                     "bis dahin wird bei den übrigen nur im Titel und in der Kategorie gesucht.",
                 color = Palette.TextMuted, fontSize = 12.sp,
             )
+            // je Reihe: wie viele Treffer gezeigt werden; nach „Weiter“ der Fokus auf den ersten neuen
+            val shown = remember(g) { mutableStateMapOf<String, Int>() }
+            var focusNew by remember(g) { mutableStateOf<Pair<String, Int>?>(null) }
             if (g != null) LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(bottom = 16.dp)) {
                 items(g, key = { it.title }) { grp ->
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("${grp.title}  ·  ${grp.hits.size}", color = Palette.TextSoft, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(vertical = 4.dp, horizontal = 2.dp)) {
-                            items(grp.hits, key = { h -> h.e.kind.toString() + h.e.title + h.e.start + h.e.sub + (h.e.ref?.id ?: "") }) { h ->
-                                HitCard(h) { open(app, h, query, onOpenVod, onClose) }
+                            val n = shown[grp.title] ?: PAGE
+                            val visible = grp.hits.take(n)
+                            itemsIndexed(visible, key = { _, h -> h.e.kind.toString() + h.e.title + h.e.start + h.e.sub + (h.e.ref?.id ?: "") }) { i, h ->
+                                val fr = remember { FocusRequester() }
+                                val want = focusNew?.let { it.first == grp.title && it.second == i } == true
+                                HitCard(h, if (want) Modifier.focusRequester(fr) else Modifier) { open(app, h, query, onOpenVod, onClose) }
+                                if (want) LaunchedEffect(Unit) {
+                                    androidx.compose.runtime.withFrameNanos { }
+                                    runCatching { fr.requestFocus() }
+                                    focusNew = null
+                                }
+                            }
+                            if (grp.hits.size > n) item(key = "weiter") {
+                                MoreCard(grp.hits.size - n) {
+                                    qaLog("DISCOVERY_WEITER ${grp.title} ${n + PAGE}")
+                                    focusNew = grp.title to n
+                                    shown[grp.title] = n + PAGE
+                                }
                             }
                         }
                     }
@@ -193,13 +214,31 @@ private fun Chip(label: String, tint: androidx.compose.ui.graphics.Color, qa: St
     }
 }
 
+private const val PAGE = 40
+
+/** Ende einer Reihe: „Weiter“ zeigt die nächsten 40 Treffer */
 @Composable
-private fun HitCard(h: Discovery.Hit, onClick: () -> Unit) {
+private fun MoreCard(rest: Int, onClick: () -> Unit) {
+    Focusable(onClick = onClick, qaName = "DH_WEITER") { focused ->
+        Column(
+            Modifier.width(150.dp).height(132.dp)
+                .then(if (focused) Modifier.focusGlow(RoundedCornerShape(14.dp), Tints.Series) else Modifier.background(Palette.Panel.copy(alpha = 0.85f), RoundedCornerShape(14.dp)))
+                .padding(10.dp),
+            verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text("Weiter ›", color = if (focused) Palette.Text else Tints.Series, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+            Text("noch $rest", color = Palette.TextMuted, fontSize = 12.sp)
+        }
+    }
+}
+
+@Composable
+private fun HitCard(h: Discovery.Hit, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val e = h.e
     val ctx = LocalContext.current
     val now = System.currentTimeMillis()
     val tint = when (e.kind) { Discovery.TV -> Tints.Live; Discovery.FILM -> Tints.Film; else -> Tints.Series }
-    Focusable(onClick = onClick, qaName = if (de.aze.iptv.BuildConfig.TEST_HOOKS) "DH ${e.title}" else null) { focused ->
+    Focusable(modifier = modifier, onClick = onClick, qaName = if (de.aze.iptv.BuildConfig.TEST_HOOKS) "DH ${e.title}" else null) { focused ->
         Row(
             Modifier.width(320.dp).height(132.dp)
                 .then(if (focused) Modifier.focusGlow(RoundedCornerShape(14.dp), tint) else Modifier.background(Palette.Panel.copy(alpha = 0.85f), RoundedCornerShape(14.dp)))

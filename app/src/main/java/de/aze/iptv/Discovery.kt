@@ -167,10 +167,11 @@ object Discovery {
         val doku = hits.filter { (it.e.fp["doku"] ?: 0f) > 0f }.sortedWith(byScore)
         val rest = hits.filterNot { (it.e.fp["doku"] ?: 0f) > 0f }
         listOf(
-            Group("Dokus & Reportagen", doku.take(40)),
-            Group("Im Fernsehen – jetzt und demnächst", rest.filter { it.e.kind == TV }.sortedWith(byScore).take(40)),
-            Group("Filme", rest.filter { it.e.kind == FILM }.sortedWith(byScore).take(40)),
-            Group("Serien", rest.filter { it.e.kind == SERIE }.sortedWith(byScore).take(40)),
+            // alle Treffer behalten – angezeigt werden erst 40, „Weiter“ zeigt jeweils 40 mehr (Aziz 15.12.)
+            Group("Dokus & Reportagen", doku),
+            Group("Im Fernsehen – jetzt und demnächst", rest.filter { it.e.kind == TV }.sortedWith(byScore)),
+            Group("Filme", rest.filter { it.e.kind == FILM }.sortedWith(byScore)),
+            Group("Serien", rest.filter { it.e.kind == SERIE }.sortedWith(byScore)),
         ).filter { it.hits.isNotEmpty() }
     }
 }

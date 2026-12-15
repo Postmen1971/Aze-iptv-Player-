@@ -1835,15 +1835,18 @@ fun PlayerScreen(
 
 /** Kurze Zeilen fürs Protokoll (logcat, Kennung AzeQA) – der automatische Emulator-Test liest sie mit. */
 private val qaUiNoise = arrayOf("LIST_", "ROOT_KEY", "SORT_", "SET_", "SEC_", "ARROW", "INFO_BAR", "MV_TAP", "MV_PICK", "VOD_CAT ", "OPEN_URL", "ZAP_START", "VERLAUF_", "START_AUSWAHL", "DREHUNG", "VOD_KEY", "ZAP_BEREICH")
+private val qaPrivate = arrayOf("VOD_", "AEHNLICH", "TRAILER", "VERLAUF", "WEITERSCHAUEN", "STAFFEL", "TMDB_", "DISCOVERY", "SENDERSUCHE", "RUECKKEHR_FILM", "DOWNLOAD")
 internal fun qaLog(msg: String) {
     // Reine Bedien-Meldungen (jeder Tastendruck in der Senderliste …) braucht nur der automatische Test:
     // im normalen Build weglassen – spart bei jedem ▲▼ Arbeit und hält das Hänger-Protokoll frei für echte Hänger.
     // Selbsttest-App: jede Meldung mitzählen (Umschaltzeiten, Lücken, Wächter …)
     de.aze.iptv.selftest.SelfTest.events?.invoke(msg)
     if (!de.aze.iptv.BuildConfig.TEST_HOOKS && qaUiNoise.any { msg.startsWith(it) }) return
-    android.util.Log.i("AzeQA", msg)
+    // Privat: Suchbegriffe und Film-/Serientitel nie ins Geräte-Log oder Hänger-Protokoll – nur der Name des Ereignisses
+    val m = if (!de.aze.iptv.BuildConfig.TEST_HOOKS && qaPrivate.any { msg.startsWith(it) }) msg.substringBefore(' ') else msg
+    android.util.Log.i("AzeQA", m)
     // auch ins Hänger-Protokoll auf dem Gerät (ohne die sekündlichen Messzeilen)
-    if (!msg.startsWith("TICK") && !msg.startsWith("MV_TICK") && !msg.startsWith("BEAT")) de.aze.iptv.data.HangLog.add(msg)
+    if (!m.startsWith("TICK") && !m.startsWith("MV_TICK") && !m.startsWith("BEAT")) de.aze.iptv.data.HangLog.add(m)
 }
 
 @Composable
