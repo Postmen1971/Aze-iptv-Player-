@@ -1,132 +1,135 @@
-"""Gemeinsame Film-/Serien-Beschreibungen für alle AZE-Geräte (Aziz 14.12., Deep Discovery Stufe 2).
+"""Gemeinsame Film-/Serien-Beschreibungen für alle AZE-Geräte (Aziz 15.12., Deep Discovery Stufe 2).
 
-Liest den Katalog EINER Playlist (Secret AZE_PLAYLIST: M3U-Link oder „Server Benutzer Passwort“), holt für neue Titel
-Beschreibung, Genres und Schlagwörter von TMDB und schreibt tmdb_meta.tsv.gz:
-  <Prüfsumme des Titel-Schlüssels> TAB 1 TAB Genres TAB Schlagwörter TAB Beschreibung   (gefunden)
-  <Prüfsumme> TAB 0                                                                     (bei TMDB nicht gefunden)
-Die Datei enthält keine Titel (nur Prüfsummen) und keine Zugangsdaten. Die App lädt sie und nimmt sich, was zu ihrem
-eigenen Katalog passt – egal welcher Anbieter."""
-import gzip, json, os, re, sys, time, urllib.parse, urllib.request
+Ohne Playlist: Die IPTV-Anbieter sperren GitHub aus. Deshalb kommt die Titelliste direkt von TMDB (tägliche
+ID-Listen, nach Beliebtheit) – Filme, Serien und (Aziz 15.12.: „darfst auch Erwachsenen-Filme verwenden“) das
+Erwachsenen-Archiv. Für jeden Titel werden Prüfsummen der Schlüssel geschrieben, so wie die App sie bildet
+(deutscher und Originaltitel, jeweils mit und ohne Jahr):
+  <Prüfsumme des Titel-Schlüssels> TAB 1 TAB Genres TAB Schlagwörter TAB Beschreibung
+Die App nimmt sich nur, was zu ihrem eigenen Katalog passt – egal welcher Anbieter. Kein Secret außer TMDB_KEY."""
+import datetime, gzip, json, os, re, sys, time, urllib.parse, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 sys.path.insert(0, os.path.dirname(__file__))
-from aze_key import key, short, clean
+from aze_key import key, short
 
 TMDB = os.environ.get('TMDB_KEY', '').strip()
-PL = os.environ.get('AZE_PLAYLIST', '').strip()
 OLD = sys.argv[1] if len(sys.argv) > 1 else 'old.tsv.gz'
 OUT = sys.argv[2] if len(sys.argv) > 2 else 'tmdb_meta.tsv.gz'
-MAX_NEW = int(os.environ.get('MAX_NEW', '60000'))
-# wie die App (Http.USER_AGENT) – manche Anbieter lassen nur Player-Kennungen durch
-UA = 'VLC/3.0.20 LibVLC/3.0.20'
-ADULT = re.compile(r'(?i)(xxx|adult|erotik|erotic|18\+|porn)')
+DONE_OLD = sys.argv[3] if len(sys.argv) > 3 else 'old_done.txt.gz'
+DONE_OUT = sys.argv[4] if len(sys.argv) > 4 else 'tmdb_done.txt.gz'
+N_MOVIES = int(os.environ.get('N_MOVIES', '45000'))
+N_ADULT = int(os.environ.get('N_ADULT', '10000'))
+N_SERIES = int(os.environ.get('N_SERIES', '20000'))
+MAX_NEW = int(os.environ.get('MAX_NEW', '80000'))
 
 def note(msg): print(msg, flush=True)
 
-def creds(pl):
-    if pl.startswith('http'):
-        u = urllib.parse.urlparse(pl)
-        q = urllib.parse.parse_qs(u.query)
-        return f"{u.scheme}://{u.netloc}", q.get('username', [''])[0], q.get('password', [''])[0]
-    parts = pl.split()
-    return parts[0].rstrip('/'), parts[1], parts[2]
+def raw(url, timeout=120):
+    req = urllib.request.Request(url, headers={'User-Agent': 'AZE-IPTV-Meta'})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return r.read()
 
-def get(url, tries=3, timeout=60):
+def get(url, tries=4, timeout=30):
     for i in range(tries):
         try:
-            req = urllib.request.Request(url, headers={'User-Agent': UA})
-            with urllib.request.urlopen(req, timeout=timeout) as r:
-                return json.loads(r.read().decode('utf-8', 'replace'))
-        except Exception as e:
+            return json.loads(raw(url, timeout).decode('utf-8', 'replace'))
+        except urllib.error.HTTPError as e:
+            if e.code == 404: return None
+            if i == tries - 1: raise
+            time.sleep(2 + 4 * i if e.code != 429 else 10)
+        except Exception:
             if i == tries - 1: raise
             time.sleep(2 + 3 * i)
 
-def catalog():
-    """Alle Playlists aus dem Secret – eine je Zeile (Aziz 14.12.: zwei Playlists)."""
-    out = []
-    lines = [l.strip() for l in PL.splitlines() if l.strip() and not l.strip().startswith('#')]
-    for n, line in enumerate(lines, 1):
+def export(kind):
+    """Tägliche TMDB-ID-Liste (heute oder die letzten Tage)."""
+    d = datetime.datetime.utcnow().date()
+    for back in range(4):
+        dd = d - datetime.timedelta(days=back)
+        url = f'http://files.tmdb.org/p/exports/{kind}_ids_{dd:%m_%d_%Y}.json.gz'
         try:
-            out += catalog_one(line)
-        except Exception as e:
-            code = getattr(e, 'code', None)
-            why = getattr(e, 'reason', None)
-            note(f'Playlist {n}: nicht lesbar ({type(e).__name__} {code or ""} {why or ""}) – übersprungen')
+            data = gzip.decompress(raw(url, 300)).decode('utf-8')
+            note(f'ID-Liste {kind}: {dd}')
+            return [json.loads(l) for l in data.splitlines() if l.strip()]
+        except Exception:
+            continue
+    raise SystemExit(f'Keine TMDB-ID-Liste für {kind} gefunden')
+
+def candidates():
+    mv = export('movie')
+    tv = export('tv_series')
+    normal = sorted((m for m in mv if not m.get('adult') and not m.get('video')), key=lambda m: -m.get('popularity', 0))[:N_MOVIES]
+    adult = sorted((m for m in mv if m.get('adult')), key=lambda m: -m.get('popularity', 0))[:N_ADULT]
+    series = sorted(tv, key=lambda m: -m.get('popularity', 0))[:N_SERIES]
+    note(f'Auswahl: {len(normal)} Filme, {len(adult)} Erwachsenen-Filme, {len(series)} Serien')
+    out = [(False, m['id']) for m in normal] + [(False, m['id']) for m in adult] + [(True, m['id']) for m in series]
+    # nach Beliebtheit gemischt, damit bei doppelten Schlüsseln der bekanntere Titel gewinnt
+    pop = {(False, m['id']): m.get('popularity', 0) for m in normal + adult}
+    pop.update({(True, m['id']): m.get('popularity', 0) for m in series})
+    out.sort(key=lambda x: -pop[x])
     return out
 
-def catalog_one(pl):
-    host, user, pw = creds(pl)
-    base = f"{host}/player_api.php?username={urllib.parse.quote(user)}&password={urllib.parse.quote(pw)}"
-    out = []
-    for series, cats_a, items_a in ((False, 'get_vod_categories', 'get_vod_streams'), (True, 'get_series_categories', 'get_series')):
-        cats = {str(c.get('category_id')): c.get('category_name', '') for c in (get(base + '&action=' + cats_a) or [])}
-        items = get(base + '&action=' + items_a, timeout=300) or []
-        for it in items:
-            name = it.get('name') or it.get('title') or ''
-            if not name: continue
-            year = str(it.get('year') or it.get('releaseDate') or it.get('release_date') or '')[:4] or None
-            cat = cats.get(str(it.get('category_id')), '')
-            out.append((series, name, year, bool(ADULT.search(cat) or ADULT.search(name))))
-        note(f"{'Serien' if series else 'Filme'}: {len(items)}")
-    return out
+def txt(s): return re.sub(r'[\t\r\n]+', ' ', s or '').strip()
 
-def tmdb(path, **params):
-    params['api_key'] = TMDB
-    return get('https://api.themoviedb.org/3/' + path + '?' + urllib.parse.urlencode(params), tries=4, timeout=30)
-
-def search_id(title, year, series, adult):
+def meta(series, tid):
     kind = 'tv' if series else 'movie'
-    p = {'language': 'de-DE', 'include_adult': 'true' if adult else 'false', 'query': title}
-    if year: p['first_air_date_year' if series else 'year'] = year
-    r = (tmdb('search/' + kind, **p).get('results') or [])
-    return r[0]['id'] if r else None
-
-def meta(item):
-    series, name, year, adult = item
-    t, y = clean(name)
-    if len(t) < 2: return None
-    i = search_id(t, y or year, series, adult) or ((y or year) and search_id(t, None, series, adult))
-    if not i: return None
-    o = tmdb(('tv/' if series else 'movie/') + str(i), language='de-DE', append_to_response='keywords')
+    o = get(f'https://api.themoviedb.org/3/{kind}/{tid}?' + urllib.parse.urlencode(
+        {'api_key': TMDB, 'language': 'de-DE', 'append_to_response': 'keywords,translations'}))
+    if not o: return None
     g = ', '.join(x.get('name', '') for x in o.get('genres') or [])
     kw = (o.get('keywords') or {}).get('results' if series else 'keywords') or []
     k = ', '.join(x.get('name', '') for x in kw[:20])
-    clean_txt = lambda s: re.sub(r'[\t\r\n]+', ' ', s or '').strip()
-    return clean_txt(g), clean_txt(k), clean_txt(o.get('overview'))[:600]
+    ov = o.get('overview') or ''
+    titles = {o.get('name' if series else 'title') or '', o.get('original_name' if series else 'original_title') or ''}
+    for t in (o.get('translations') or {}).get('translations') or []:
+        d = t.get('data') or {}
+        if t.get('iso_639_1') in ('en', 'de', 'tr'):
+            n = d.get('name' if series else 'title')
+            if n: titles.add(n)
+            if not ov and t.get('iso_639_1') == 'en': ov = d.get('overview') or ''
+    if not ov and not g: return None
+    date = o.get('first_air_date' if series else 'release_date') or ''
+    year = date[:4] if re.match(r'\d{4}', date) else None
+    hashes = []
+    for t in titles:
+        if len(t.strip()) < 2: continue
+        for y in ({year, None} if year else {None}):
+            h = short(key(series, t, y))
+            if h not in hashes: hashes.append(h)
+    return hashes, '1\t' + txt(g) + '\t' + txt(k) + '\t' + txt(ov)[:500]
 
 def main():
-    if not PL or not TMDB:
-        note('Kein AZE_PLAYLIST- oder TMDB_KEY-Secret – nichts zu tun.'); return 0
+    if not TMDB:
+        note('Kein TMDB_KEY-Secret – nichts zu tun.'); return 0
     old = {}
     if os.path.exists(OLD):
         with gzip.open(OLD, 'rt', encoding='utf-8') as f:
             for line in f:
-                h = line.split('\t', 1)[0]
-                if h: old[h] = line.rstrip('\n')
-    note(f'Bisher in der Datei: {len(old)}')
-    todo, seen = [], set()
-    for it in catalog():
-        h = short(key(it[0], it[1], it[2]))
-        if h in old or h in seen: continue
-        seen.add(h); todo.append((h, it))
-    todo = todo[:MAX_NEW]
+                p = line.rstrip('\n').split('\t', 1)
+                if len(p) == 2 and p[1].startswith('1'): old[p[0]] = p[1]
+    done = set()
+    if os.path.exists(DONE_OLD):
+        with gzip.open(DONE_OLD, 'rt') as f: done = {l.strip() for l in f if l.strip()}
+    note(f'Bisher: {len(old)} Schlüssel, {len(done)} Titel')
+    todo = [c for c in candidates() if f"{'s' if c[0] else 'm'}{c[1]}" not in done][:MAX_NEW]
     note(f'Neu bei TMDB zu holen: {len(todo)}')
-    done = 0
-    def work(x):
-        h, it = x
-        try:
-            m = meta(it)
-        except Exception:
-            return None  # Netzfehler: beim nächsten Lauf nochmal
-        return h + ('\t0' if m is None else '\t1\t' + '\t'.join(m))
+    def work(c):
+        try: return c, meta(*c)
+        except Exception: return c, 'FEHLER'   # Netzfehler: beim nächsten Lauf nochmal
+    n = 0
     with ThreadPoolExecutor(8) as ex:
-        for line in ex.map(work, todo):
-            if line: old[line.split('\t', 1)[0]] = line
-            done += 1
-            if done % 1000 == 0: note(f'  {done}/{len(todo)}')
-    with gzip.open(OUT, 'wt', encoding='utf-8') as f:
-        for line in old.values(): f.write(line + '\n')
-    found = sum(1 for l in old.values() if l.split('\t')[1] == '1')
-    note(f'Fertig: {len(old)} Einträge, davon mit Beschreibung {found}')
+        for c, m in ex.map(work, todo):
+            n += 1
+            if m == 'FEHLER': continue
+            done.add(f"{'s' if c[0] else 'm'}{c[1]}")
+            if m:
+                for h in m[0]: old.setdefault(h, m[1])
+            if n % 2000 == 0: note(f'  {n}/{len(todo)}')
+    # gleiche Beschreibungen hintereinander → gzip packt sie fast umsonst
+    with gzip.open(OUT, 'wt', encoding='utf-8', compresslevel=9) as f:
+        for h, v in sorted(old.items(), key=lambda kv: kv[1]): f.write(h + '\t' + v + '\n')
+    with gzip.open(DONE_OUT, 'wt') as f:
+        for d in done: f.write(d + '\n')
+    note(f'Fertig: {len(old)} Schlüssel für {len(done)} Titel, Datei {os.path.getsize(OUT) // 1024} KB')
     return 0
 
 if __name__ == '__main__':

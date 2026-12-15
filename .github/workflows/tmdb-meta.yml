@@ -2,7 +2,7 @@ name: Film-Beschreibungen (gemeinsam)
 
 # Deep Discovery Stufe 2 (Aziz 14.12.): einmal pro Nacht Beschreibung/Genres/Schlagwörter neuer Filme und Serien von
 # TMDB holen und als tmdb_meta.tsv.gz im Release „meta“ ablegen. Jede App lädt die Datei und nimmt sich, was zu ihrem
-# Katalog passt. Die Datei enthält nur Prüfsummen statt Titel. Quelle: Secret AZE_PLAYLIST (nur Aziz trägt es ein).
+# Katalog passt. Die Datei enthält nur Prüfsummen statt Titel. Quelle seit 15.12.: TMDB-ID-Listen (Anbieter sperren GitHub aus).
 on:
   schedule:
     - cron: '41 1 * * *'
@@ -36,16 +36,17 @@ jobs:
       - name: Bisherige Datei holen
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release download meta -p tmdb_meta.tsv.gz -O old.tsv.gz 2>/dev/null || echo "noch keine Datei"
+        run: |
+          gh release download meta -p tmdb_meta.tsv.gz -O old.tsv.gz 2>/dev/null || echo "noch keine Datei"
+          gh release download meta -p tmdb_done.txt.gz -O old_done.txt.gz 2>/dev/null || echo "noch keine Liste"
       - name: Neue Titel bei TMDB holen
         env:
-          AZE_PLAYLIST: ${{ secrets.AZE_PLAYLIST }}
           TMDB_KEY: ${{ secrets.TMDB_KEY }}
-        run: python3 .github/tmdb/build_meta.py old.tsv.gz tmdb_meta.tsv.gz
+        run: python3 .github/tmdb/build_meta.py old.tsv.gz tmdb_meta.tsv.gz old_done.txt.gz tmdb_done.txt.gz
       - name: Hochladen
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           [ -f tmdb_meta.tsv.gz ] || { echo "nichts zu hochladen"; exit 0; }
           gh release view meta >/dev/null 2>&1 || gh release create meta --title "Film-Beschreibungen (gemeinsam)" --notes "Automatisch: Beschreibungen/Genres/Schlagwörter für Entdecken. Nur Prüfsummen, keine Titel." --latest=false
-          gh release upload meta tmdb_meta.tsv.gz --clobber
+          gh release upload meta tmdb_meta.tsv.gz tmdb_done.txt.gz --clobber
