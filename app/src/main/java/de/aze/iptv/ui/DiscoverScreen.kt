@@ -68,6 +68,7 @@ fun DiscoverScreen(app: AppController, onOpenVod: (Boolean) -> Unit, onClose: ()
     var entries by remember { mutableStateOf<List<Discovery.Entry>?>(null) }
     var progress by remember { mutableStateOf("Inhalte werden eingelesen …") }
     var groups by remember { mutableStateOf<List<Discovery.Group>?>(null) }
+    var online by remember { mutableStateOf(false) }
     val field = remember { FocusRequester() }
     var fieldFocused by remember { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
@@ -97,6 +98,14 @@ fun DiscoverScreen(app: AppController, onOpenVod: (Boolean) -> Unit, onClose: ()
         val g = Discovery.search(e, asked, adult)
         groups = g
         dLog("DISCOVERY_SUCHE „$asked“: " + g.joinToString(" | ") { it.title + " " + it.hits.size })
+        // dazu live im Internet (TMDB-Schlagwörter) – wie die HTML-Themensuche; im Test-Build nicht (kein Netz verlassen)
+        if (de.aze.iptv.data.Tmdb.enabled && !de.aze.iptv.BuildConfig.TEST_HOOKS) {
+            online = true
+            val live = runCatching { de.aze.iptv.data.TmdbTopics.find(asked, adult) }
+                .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull()
+            online = false
+            if (live != null) { groups = Discovery.withLive(g, e, live, adult); qaLog("DISCOVERY_INTERNET ${live.titles.size}") }
+        }
     }
 
     Box(Modifier.fillMaxSize().background(Palette.Ground.copy(alpha = 0.97f))) {
@@ -133,8 +142,9 @@ fun DiscoverScreen(app: AppController, onOpenVod: (Boolean) -> Unit, onClose: ()
                     entries == null -> progress
                     asked.length < 2 -> "${entries!!.size} Inhalte durchsuchbar. Gib ein Stichwort oder Thema ein."
                     g == null -> "Suche …"
+                    g.isEmpty() && online -> "Suche im Internet …"
                     g.isEmpty() -> "Nichts Passendes gefunden." + if (!adult) " (Erwachsenen-Inhalte sind ausgeschlossen.)" else ""
-                    else -> "${g.sumOf { it.hits.size }} Treffer – sortiert nach Übereinstimmung"
+                    else -> "${g.sumOf { it.hits.size }} Treffer – sortiert nach Übereinstimmung" + if (online) " · suche zusätzlich im Internet …" else ""
                 },
                 color = Palette.TextMuted, fontSize = 14.sp, modifier = Modifier.qaPos("DISCOVERY_STATUS"),
             )

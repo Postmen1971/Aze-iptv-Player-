@@ -174,4 +174,55 @@ object Discovery {
             Group("Serien", rest.filter { it.e.kind == SERIE }.sortedWith(byScore)),
         ).filter { it.hits.isNotEmpty() }
     }
+
+    /**
+     * Internet-Treffer (TMDB-Themensuche, wie die HTML-Version) mit den eigenen Filmen/Serien abgleichen und zu den
+     * Gruppen dazunehmen. Abgleich über den Titel (deutsch oder original), Jahr darf um 1 abweichen.
+     */
+    suspend fun withLive(groups: List<Group>, entries: List<Entry>, live: de.aze.iptv.data.TmdbTopics.Result, adult: Boolean): List<Group> =
+        withContext(Dispatchers.Default) {
+            if (live.titles.isEmpty()) return@withContext groups
+            val idx = HashMap<String, MutableList<Entry>>()
+            for (e in entries) {
+                if (e.kind == TV || (e.adult && !adult)) continue
+                val k = VodSearch.normalize(de.aze.iptv.data.Tmdb.clean(e.title).first)
+                if (k.isNotEmpty()) idx.getOrPut(k) { ArrayList(2) }.add(e)
+            }
+            fun yearOf(e: Entry) = e.ref?.year?.take(4)?.toIntOrNull() ?: de.aze.iptv.data.Tmdb.clean(e.title).second?.toIntOrNull()
+            val why = "Thema laut Internet: " + live.keywords.take(3).joinToString(", ")
+            val total = live.titles.size.coerceAtLeast(1)
+            val found = LinkedHashMap<Entry, Int>()
+            for (t in live.titles) {
+                val kind = if (t.series) SERIE else FILM
+                for (name in t.names) {
+                    val k = VodSearch.normalize(de.aze.iptv.data.Tmdb.clean(name).first)
+                    for (e in idx[k].orEmpty()) {
+                        if (e.kind != kind) continue
+                        val y = yearOf(e)
+                        if (t.year != null && y != null && kotlin.math.abs(t.year - y) > 1) continue
+                        // beliebteste zuerst: 95 % … 60 %
+                        val pct = (95 - t.rank * 35 / total).coerceIn(60, 95)
+                        if ((found[e] ?: 0) < pct) found[e] = pct
+                    }
+                }
+            }
+            if (found.isEmpty()) return@withContext groups
+            val byScore = compareByDescending<Hit> { it.m.percent }
+            val out = groups.map { g ->
+                if (g.hits.none { it.e.kind != TV }) return@map g
+                val merged = g.hits.map { h ->
+                    val p = found.remove(h.e) ?: return@map h
+                    Hit(h.e, Topics.Match(maxOf(p, h.m.percent).coerceAtMost(99), h.m.shared, h.m.reason + " · " + why))
+                }
+                Group(g.title, merged.sortedWith(byScore))
+            }.toMutableList()
+            for (kind in listOf(FILM, SERIE)) {
+                val add = found.filterKeys { it.kind == kind }.map { (e, p) -> Hit(e, Topics.Match(p, emptyList(), why)) }
+                if (add.isEmpty()) continue
+                val title = if (kind == FILM) "Filme" else "Serien"
+                val i = out.indexOfFirst { it.title == title }
+                if (i >= 0) out[i] = Group(title, (out[i].hits + add).sortedWith(byScore)) else out.add(Group(title, add.sortedWith(byScore)))
+            }
+            out
+        }
 }
