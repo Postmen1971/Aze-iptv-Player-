@@ -139,9 +139,9 @@ fun DiscoverScreen(app: AppController, onOpenVod: (Boolean) -> Unit, onClose: ()
                 color = Palette.TextMuted, fontSize = 14.sp, modifier = Modifier.qaPos("DISCOVERY_STATUS"),
             )
             // Stufe 2: wie weit die Beschreibungen der Filme/Serien schon geholt sind
-            if (app.enrichTotal > 0 && app.enrichDone < app.enrichTotal) Text(
-                "Beschreibungen für Filme und Serien: ${app.enrichDone} von ${app.enrichTotal} geladen – " +
-                    "bis dahin wird bei den übrigen nur im Titel und in der Kategorie gesucht.",
+            if (app.enrichTotal > 0) Text(
+                "Mit Beschreibung: ${de.aze.iptv.data.TmdbMeta.found} von ${app.enrichTotal} Filmen/Serien" +
+                    if (app.enrichDone < app.enrichTotal) " – wird noch geladen (${app.enrichDone} geprüft); bei den übrigen nur Titel und Kategorie." else "",
                 color = Palette.TextMuted, fontSize = 12.sp,
             )
             // je Reihe: wie viele Treffer gezeigt werden; nach „Weiter“ der Fokus auf den ersten neuen

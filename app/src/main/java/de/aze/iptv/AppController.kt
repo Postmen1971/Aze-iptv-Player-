@@ -1569,10 +1569,13 @@ class AppController(context: Context, outerScope: CoroutineScope) : de.aze.iptv.
             }
             val withAdult = discoverAdult
             // Zuerst die gemeinsame Datei aller Geräte (einmal pro Woche, sie ist ~20 MB): spart das Abfragen fast aller Titel
-            val day = java.text.SimpleDateFormat("YYYY'w'ww", java.util.Locale.ROOT).format(java.util.Date())
+            val day = "v2-" + java.text.SimpleDateFormat("YYYY'w'ww", java.util.Locale.ROOT).format(java.util.Date())
             if (store.metaSharedDay != day) {
                 val wanted = HashMap<String, String>()
-                todo.forEach { t -> if ((withAdult || !t.adult) && !de.aze.iptv.data.TmdbMeta.known(t.key)) wanted[de.aze.iptv.data.TmdbMeta.short(t.key)] = t.key }
+                todo.forEach { t ->
+                    if ((withAdult || !t.adult) && de.aze.iptv.data.TmdbMeta.open(t.key))
+                        for (v in de.aze.iptv.data.TmdbMeta.variants(t.key)) wanted.putIfAbsent(de.aze.iptv.data.TmdbMeta.short(v), t.key)
+                }
                 if (wanted.isNotEmpty()) runCatching {
                     val conn = de.aze.iptv.data.Http.open(de.aze.iptv.data.TmdbMeta.SHARED_URL)
                     try {
