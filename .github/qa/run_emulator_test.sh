@@ -2432,6 +2432,17 @@ if focus_to "QM Entdecken" KEYCODE_DPAD_DOWN 3 || focus_to "QM Entdecken" KEYCOD
       adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 4
       [ "$(count "DISCOVERY_OEFFNET")" -gt "$no" ] || fail "Entdecken: OK auf einen Treffer öffnet nichts"
       shot "test36-geoeffnet"
+      # Film/Serie geöffnet: Zurück aus den Details → wieder Entdecken mit derselben Suche (Aziz 15.12.)
+      if qa | grep -o 'DISCOVERY_OEFFNET .*' | tail -1 | grep -qE '^DISCOVERY_OEFFNET (1|2) '; then
+        nd2=$(count "DISCOVERY auf"); ns2=$(count "DISCOVERY_SUCHE „Abenteuer“")
+        adb shell input keyevent KEYCODE_BACK; sleep 4
+        qhas -F "DISCOVERY_ZURUECK" || fail "Entdecken: Zurück aus den Film-Details führt nicht zu Entdecken"
+        [ "$(count "DISCOVERY auf")" -gt "$nd2" ] || fail "Entdecken: nach Zurück nicht wieder offen"
+        for i in $(seq 1 15); do [ "$(count "DISCOVERY_SUCHE „Abenteuer“")" -gt "$ns2" ] && break; sleep 1; done
+        [ "$(count "DISCOVERY_SUCHE „Abenteuer“")" -gt "$ns2" ] || fail "Entdecken: Suche „Abenteuer“ nach Zurück nicht mehr da"
+        shot "test36-zurueck"
+        adb shell input keyevent KEYCODE_BACK; sleep 1.5
+      else note "Deep Discovery" "erster Treffer ist kein Film – Zurück-Prüfung übersprungen"; fi
     else fail "Entdecken: Treffer mit der Fernbedienung nicht erreichbar ($(qa | grep -o 'FOCUS .*' | tail -1))"; fi
   else fail "Entdecken: öffnet nicht"; fi
 else fail "Entdecken: Eintrag im Schnellmenü fehlt ($(qa | grep -o 'FOCUS .*' | tail -1))"; fi

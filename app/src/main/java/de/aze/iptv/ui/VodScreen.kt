@@ -153,6 +153,10 @@ fun VodScreen(
     val vodSources = app.vodSources
     // nach der YouTube-App neu gestartet: gleich wieder die Details des Films (siehe AppController.markVodReturn)
     val back = remember { app.pendingVodReturn.also { app.pendingVodReturn = null } }
+    // aus Entdecken geöffnet: Zurück aus den Details führt wieder zu Entdecken (Aziz 15.12.)
+    val fromDiscover = remember { back != null && app.discoverBack != null }
+    // anders hinaus (Menü): Suchbegriff nicht aufheben
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { if (!app.pendingDiscover) app.discoverBack = null } }
     var series by remember { mutableStateOf(back?.series ?: startWithSeries) }
     // Emulator-Test: gleich den Test-Anbieter für Filme wählen
     var sourceIdx by remember {
@@ -164,6 +168,9 @@ fun VodScreen(
     // Details: Liste, aus der der Film kam (Kategorie oder Suche), und welcher davon – am Handy/Tablet wischt man darin
     var detailList by remember { mutableStateOf<List<VodItem>?>(back?.takeIf { b -> vodSources.any { it.id == b.sourceId } }?.let { listOf(it.toItem()) }) }
     var detailIdx by remember { mutableIntStateOf(0) }
+    val closeDetail: () -> Unit = {
+        if (fromDiscover) { qaLog("DISCOVERY_ZURUECK"); app.pendingDiscover = true; onExit() } else detailList = null
+    }
     // Details aus dem Verlauf geöffnet: Knopf „Aus Verlauf entfernen“
     var detailFromHistory by remember { mutableStateOf(false) }
     var playing by remember { mutableStateOf<Playing?>(null) }
@@ -241,13 +248,13 @@ fun VodScreen(
                 if (browseMem.searching) browseMem.searchIdx = n else browseMem.openIdx = n
                 qaLog("VOD_WISCHEN ${n + 1}/${dl.size} ${dl[n].name}")
             },
-            onBack = { detailList = null },
+            onBack = closeDetail,
         ) { idx ->
             DetailView(
                 app = app, api = api, item = dl[idx], series = series, sourceId = src.id,
                 fromHistory = detailFromHistory,
                 onPlay = { playing = it },
-                onBack = { detailList = null },
+                onBack = closeDetail,
                 // Ähnlichen Titel öffnen: die ähnlichen werden die neue Liste (▼▲/Wischen blättert darin)
                 onOpenSimilar = { list, i -> detailList = list; detailIdx = i },
                 onTrailer = { ids ->

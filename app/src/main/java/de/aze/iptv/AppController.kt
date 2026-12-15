@@ -1928,6 +1928,9 @@ class AppController(context: Context, outerScope: CoroutineScope) : de.aze.iptv.
     var testOpenSettings = false
     /** „Fußball heute“ aus dem Menü der Filme gewählt → im Fernsehen öffnen */
     var pendingFootball by mutableStateOf(false)
+    /** Aziz 15.12.: aus Entdecken einen Film geöffnet → Zurück führt wieder zu Entdecken mit derselben Suche (nur im Speicher) */
+    var discoverBack: String? = null
+    var pendingDiscover by mutableStateOf(false)
     /** SkorText öffnen, sobald das Live-Bild wieder da ist (Seitenmenü in Filme/Serien) */
     var pendingSkor by mutableStateOf(false)
     /** Test-Zugang: SkorText gleich öffnen (nur im QA-Build) */

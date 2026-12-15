@@ -723,6 +723,7 @@ fun PlayerScreen(
     // SkorText lädt noch → Hinweis in der Bildmitte („SkorText startet …“)
     var skorLoading by remember { mutableStateOf(false) }
     // aus „Fußball heute“ im Menü der Filme: hier öffnen
+    LaunchedEffect(app.pendingDiscover) { if (app.pendingDiscover) { app.pendingDiscover = false; discover = true } }
     LaunchedEffect(app.pendingFootball) { if (app.pendingFootball) { app.pendingFootball = false; football = true } }
     LaunchedEffect(app.pendingSkor) { if (app.pendingSkor) { app.pendingSkor = false; teletext = true; skorLoading = teletextWeb == null } }
     LaunchedEffect(Unit) { if (app.testSkorText) { app.testSkorText = false; delay(3_000); teletext = true; skorLoading = true } }

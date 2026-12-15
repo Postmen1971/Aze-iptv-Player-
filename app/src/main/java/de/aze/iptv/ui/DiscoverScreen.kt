@@ -59,8 +59,10 @@ private fun dLog(msg: String) { if (de.aze.iptv.BuildConfig.TEST_HOOKS) qaLog(ms
 @Composable
 fun DiscoverScreen(app: AppController, onOpenVod: (Boolean) -> Unit, onClose: () -> Unit) {
     BackHandler(onBack = onClose)
-    var query by remember { mutableStateOf("") }
-    var asked by remember { mutableStateOf("") }
+    // zurück aus einem Film: dieselbe Suche wieder da (Aziz 15.12.)
+    val restored = remember { app.discoverBack.orEmpty().also { app.discoverBack = null } }
+    var query by remember { mutableStateOf(restored) }
+    var asked by remember { mutableStateOf(restored) }
     var entries by remember { mutableStateOf<List<Discovery.Entry>?>(null) }
     var progress by remember { mutableStateOf("Inhalte werden eingelesen …") }
     var groups by remember { mutableStateOf<List<Discovery.Group>?>(null) }
@@ -146,7 +148,7 @@ fun DiscoverScreen(app: AppController, onOpenVod: (Boolean) -> Unit, onClose: ()
                         Text("${grp.title}  ·  ${grp.hits.size}", color = Palette.TextSoft, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(vertical = 4.dp, horizontal = 2.dp)) {
                             items(grp.hits, key = { h -> h.e.kind.toString() + h.e.title + h.e.start + h.e.sub + (h.e.ref?.id ?: "") }) { h ->
-                                HitCard(h) { open(app, h, onOpenVod, onClose) }
+                                HitCard(h) { open(app, h, query, onOpenVod, onClose) }
                             }
                         }
                     }
@@ -156,11 +158,11 @@ fun DiscoverScreen(app: AppController, onOpenVod: (Boolean) -> Unit, onClose: ()
     }
 }
 
-private fun open(app: AppController, h: Discovery.Hit, onOpenVod: (Boolean) -> Unit, onClose: () -> Unit) {
+private fun open(app: AppController, h: Discovery.Hit, query: String, onOpenVod: (Boolean) -> Unit, onClose: () -> Unit) {
     val e = h.e
     dLog("DISCOVERY_OEFFNET ${e.kind} ${e.title}")
     when {
-        e.ref != null -> { app.pendingVodReturn = e.ref; onOpenVod(e.ref.series) }
+        e.ref != null -> { app.pendingVodReturn = e.ref; app.discoverBack = query; onOpenVod(e.ref.series) }
         e.channel != null -> {
             val now = System.currentTimeMillis()
             if (e.start <= now && now < e.stop) { app.play(e.channel); onClose() }
