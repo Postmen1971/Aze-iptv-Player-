@@ -74,7 +74,7 @@ object Topics {
     private val byKey = HashMap<String, MutableList<Stem>>()
     private val phrases = ArrayList<Stem>()
     /** alle Wörter eines Themas (für die Internet-Suche nach Schlagwörtern) */
-    private val words = HashMap<Int, MutableList<String>>()
+    private val topicWords = HashMap<Int, MutableList<String>>()
     private val index: Map<String, Int>
 
     init {
@@ -88,10 +88,10 @@ object Topics {
             while (k < parts.size) {
                 val w = parts[k]
                 val pair = if (k + 1 < parts.size) w + " " + parts[k + 1] else null
-                if (pair != null && pair in PHRASES) { phrases.add(Stem(VodSearch.normalize(pair), i, false)); words.getOrPut(i) { ArrayList() }.add(VodSearch.normalize(pair)); k += 2; continue }
+                if (pair != null && pair in PHRASES) { phrases.add(Stem(VodSearch.normalize(pair), i, false)); topicWords.getOrPut(i) { ArrayList() }.add(VodSearch.normalize(pair)); k += 2; continue }
                 val exact = w.endsWith("$")
                 val t = VodSearch.normalize(w.trimEnd('$'))
-                if (t.length >= 2) { byKey.getOrPut(t.take(KEY)) { ArrayList() }.add(Stem(t, i, exact)); words.getOrPut(i) { ArrayList() }.add(t) }
+                if (t.length >= 2) { byKey.getOrPut(t.take(KEY)) { ArrayList() }.add(Stem(t, i, exact)); topicWords.getOrPut(i) { ArrayList() }.add(t) }
                 k++
             }
         }
@@ -100,7 +100,7 @@ object Topics {
     }
 
     /** Wörter eines Themas (Stämme/Wortgruppen, normalisiert) */
-    fun wordsOf(id: String): List<String> = words[index[id] ?: -1].orEmpty()
+    fun wordsOf(id: String): List<String> = topicWords[index[id] ?: -1].orEmpty()
 
     fun label(id: String) = all.getOrNull(index[id] ?: -1)?.label ?: id
     fun idOf(i: Int) = all[i].id
