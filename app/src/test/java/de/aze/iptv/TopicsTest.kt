@@ -51,4 +51,18 @@ class TopicsTest {
         assertTrue("crime" in Topics.query("Mord").direct)
         assertNotNull(Topics.match(Topics.query("Mord"), fp("Tatort: Der Mörder im Haus", "Krimi"), text("Tatort Der Mörder im Haus Krimi")))
     }
+
+    // Aziz 15.12.: „Lesben Liebe“ und „Inzest“ fanden nichts
+    @Test fun lesbianLoveAndIncest() {
+        val q = Topics.query("Lesben Liebe")
+        assertTrue(q.direct.containsAll(listOf("queer", "romantik")))
+        val d = "Zwei Frauen verlieben sich. Liebesfilm, Drama. lesbian relationship, coming out"
+        assertNotNull(Topics.match(q, fp("Blau ist eine warme Farbe", "Filme", d), text("Blau ist eine warme Farbe", d)))
+        assertNull(Topics.match(q, fp("Stirb langsam", "Action"), text("Stirb langsam Action")))
+        val i = Topics.query("Inzest")
+        val di = "Ein Geschwisterpaar verbirgt eine verbotene Liebe. incest, siblings"
+        assertNotNull(Topics.match(i, fp("Verbotene Liebe", "Drama", di), text("Verbotene Liebe Drama", di)))
+        assertEquals("lesb", Topics.stem("lesben"))
+        assertEquals("lieb", Topics.stem("liebe"))
+    }
 }

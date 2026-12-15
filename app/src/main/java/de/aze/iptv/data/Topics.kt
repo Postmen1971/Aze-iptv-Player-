@@ -18,7 +18,9 @@ object Topics {
     private val defs: List<Triple<String, String, String>> = listOf(
         // id, Anzeige, Wortstämme (normalisiert; „$“ = nur ganzes Wort) | verwandte Themen nach „|“
         Triple("partnerschaft", "Partnerschaft", "beziehung partner ehe$ ehen$ ehepaar paare paar$ hochzeit scheidung affare seitensprung fremdgeh swinger partnertausch eifersucht treue relationship couple marriage divorce evlilik iliski bosanma ihanet|sexualitat familie psychologie romantik"),
-        Triple("sexualitat", "Sexualität", "sex$ sexual sexuell erotik erotisch lust$ intim swinger partnertausch fetisch bdsm nackt fkk lgbt homosex queer bordell prostitu cinsel erotic|partnerschaft tabu alternativ"),
+        Triple("sexualitat", "Sexualität", "sex$ sexual sexuell erotik erotisch lust$ intim swinger partnertausch fetisch bdsm nackt fkk bordell prostitu cinsel erotic|partnerschaft tabu alternativ queer"),
+        // Aziz 15.12.: „Lesben Liebe“ fand nichts – eigenes Thema (deutsch/englisch/türkisch)
+        Triple("queer", "Lesbisch, schwul & queer", "lesb lezbiyen schwul gay$ gays$ homosex queer lgbt bisexu transgender transsexu escinsel coming out|sexualitat romantik partnerschaft"),
         Triple("alternativ", "Alternative Lebensformen", "swinger partnertausch polyamor offene beziehung offene ehe aussteiger kommune lebensform lebensmodell lebensweise minimalis nomad vanlife tiny house wohnmobil auswander selbstversorg|gesellschaft partnerschaft tabu"),
         Triple("tabu", "Gesellschaftliche Tabuthemen", "tabu verbot verboten scham geheim skandal verborgen stigma unaussprech grenzen doppelleben inzest incest ensest|gesellschaft psychologie"),
         Triple("gesellschaft", "Gesellschaft", "gesellschaft sozial soziolog armut obdachlos migration integration rassismus gleichberecht generation jugend alltag schicksal milieu toplum society social|tabu politik psychologie"),
@@ -66,7 +68,7 @@ object Topics {
     private const val KEY = 3
     private val PHRASES = setOf(
         "offene beziehung", "offene ehe", "tiny house", "kalter krieg", "kunstliche intelligenz", "hip hop",
-        "science fiction", "sci fi", "bilim kurgu", "time travel", "zaman yolculugu", "soziale medien", "kung fu",
+        "science fiction", "sci fi", "coming out", "bilim kurgu", "time travel", "zaman yolculugu", "soziale medien", "kung fu",
     )
 
     val all: List<Topic>
@@ -154,8 +156,18 @@ object Topics {
         val weights = HashMap<String, Float>()
         direct.forEach { weights[it] = 1f }
         direct.forEach { id -> all[index[id]!!].related.forEach { r -> if (r !in weights) weights[r] = 0.4f } }
-        val words = VodSearch.normalize(q).split(' ').filter { it.length >= 3 && it !in STOP }.distinct()
+        val words = VodSearch.normalize(q).split(' ').filter { it.length >= 3 && it !in STOP }.map { stem(it) }.distinct()
         return Query(q, direct, weights, words)
+    }
+
+    /**
+     * Wörtliche Suche etwas großzügiger (Aziz 15.12.): Endungen weg, damit „Lesben“ auch „lesbisch“, „Liebe“ auch
+     * „lieben“/„Liebesfilm“ findet. Mindestens 4 Buchstaben bleiben stehen.
+     */
+    internal fun stem(w: String): String {
+        if (w.length < 6) return if (w.length == 5 && (w.endsWith("e") || w.endsWith("n") || w.endsWith("s"))) w.dropLast(1) else w
+        for (suf in listOf("isch", "ung", "en", "er", "es", "e", "n", "s")) if (w.endsWith(suf) && w.length - suf.length >= 4) return w.dropLast(suf.length)
+        return w
     }
 
     class Match(val percent: Int, val shared: List<String>, val reason: String)
