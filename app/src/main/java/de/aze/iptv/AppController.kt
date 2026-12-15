@@ -1568,8 +1568,8 @@ class AppController(context: Context, outerScope: CoroutineScope) : de.aze.iptv.
                 }
             }
             val withAdult = discoverAdult
-            // Zuerst die gemeinsame Datei aller Geräte (einmal am Tag): spart das Abfragen fast aller Titel
-            val day = java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.ROOT).format(java.util.Date())
+            // Zuerst die gemeinsame Datei aller Geräte (einmal pro Woche, sie ist ~20 MB): spart das Abfragen fast aller Titel
+            val day = java.text.SimpleDateFormat("YYYY'w'ww", java.util.Locale.ROOT).format(java.util.Date())
             if (store.metaSharedDay != day) {
                 val wanted = HashMap<String, String>()
                 todo.forEach { t -> if ((withAdult || !t.adult) && !de.aze.iptv.data.TmdbMeta.known(t.key)) wanted[de.aze.iptv.data.TmdbMeta.short(t.key)] = t.key }
@@ -1616,7 +1616,7 @@ class AppController(context: Context, outerScope: CoroutineScope) : de.aze.iptv.
     fun toggleDiscoverAdult() {
         discoverAdult = !discoverAdult; store.discoverAdult = discoverAdult
         // Erwachsene jetzt an: deren Titel auch noch holen (neu starten)
-        if (discoverAdult) { enrichJob?.cancel(); enrichJob = null; startEnricher() }
+        if (discoverAdult) { store.metaSharedDay = ""; enrichJob?.cancel(); enrichJob = null; startEnricher() }
     }
 
     /** Sortierung der Film-/Serien-Kacheln (Aziz 13.12.): 0 wie Anbieter, 1 Neueste zuerst, 2 Beste Bewertung */

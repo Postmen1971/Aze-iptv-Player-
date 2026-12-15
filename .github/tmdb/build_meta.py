@@ -57,8 +57,12 @@ def export(kind):
 def candidates():
     mv = export('movie')
     tv = export('tv_series')
+    try:
+        ad = export('adult_movie')   # Erwachsenen-Archiv steht bei TMDB in einer eigenen Liste
+    except SystemExit as e:
+        note(str(e)); ad = []
     normal = sorted((m for m in mv if not m.get('adult') and not m.get('video')), key=lambda m: -m.get('popularity', 0))[:N_MOVIES]
-    adult = sorted((m for m in mv if m.get('adult')), key=lambda m: -m.get('popularity', 0))[:N_ADULT]
+    adult = sorted(ad + [m for m in mv if m.get('adult')], key=lambda m: -m.get('popularity', 0))[:N_ADULT]
     series = sorted(tv, key=lambda m: -m.get('popularity', 0))[:N_SERIES]
     note(f'Auswahl: {len(normal)} Filme, {len(adult)} Erwachsenen-Filme, {len(series)} Serien')
     out = [(False, m['id']) for m in normal] + [(False, m['id']) for m in adult] + [(True, m['id']) for m in series]
@@ -73,7 +77,7 @@ def txt(s): return re.sub(r'[\t\r\n]+', ' ', s or '').strip()
 def meta(series, tid):
     kind = 'tv' if series else 'movie'
     o = get(f'https://api.themoviedb.org/3/{kind}/{tid}?' + urllib.parse.urlencode(
-        {'api_key': TMDB, 'language': 'de-DE', 'append_to_response': 'keywords,translations'}))
+        {'api_key': TMDB, 'language': 'de-DE', 'include_adult': 'true', 'append_to_response': 'keywords,translations'}))
     if not o: return None
     g = ', '.join(x.get('name', '') for x in o.get('genres') or [])
     kw = (o.get('keywords') or {}).get('results' if series else 'keywords') or []
