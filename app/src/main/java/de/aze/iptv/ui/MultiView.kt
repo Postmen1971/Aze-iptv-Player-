@@ -90,6 +90,7 @@ enum class MvLayout(val label: String, val slots: Int) {
  *  Zurück     Multi-View beenden – der Sender des gewählten Bildes läuft im Vollbild weiter
  * Hinweis: Jedes Bild ist eine eigene Verbindung – der Anbieter muss mehrere gleichzeitige Verbindungen erlauben.
  */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun MultiViewScreen(
     app: AppController,
