@@ -116,6 +116,9 @@ val Palette.OnFocus: Color get() = Palette.Text
 internal fun Modifier.focusGlow(shape: Shape, tint: Color = Palette.Accent): Modifier =
     this
         .shadow(10.dp, shape, ambientColor = tint, spotColor = tint)
+        // fester Grund unter dem durchscheinenden Verlauf: sonst schien der Schatten durch und zeichnete einen
+        // dunklen Balken in die markierte Zeile (Foto Aziz 16.12., Seitenmenü „Einstellungen“)
+        .background(Palette.Ground, shape)
         .background(
             Brush.linearGradient(
                 listOf(tint.copy(alpha = 0.50f), tint.copy(alpha = 0.18f)),

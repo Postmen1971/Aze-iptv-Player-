@@ -869,8 +869,16 @@ internal fun SideMenu(
         if (onSkorText != null && FootballUi.skor) add(Triple("SkorText", LineIcon.SKORTEXT, onSkorText))
         if (multi) add(Triple("Playlist: $playlistLabel", LineIcon.PLAYLIST, onPlaylist))
     }
-    // Handy quer (wenig Höhe): Menü scrollt und ist etwas enger – sonst waren „Einstellungen“ und „App beenden“ nicht erreichbar
-    val short = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 480
+    // Passt das Menü nicht in die Höhe (Fernseher 540 dp, seit „Entdecken“ dazukam – Aziz 16.12.: „Menü abgeschnitten“),
+    // werden die Einträge etwas enger; reicht das nicht (Handy quer), scrollt das Menü.
+    val screenH = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp
+    val count = entries.size + 1 + (if (onQuit != null) 1 else 0)
+    val pad = Device.touchPad.value
+    fun need(row: Float, top: Int, head: Int, bottom: Int) = top + 40 + head + bottom + count * (row + pad) + (count + 1) * 4
+    val compact = need(42f, 26, 26, 18) > screenH
+    val short = screenH < 480 || (compact && need(38f, 16, 12, 10) > screenH)
+    val tight = compact || short
+    val rowH = if (tight) 38.dp else 42.dp
     val menuScroll = rememberScrollState()
     Column(
         modifier = Modifier
@@ -881,7 +889,7 @@ internal fun SideMenu(
             // Rundlauf (Aziz 12.12.): ▼ auf dem letzten Eintrag → erster, ▲ auf dem ersten → letzter
             .wrapFocus("seitenmenue", { menuScroll.scrollTo(0) }, { menuScroll.scrollTo(menuScroll.maxValue) })
             .then(if (short) Modifier.verticalScroll(menuScroll) else Modifier)
-            .padding(start = 18.dp, end = 14.dp, top = if (short) 14.dp else 26.dp, bottom = if (short) 10.dp else 18.dp)
+            .padding(start = 18.dp, end = 14.dp, top = if (tight) 16.dp else 26.dp, bottom = if (tight) 10.dp else 18.dp)
             .onPreviewKeyEvent { e ->
                 if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionRight) { onRight(); true } else false
             },
@@ -891,7 +899,7 @@ internal fun SideMenu(
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = Modifier.padding(start = 10.dp, bottom = if (short) 10.dp else 26.dp),
+            modifier = Modifier.padding(start = 10.dp, bottom = if (tight) 12.dp else 26.dp),
         ) {
             AzeLogo(30.dp)
             // wie in den Einstellungen und auf der Startseite: Name, darunter Uhrzeit mit Datum (einheitlich, 02.12.)
@@ -917,7 +925,7 @@ internal fun SideMenu(
                     modifier = Modifier
                         .fillMaxWidth()
                         .focusGrow(focused, 0.03f)
-                        .height(42.dp + Device.touchPad)
+                        .height(rowH + Device.touchPad)
                         .then(if (focused) Modifier.focusGlow(RoundedCornerShape(14.dp), tint) else Modifier)
                         .padding(horizontal = 8.dp),
                 ) {
