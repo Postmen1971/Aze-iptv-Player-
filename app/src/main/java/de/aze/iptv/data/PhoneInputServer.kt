@@ -209,48 +209,52 @@ class PhoneInputServer(
         </style>
     """.trimIndent()
 
+    // Seite in der Sprache der App (Aziz 16.12.: Deutsch, Englisch, Türkisch)
+    private fun t(s: String) = de.aze.iptv.ui.tr(s)
+    private fun js(s: String) = t(s).replace("\\", "\\\\").replace("'", "\\'")
+
     private fun page(title: String, text: String, back: Boolean = false): String =
-        "<!doctype html><html lang=\"de\"><head><meta charset=\"utf-8\"><title>Aze-IPTV-Player</title>$style</head><body>" +
-            "<h1>${esc(title)}</h1><p>${esc(text)}</p>" +
-            (if (back) "<p><a href=\"/\">Zurück</a></p>" else "") +
+        "<!doctype html><html lang=\"${de.aze.iptv.ui.I18n.lang}\"><head><meta charset=\"utf-8\"><title>Aze-IPTV-Player</title>$style</head><body>" +
+            "<h1>${esc(t(title))}</h1><p>${esc(t(text))}</p>" +
+            (if (back) "<p><a href=\"/\">${esc(t("Zurück"))}</a></p>" else "") +
             "</body></html>"
 
     private fun formPage(): String = """
-        <!doctype html><html lang="de"><head><meta charset="utf-8"><title>Aze-IPTV-Player</title>$style</head><body>
-        <h1>Playlist hinzufügen</h1>
+        <!doctype html><html lang="${de.aze.iptv.ui.I18n.lang}"><head><meta charset="utf-8"><title>Aze-IPTV-Player</title>$style</head><body>
+        <h1>${esc(t("Playlist hinzufügen"))}</h1>
         <form method="post" action="/add" autocomplete="off">
           <div class="tabs">
-            <label><input type="radio" name="type" value="m3u" checked onchange="sw()">M3U-Link</label>
-            <label><input type="radio" name="type" value="xtream" onchange="sw()">Server + Login</label>
+            <label><input type="radio" name="type" value="m3u" checked onchange="sw()">${esc(t("M3U-Link"))}</label>
+            <label><input type="radio" name="type" value="xtream" onchange="sw()">${esc(t("Server + Login"))}</label>
             <label><input type="radio" name="type" value="portal" onchange="sw()">Portal</label>
             <label><input type="radio" name="type" value="youtube" onchange="sw()">YouTube</label>
           </div>
-          <label for="name">Name</label>
-          <input id="name" name="name" placeholder="z. B. Mein Anbieter">
-          <label for="url" id="urlLabel">M3U-Link (komplett)</label>
+          <label for="name">${esc(t("Name"))}</label>
+          <input id="name" name="name" placeholder="${esc(t("z. B. Mein Anbieter"))}">
+          <label for="url" id="urlLabel">${esc(t("M3U-Link (komplett)"))}</label>
           <input id="url" name="url" inputmode="url" autocapitalize="off" autocorrect="off" placeholder="http://…">
           <div id="xt" style="display:none">
-            <label for="user">Benutzer</label>
+            <label for="user">${esc(t("Benutzer"))}</label>
             <input id="user" name="user" autocapitalize="off" autocorrect="off">
-            <label for="pass">Passwort</label>
+            <label for="pass">${esc(t("Passwort"))}</label>
             <input id="pass" name="pass" type="password">
           </div>
           <div id="pt" style="display:none">
-            <label for="mac">MAC-Adresse</label>
+            <label for="mac">${esc(t("MAC-Adresse"))}</label>
             <input id="mac" name="mac" value="00:1A:79:" autocapitalize="characters" autocorrect="off">
           </div>
-          <label for="code">Code vom Fernseher</label>
+          <label for="code">${esc(t("Code vom Fernseher"))}</label>
           <input id="code" name="code" inputmode="numeric" maxlength="4" required>
-          <button type="submit">An den Fernseher senden</button>
+          <button type="submit">${esc(t("An den Fernseher senden"))}</button>
         </form>
         <script>
         try{var qc=new URLSearchParams(location.search).get('c');if(qc)document.getElementById('code').value=qc}catch(e){}
         function sw(){var t=document.querySelector('input[name=type]:checked').value,x=t==='xtream',y=t==='youtube',p=t==='portal';
           document.getElementById('xt').style.display=x?'block':'none';
           document.getElementById('pt').style.display=p?'block':'none';
-          document.getElementById('urlLabel').textContent=x?'Server-Adresse':(y?'YouTube-Link (Kanal oder Livestream)':(p?'Portal-Adresse':'M3U-Link (komplett)'));
-          document.getElementById('url').placeholder=x?'http://server:port':(y?'In YouTube: Teilen → Link kopieren, hier einfügen':(p?'http://server:port/c/':'http://…'));
-          document.getElementById('name').placeholder=y?'z. B. TRT Haber (leer = Kanalname)':'z. B. Mein Anbieter';}
+          document.getElementById('urlLabel').textContent=x?'${js("Server-Adresse")}':(y?'${js("YouTube-Link (Kanal oder Livestream)")}':(p?'${js("Portal-Adresse")}':'${js("M3U-Link (komplett)")}'));
+          document.getElementById('url').placeholder=x?'http://server:port':(y?'${js("In YouTube: Teilen → Link kopieren, hier einfügen")}':(p?'http://server:port/c/':'http://…'));
+          document.getElementById('name').placeholder=y?'${js("z. B. TRT Haber (leer = Kanalname)")}':'${js("z. B. Mein Anbieter")}';}
         </script>
         </body></html>
     """.trimIndent()
