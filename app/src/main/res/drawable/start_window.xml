@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Startfenster (Aziz 16.12.: „beim Start kommt nur ein schwarzes Bild statt dem Logo“): Android zeigt es sofort beim
+     Antippen, bis die App ihr erstes Bild gezeichnet hat – Hintergrund in der Farbe des Banners, Banner in der Mitte -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="#FF07152B" />
+        </shape>
+    </item>
+    <item>
+        <bitmap android:gravity="center" android:src="@drawable/banner_aze_a" />
+    </item>
+</layer-list>

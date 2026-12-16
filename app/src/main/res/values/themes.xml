@@ -8,4 +8,10 @@
         <item name="android:statusBarColor">@android:color/black</item>
         <item name="android:navigationBarColor">@android:color/black</item>
     </style>
+
+    <!-- nur fürs Startfenster (Manifest): Logo statt Schwarz, bis die App zeichnet; MainActivity schaltet in onCreate
+         auf Theme.AzeIPTV zurück (schwarzer Grund – wichtig für YouTube-Bild hinter der App) -->
+    <style name="Theme.AzeIPTV.Start">
+        <item name="android:windowBackground">@drawable/start_window</item>
+    </style>
 </resources>

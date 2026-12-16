@@ -41,6 +41,7 @@
 
         <activity
             android:name=".MainActivity"
+            android:theme="@style/Theme.AzeIPTV.Start"
             android:banner="@drawable/banner_aze_a"
             android:icon="@mipmap/ic_aze_a"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|density|uiMode|fontScale|locale|layoutDirection|colorMode|touchscreen|mcc|mnc"

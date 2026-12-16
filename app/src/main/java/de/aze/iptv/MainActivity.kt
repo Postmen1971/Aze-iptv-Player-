@@ -84,6 +84,8 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // Startfenster mit Logo (Theme.AzeIPTV.Start im Manifest) – ab hier wieder der normale schwarze Grund
+        setTheme(R.style.Theme_AzeIPTV)
         super.onCreate(savedInstanceState)
         guardMainLoop()
         de.aze.iptv.data.HangLog.init(applicationContext)

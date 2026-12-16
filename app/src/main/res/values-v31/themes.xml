@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Android 12 und neuer: eigener Startbildschirm des Systems (App-Symbol) – Hintergrund in der Farbe des Banners -->
+    <style name="Theme.AzeIPTV.Start">
+        <item name="android:windowBackground">@drawable/start_window</item>
+        <item name="android:windowSplashScreenBackground">#FF07152B</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@mipmap/ic_aze_a</item>
+    </style>
+</resources>
