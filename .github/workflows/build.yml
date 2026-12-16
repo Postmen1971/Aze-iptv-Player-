@@ -298,10 +298,15 @@ jobs:
         run: |
           # ffmpeg MIT Texteinblendung (drawtext) – das fertige Programm hat sie immer
           if ! ffmpeg -hide_banner -filters 2>/dev/null | grep -q drawtext; then
-            curl -sSfL --retry 3 -o /tmp/ff.tar.xz https://johnvansickle.com/ffmpeg/releases/ffmpeg-release-amd64-static.tar.xz
-            mkdir -p /tmp/ff && tar -xJf /tmp/ff.tar.xz -C /tmp/ff --strip-components=1
-            sudo cp /tmp/ff/ffmpeg /usr/local/bin/ffmpeg
+            # 17.12.: der Download-Server war weg (Lauf brach sofort ab) → dann ffmpeg aus Ubuntu (hat drawtext auch)
+            if curl -sSfL --retry 3 -o /tmp/ff.tar.xz https://johnvansickle.com/ffmpeg/releases/ffmpeg-release-amd64-static.tar.xz \
+              && mkdir -p /tmp/ff && tar -xJf /tmp/ff.tar.xz -C /tmp/ff --strip-components=1; then
+              sudo cp /tmp/ff/ffmpeg /usr/local/bin/ffmpeg
+            else
+              sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+            fi
           fi
+          ffmpeg -hide_banner -version | head -1
           [ "${{ steps.media.outputs.cache-hit }}" = "true" ] || bash .github/qa/make_media.sh
           nohup python3 .github/qa/test_server.py 8090 > qa-server.log 2>&1 &
           sleep 2; curl -sf http://127.0.0.1:8090/demo.m3u | head -3
