@@ -3063,18 +3063,21 @@ private fun HelpVideosSection(onPlay: (HelpVideo) -> Unit) {
 
 /** Anleitung mit Bildern (Webseite) – QR-Code mit dem Handy scannen */
 const val GUIDE_URL = "https://postmen1971.github.io/Aze-iptv-Player-/"
+
+/** Anleitung in der gewählten Sprache (Aziz 16.12.: auch die Online-Hilfe auf Englisch und Türkisch) */
+fun guideUrl(): String = GUIDE_URL + when (I18n.lang) { I18n.EN -> "en.html"; I18n.TR -> "tr.html"; else -> "" }
 const val REMOTE_HELP_URL = "https://postmen1971.github.io/Aze-iptv-Player-/fernhilfe.html"
 
 @Composable
 private fun GuideSection() {
     Section("Anleitung mit Bildern") {
         Row(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
-            QrCode(GUIDE_URL, 150.dp)
+            QrCode(guideUrl(), 150.dp)
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("Schritt für Schritt erklärt – mit Bildern aus der App.", color = Palette.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                 Text("QR-Code mit der Handy-Kamera scannen oder im Browser öffnen:", color = Palette.TextMuted, fontSize = 13.sp)
-                Text(GUIDE_URL, color = Palette.Highlight, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                LinkOpenButton(GUIDE_URL, "🔗 Anleitung öffnen")
+                Text(guideUrl(), color = Palette.Highlight, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                LinkOpenButton(guideUrl(), "🔗 Anleitung öffnen")
             }
         }
     }

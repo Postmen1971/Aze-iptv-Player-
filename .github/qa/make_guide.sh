@@ -16,21 +16,22 @@ shot() {  # shot <name>: Bildschirmfoto als JPG (1280 breit)
 # fto <qaName> <Taste> <max>: Markierung mit der Taste dorthin bewegen
 fto() { local i; for i in $(seq 1 "$3"); do qa | grep -o "FOCUS .*" | tail -1 | grep -qF "FOCUS $1" && return 0; k "$2" 0.8; done
   qa | grep -o "FOCUS .*" | tail -1 | grep -qF "FOCUS $1"; }
-start() { adb shell am start -S -n $PKG/.MainActivity --es aze_test_playlist "http://10.0.2.2:8090/demo.m3u" "$@" >/dev/null; sleep 10; }
+start() { adb shell am start -S -n $PKG/.MainActivity --es aze_test_lang "$L" --es aze_test_playlist "http://10.0.2.2:8090/demo.m3u" "$@" >/dev/null; sleep 10; }
 
 adb shell wm density 240 || true   # wie ein Fernseher (1280 × 720 dp)
 adb install -r "$APK" >/dev/null 2>&1 || true
 adb forward tcp:8080 tcp:8080
 
+shoot_all() {
 # ── Erster Start: Einstellungen „Playlists“, Handy-Eingabe
 adb shell pm clear $PKG >/dev/null; adb logcat -c
-adb shell am start -W -n $PKG/.MainActivity >/dev/null; sleep 6
+adb shell am start -W -n $PKG/.MainActivity --es aze_test_lang "$L" >/dev/null; sleep 6
 shot erster-start
 k KEYCODE_DPAD_DOWN; k KEYCODE_DPAD_DOWN; k KEYCODE_DPAD_DOWN 1.5
 k KEYCODE_DPAD_RIGHT 2; k KEYCODE_DPAD_CENTER 3
 shot handy-qr
 CODE=$(qa | grep -o "PHONE_CODE [0-9]*" | tail -1 | awk '{print $2}')
-google-chrome --headless=new --disable-gpu --hide-scrollbars --window-size=390,780 --screenshot=/tmp/phone.png "http://127.0.0.1:8080/?c=$CODE" >/dev/null 2>&1 \
+[ "$L" = de ] && google-chrome --headless=new --disable-gpu --hide-scrollbars --window-size=390,780 --screenshot=/tmp/phone.png "http://127.0.0.1:8080/?c=$CODE" >/dev/null 2>&1 \
   && ffmpeg -loglevel error -y -i /tmp/phone.png -q:v 4 "$OUT/handy-seite.jpg"
 k KEYCODE_BACK 2
 
@@ -59,7 +60,7 @@ done
 k KEYCODE_BACK 2
 
 # ── Entdecken (Themensuche) über das Schnellmenü
-adb shell am start -S -n $PKG/.MainActivity --es aze_test_xtream "http://10.0.2.2:8090" >/dev/null; sleep 12
+adb shell am start -S -n $PKG/.MainActivity --es aze_test_lang "$L" --es aze_test_xtream "http://10.0.2.2:8090" >/dev/null; sleep 12
 k KEYCODE_PROG_GREEN 2
 if fto "QM Entdecken" KEYCODE_DPAD_DOWN 3 || fto "QM Entdecken" KEYCODE_DPAD_RIGHT 4; then
   k KEYCODE_DPAD_CENTER 6
@@ -70,7 +71,7 @@ fi
 
 # ── Liveticker: Tor-Einblendung und Spiel-Details (Test-Server)
 curl -s --max-time 5 http://127.0.0.1:8090/ticker-reset >/dev/null || true
-adb shell am start -S -n $PKG/.MainActivity --es aze_test_play_url "http://10.0.2.2:8090/ok.ts" \
+adb shell am start -S -n $PKG/.MainActivity --es aze_test_lang "$L" --es aze_test_play_url "http://10.0.2.2:8090/ok.ts" \
   --es aze_test_ticker "http://10.0.2.2:8090" --ei aze_test_ticker_mode 1 >/dev/null
 for i in $(seq 1 60); do qa | grep -q "TICKER_TOR Test" && break; sleep 1; done
 sleep 1.5; shot liveticker-tor
@@ -94,9 +95,19 @@ sleep 6; shot multiview
 k KEYCODE_BACK 2
 
 # ── Filme & Serien (Test-Anbieter)
-adb shell am start -S -n $PKG/.MainActivity --es aze_test_xtream "http://10.0.2.2:8090" --ez aze_test_vod true >/dev/null
+adb shell am start -S -n $PKG/.MainActivity --es aze_test_lang "$L" --es aze_test_xtream "http://10.0.2.2:8090" --ez aze_test_vod true >/dev/null
 sleep 14; shot filme
 k KEYCODE_DPAD_RIGHT 1.5; k KEYCODE_DPAD_CENTER 3; shot film-details
 k KEYCODE_BACK 2
 
+}
+
+# Anleitung auf Deutsch, Englisch und Türkisch (Aziz 16.12.): Bilder je Sprache, Englisch/Türkisch in img/en, img/tr
+for L in de en tr; do
+  if [ "$L" = de ]; then OUT=guide/img; else OUT=guide/img/$L; fi
+  mkdir -p "$OUT"
+  log "== Bilder: $L"
+  shoot_all
+done
+OUT=guide/img
 ls -la "$OUT"
