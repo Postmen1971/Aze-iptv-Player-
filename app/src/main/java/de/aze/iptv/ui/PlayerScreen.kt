@@ -772,6 +772,8 @@ fun PlayerScreen(
     val rescueTick = FocusRescue.tick
     LaunchedEffect(rescueTick) {
         if (rescueTick == 0 || !active || app.pinRequest != null || app.listEditorAt != null) return@LaunchedEffect
+        // Sendersuche offen: die holt die Markierung selbst zurück (bleibt beim Umschalten offen, Aziz 16.12.)
+        if (search) return@LaunchedEffect
         if (overlay) overlayKick++ else runCatching { focus.requestFocus() }
     }
     // PIN-Abfrage bzw. „Gruppen sortieren“ (aus der Senderliste) liegt darüber: danach die Markierung zurückgeben
@@ -1821,7 +1823,10 @@ fun PlayerScreen(
                 },
             )
             val sub = app.current?.let { "${it.number} · ${it.channel.name}" }
-            QuickMenu(items = items, style = app.quickStyle, subtitle = sub, onClose = { quickMenu = false })
+            QuickMenu(
+                items = items, style = app.quickStyle, subtitle = sub, onClose = { quickMenu = false },
+                layout = app.quickLayout, onLayout = { app.updateQuickLayout(it) },
+            )
         }
 
         if (multiView) {

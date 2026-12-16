@@ -398,6 +398,11 @@ class Store(context: Context) {
         get() = prefs.getInt("quickStyle", 0)
         set(v) = prefs.edit().putInt("quickStyle", v).apply()
 
+    /** eigene Reihenfolge im Schnellmenü (Aziz 16.12.): je Zeile „Titel|L/M/N“, leer = wie vorgegeben */
+    var quickLayout: String
+        get() = prefs.getString("quickLayout", "") ?: ""
+        set(v) = prefs.edit().putString("quickLayout", v).apply()
+
     /** Erwachsenen-Sender dürfen in die Liste (Standard: nein) */
     var recentAdult: Boolean
         get() = prefs.getBoolean("recentAdult", false)

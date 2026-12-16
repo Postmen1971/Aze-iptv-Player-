@@ -81,6 +81,34 @@ fun DiscoverScreen(app: AppController, onOpenRef: (de.aze.iptv.data.VodRef) -> U
         androidx.compose.foundation.lazy.LazyListState(r?.first ?: 0, r?.second ?: 0)
     }
     var focusBack by remember { mutableStateOf(saved?.let { it.focusGroup to it.focusKey }) }
+    val now = remember { DiscoverNow() }
+    /** Reihe [gi], Kachel [idx] markieren (Kachel [n] = „Weiter ›“); die Reihe kommt nach oben */
+    fun moveTo(gi: Int, idx: Int) {
+        val gs = now.groups ?: return
+        if (gi !in gs.indices) return
+        val grp = gs[gi]
+        val n = now.shown[grp.title] ?: PAGE
+        val last = minOf(n, grp.hits.size) - 1 + if (grp.hits.size > n) 1 else 0
+        val target = idx.coerceIn(0, last.coerceAtLeast(0))
+        scope.launch {
+            runCatching { listState.scrollToItem(gi) }
+            val rs = rowState(grp.title)
+            val vis = rs.layoutInfo.visibleItemsInfo.map { it.index }
+            if (target !in vis) runCatching { rs.scrollToItem((target - 1).coerceAtLeast(0)) }
+            for (k in 0 until 12) {
+                androidx.compose.runtime.withFrameNanos { }
+                val fr = cardFocus[gi to target]
+                if (fr != null && runCatching { fr.requestFocus() }.isSuccess) break
+                delay(30)
+            }
+        }
+    }
+    /** wohin ▲/▼ in Reihe [gi] führt: zuletzt markierte Kachel, sonst die erste sichtbare */
+    fun idxFor(gi: Int): Int {
+        lastIdx[gi]?.let { return it }
+        val gs = now.groups ?: return 0
+        return if (gi in gs.indices) rowState(gs[gi].title).firstVisibleItemIndex else 0
+    }
     var entries by remember { mutableStateOf<List<Discovery.Entry>?>(null) }
     var progress by remember { mutableStateOf("Inhalte werden eingelesen …") }
     var groups by remember { mutableStateOf<List<Discovery.Group>?>(saved?.groups) }
@@ -90,6 +118,14 @@ fun DiscoverScreen(app: AppController, onOpenRef: (de.aze.iptv.data.VodRef) -> U
     val focusManager = LocalFocusManager.current
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     val adult = app.discoverAdult
+    // ▲▼ zwischen den Reihen selbst steuern (Aziz 16.12.: „Markierung springt“): Compose suchte die nächste Kachel
+    // nach Lage auf dem Bild – bei unterschiedlich weit geblätterten Reihen oder einer noch nicht gezeichneten Reihe
+    // landete man in einer falschen Kachel. Jetzt: ▼/▲ = nächste/vorige Reihe, dort an der zuletzt markierten Stelle
+    // (sonst an der ersten sichtbaren Kachel), die Reihe steht dann oben. ◀ am Anfang und ▶ am Ende bleiben stehen.
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val cardFocus = remember { HashMap<Pair<Int, Int>, FocusRequester>() }
+    val lastIdx = remember { HashMap<Int, Int>() }
+    var wantFirst by remember { mutableStateOf(false) }
 
     androidx.compose.runtime.DisposableEffect(Unit) { Discovery.opened(); onDispose { qaLog("DISCOVERY zu"); Discovery.closed() } }
     LaunchedEffect(Unit) {
@@ -142,6 +178,8 @@ fun DiscoverScreen(app: AppController, onOpenRef: (de.aze.iptv.data.VodRef) -> U
                     Text("AZE DEEP DISCOVERY", color = Palette.Text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 3.sp)
                     Text("Suche nach Themen – im Fernsehen, in Filmen und Serien aller Playlists", color = Palette.TextMuted, fontSize = 13.sp)
                 }
+                // Schalter oben neben „Schließen“ (vorher eigene Zeile zwischen Suchfeld und Treffern – im Weg)
+                Chip(if (adult) "Erwachsene: an" else "Erwachsene: aus", Tints.Orange, "D Erwachsene") { app.toggleDiscoverAdult() }
                 WindowLook(Tints.Series) { TvButton("Schließen", onClick = close) }
             }
             OutlinedTextField(
@@ -151,17 +189,24 @@ fun DiscoverScreen(app: AppController, onOpenRef: (de.aze.iptv.data.VodRef) -> U
                 placeholder = { Text("Was möchtest du entdecken?", color = Palette.TextMuted) },
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 // „Suchen“/Enter auf der Tastatur: Tastatur zu, weiter nach unten zu den Treffern
-                keyboardActions = KeyboardActions(onSearch = { asked = query.trim(); keyboard?.hide(); focusManager.moveFocus(FocusDirection.Down) }),
+                keyboardActions = KeyboardActions(onSearch = {
+                    asked = query.trim(); keyboard?.hide()
+                    if (!groups.isNullOrEmpty() && searchedFor[0]?.first == asked) moveTo(0, idxFor(0)) else wantFirst = true
+                }),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedTextColor = Palette.Text, unfocusedTextColor = Palette.Text,
                     focusedBorderColor = Tints.Series, unfocusedBorderColor = Palette.Line, cursorColor = Tints.Series,
                 ),
                 modifier = Modifier.fillMaxWidth().focusRequester(field)
-                    .onFocusChanged { fieldFocused = it.isFocused; if (it.isFocused) qaLog("DISCOVERY_FELD fokus") },
+                    .onFocusChanged { fieldFocused = it.isFocused; if (it.isFocused) qaLog("DISCOVERY_FELD fokus") }
+                    // ▼ aus dem Suchfeld: in die erste Reihe (nicht irgendwohin nach Lage)
+                    .onPreviewKeyEvent { ev ->
+                        if (ev.key != androidx.compose.ui.input.key.Key.DirectionDown || groups.isNullOrEmpty()) false
+                        else { if (ev.type == androidx.compose.ui.input.key.KeyEventType.KeyDown) moveTo(0, idxFor(0)); true }
+                    },
             )
             // Nur der Schalter – keine Vorschläge, kein „Zuletzt gesucht“: Stichworte gibt Aziz selbst ein, niemand soll
             // daraus etwas schließen können (Aziz 14.12.)
-            Row { Chip(if (adult) "Erwachsene: an" else "Erwachsene: aus", Tints.Orange, "D Erwachsene") { app.toggleDiscoverAdult() } }
             val g = groups
             Text(
                 when {
@@ -183,18 +228,25 @@ fun DiscoverScreen(app: AppController, onOpenRef: (de.aze.iptv.data.VodRef) -> U
             // je Reihe: wie viele Treffer gezeigt werden; nach „Weiter“ der Fokus auf den ersten neuen
             val shown = remember(g) { mutableStateMapOf<String, Int>().apply { if (saved != null && g === saved.groups) putAll(saved.shown) } }
             var focusNew by remember(g) { mutableStateOf<Pair<String, Int>?>(null) }
+            now.groups = g; now.shown = shown
+            LaunchedEffect(g) { lastIdx.clear() }
+            // „Suchen“ gedrückt, bevor die Treffer da waren: sobald sie da sind, in die erste Reihe
+            LaunchedEffect(g, wantFirst) { if (wantFirst && !g.isNullOrEmpty() && searchedFor[0]?.first == asked) { wantFirst = false; moveTo(0, 0) } }
             if (g != null) LazyColumn(Modifier.weight(1f), state = listState, verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(bottom = 16.dp)) {
-                items(g, key = { it.title }) { grp ->
+                itemsIndexed(g, key = { _, it -> it.title }) { gi, grp ->
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("${grp.title}  ·  ${grp.hits.size}", color = Palette.TextSoft, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                         LazyRow(state = rowState(grp.title), horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(vertical = 4.dp, horizontal = 2.dp)) {
                             val n = shown[grp.title] ?: PAGE
                             val visible = grp.hits.take(n)
+                            val lastInRow = visible.size - 1 + if (grp.hits.size > n) 1 else 0
                             itemsIndexed(visible, key = { _, h -> Discovery.hitKey(h) }) { i, h ->
                                 val fr = remember { FocusRequester() }
+                                androidx.compose.runtime.DisposableEffect(gi, i) { cardFocus[gi to i] = fr; onDispose { if (cardFocus[gi to i] === fr) cardFocus.remove(gi to i) } }
                                 val back = focusBack?.let { it.first == grp.title && it.second == Discovery.hitKey(h) } == true
                                 val want = back || focusNew?.let { it.first == grp.title && it.second == i } == true
-                                HitCard(h, if (want) Modifier.focusRequester(fr) else Modifier) {
+                                HitCard(h, Modifier.focusRequester(fr).rowKeys(gi, i, lastInRow, g.size, { a, b -> moveTo(a, b) }, ::idxFor) { runCatching { field.requestFocus() } },
+                                    onFocused = { lastIdx[gi] = i; if (de.aze.iptv.BuildConfig.TEST_HOOKS) qaLog("DISCOVERY_FOKUS $gi $i") }) {
                                     // Film/Serie: Ansicht merken, damit „Zurück“ genau hierher führt
                                     if (h.e.ref != null) Discovery.saved = Discovery.Saved(
                                         query, g, shown.toMap(), listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset,
@@ -213,7 +265,10 @@ fun DiscoverScreen(app: AppController, onOpenRef: (de.aze.iptv.data.VodRef) -> U
                                 }
                             }
                             if (grp.hits.size > n) item(key = "weiter") {
-                                MoreCard(grp.hits.size - n) {
+                                val fr = remember { FocusRequester() }
+                                androidx.compose.runtime.DisposableEffect(gi, n) { cardFocus[gi to n] = fr; onDispose { if (cardFocus[gi to n] === fr) cardFocus.remove(gi to n) } }
+                                MoreCard(grp.hits.size - n, Modifier.focusRequester(fr).rowKeys(gi, n, lastInRow, g.size, { a, b -> moveTo(a, b) }, ::idxFor) { runCatching { field.requestFocus() } },
+                                    onFocused = { lastIdx[gi] = n }) {
                                     qaLog("DISCOVERY_WEITER ${grp.title} ${n + PAGE}")
                                     focusNew = grp.title to n
                                     shown[grp.title] = n + PAGE
@@ -264,10 +319,34 @@ private fun Chip(label: String, tint: androidx.compose.ui.graphics.Color, qa: St
 
 private const val PAGE = 40
 
+/** was gerade angezeigt wird – für die Pfeiltasten (kein Compose-Zustand) */
+private class DiscoverNow {
+    var groups: List<Discovery.Group>? = null
+    var shown: Map<String, Int> = emptyMap()
+}
+
+/**
+ * Pfeiltasten auf einer Kachel in Reihe [gi] an Stelle [i]: ▲▼ = andere Reihe (an der dort zuletzt markierten Stelle),
+ * ▲ in der ersten Reihe = Suchfeld, ◀ am Anfang / ▶ am Ende = stehen bleiben (nicht in eine andere Reihe springen).
+ */
+private fun Modifier.rowKeys(
+    gi: Int, i: Int, last: Int, rows: Int, moveTo: (Int, Int) -> Unit, idxFor: (Int) -> Int, toField: () -> Unit,
+): Modifier = onPreviewKeyEvent { ev ->
+    val k = ev.key
+    val down = ev.type == androidx.compose.ui.input.key.KeyEventType.KeyDown
+    when (k) {
+        androidx.compose.ui.input.key.Key.DirectionDown -> { if (down && gi + 1 < rows) moveTo(gi + 1, idxFor(gi + 1)); true }
+        androidx.compose.ui.input.key.Key.DirectionUp -> { if (down) { if (gi > 0) moveTo(gi - 1, idxFor(gi - 1)) else toField() }; true }
+        androidx.compose.ui.input.key.Key.DirectionLeft -> i == 0
+        androidx.compose.ui.input.key.Key.DirectionRight -> i >= last
+        else -> false
+    }
+}
+
 /** Ende einer Reihe: „Weiter“ zeigt die nächsten 40 Treffer */
 @Composable
-private fun MoreCard(rest: Int, onClick: () -> Unit) {
-    Focusable(onClick = onClick, qaName = "DH_WEITER") { focused ->
+private fun MoreCard(rest: Int, modifier: Modifier = Modifier, onFocused: () -> Unit = {}, onClick: () -> Unit) {
+    Focusable(modifier = modifier, onClick = onClick, onFocus = onFocused, qaName = "DH_WEITER") { focused ->
         Column(
             Modifier.width(150.dp).height(132.dp)
                 .then(if (focused) Modifier.focusGlow(RoundedCornerShape(14.dp), Tints.Series) else Modifier.background(Palette.Panel.copy(alpha = 0.85f), RoundedCornerShape(14.dp)))
@@ -281,12 +360,12 @@ private fun MoreCard(rest: Int, onClick: () -> Unit) {
 }
 
 @Composable
-private fun HitCard(h: Discovery.Hit, modifier: Modifier = Modifier, onClick: () -> Unit) {
+private fun HitCard(h: Discovery.Hit, modifier: Modifier = Modifier, onFocused: () -> Unit = {}, onClick: () -> Unit) {
     val e = h.e
     val ctx = LocalContext.current
     val now = System.currentTimeMillis()
     val tint = when (e.kind) { Discovery.TV -> Tints.Live; Discovery.FILM -> Tints.Film; else -> Tints.Series }
-    Focusable(modifier = modifier, onClick = onClick, qaName = if (de.aze.iptv.BuildConfig.TEST_HOOKS) "DH ${e.title}" else null) { focused ->
+    Focusable(modifier = modifier, onClick = onClick, onFocus = onFocused, qaName = if (de.aze.iptv.BuildConfig.TEST_HOOKS) "DH ${e.title}" else null) { focused ->
         Row(
             Modifier.width(320.dp).height(132.dp)
                 .then(if (focused) Modifier.focusGlow(RoundedCornerShape(14.dp), tint) else Modifier.background(Palette.Panel.copy(alpha = 0.85f), RoundedCornerShape(14.dp)))

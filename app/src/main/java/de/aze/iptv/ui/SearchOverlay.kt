@@ -61,7 +61,8 @@ private var indexCache: Pair<Any, List<Pair<NumberedChannel, String>>>? = null
 
 /**
  * Sendersuche: Name (ohne Rücksicht auf Groß/Klein und ç, ş, ü …) oder Nummer.
- * OK = umschalten, OK lang = Favorit an/aus.
+ * OK = umschalten, die Liste bleibt offen (Aziz 16.12.: „die gefundenen Sender zappen, bis ich mit Zurück gehe“),
+ * OK lang = Favorit an/aus, Zurück schließt.
  */
 @Composable
 fun SearchOverlay(app: AppController, onClose: () -> Unit) {
@@ -94,6 +95,20 @@ fun SearchOverlay(app: AppController, onClose: () -> Unit) {
         }
     }
     val currentKey = app.current?.channel?.key
+    // Markierung auf dem gerade umgeschalteten Sender halten: beim Wechsel des Players (z. B. auf VLC) kann sie kurz
+    // verloren gehen – dann wieder auf diese Zeile
+    val rowFocus = remember { HashMap<String, FocusRequester>() }
+    var lastKey by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(currentKey) {
+        val k = lastKey ?: return@LaunchedEffect
+        repeat(6) {
+            kotlinx.coroutines.delay(250)
+            if (!FocusRescue.anyFocused) runCatching { rowFocus[k]?.requestFocus() }
+        }
+    }
+    LaunchedEffect(FocusRescue.tick) {
+        if (FocusRescue.tick > 0) lastKey?.let { k -> runCatching { rowFocus[k]?.requestFocus() } }
+    }
 
     Row(modifier = Modifier.fillMaxSize()) {
         Column(
@@ -132,19 +147,27 @@ fun SearchOverlay(app: AppController, onClose: () -> Unit) {
                     q.isEmpty() -> "Tippe einen Namen oder eine Nummer."
                     results.isEmpty() -> "Nichts gefunden."
                     results.size >= 300 -> "Mehr als 300 Treffer – bitte genauer suchen."
-                    else -> "${results.size} Treffer"
+                    else -> "${results.size} Treffer · " + Device.hint("OK schaltet um, Zurück schließt", "Antippen schaltet um")
                 },
-                color = Palette.TextMuted, fontSize = 15.sp,
+                color = Palette.TextMuted, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
             LazyColumn(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 items(results, key = { it.channel.key }) { nc ->
                     val playing = nc.channel.key == currentKey
+                    val fr = remember { FocusRequester() }
+                    androidx.compose.runtime.DisposableEffect(nc.channel.key) {
+                        rowFocus[nc.channel.key] = fr
+                        onDispose { if (rowFocus[nc.channel.key] === fr) rowFocus.remove(nc.channel.key) }
+                    }
                     Focusable(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().focusRequester(fr),
                         qaName = "S " + nc.channel.name,
+                        onFocus = { lastKey = nc.channel.key },
+                        // umschalten, Liste bleibt offen – so lassen sich die Treffer nacheinander durchschalten
                         onClick = {
+                            lastKey = nc.channel.key
+                            qaLog("SENDERSUCHE zappt")
                             app.play(nc)
-                            onClose()
                         },
                         onLongClick = { app.toggleFavorite(nc.channel) },
                     ) { focused ->
@@ -176,6 +199,11 @@ fun SearchOverlay(app: AppController, onClose: () -> Unit) {
                                     fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                                 )
                             }
+                            // läuft gerade: deutlich zeigen (man bleibt ja in der Liste)
+                            if (playing) Text(
+                                "läuft", color = if (focused) Palette.OnFocus else Palette.Running, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(end = 8.dp),
+                            )
                             if (nc.favorite) GlyphText("★", color = if (focused) Palette.OnFocus else Palette.Accent, fontSize = 18.sp)
                         }
                     }
