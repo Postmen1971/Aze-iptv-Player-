@@ -10,9 +10,6 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.Key
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -94,9 +91,7 @@ fun FootballGuide(
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { onPreview(false) } }
     var reload by remember { mutableIntStateOf(0) }
 
-    /** Spiel-Details (Tore, Rote Karten) aus der großen Karte */
-    var details by remember { mutableStateOf<TodayMatch?>(null) }
-    BackHandler { if (details != null) details = null else if (popup != null) popup = null else onClose() }
+    BackHandler { if (popup != null) popup = null else onClose() }
 
     val data by produceState<GuideData?>(null, epg, lineup, reload) {
         value = withContext(Dispatchers.IO) {
@@ -148,10 +143,9 @@ fun FootballGuide(
     }
 
     val first = remember { FocusRequester() }
-    /** zuletzt markiertes Spiel (Id) – nach dem Schließen eines Fensters geht es dort weiter; null = große Karte */
-    var selectedId by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(data, popup, zap, details) {
-        if (data != null && popup == null && zap == null && details == null) {
+    var selected by remember { mutableIntStateOf(0) }
+    LaunchedEffect(data, popup, zap) {
+        if (data != null && popup == null && zap == null) {
             withFrameNanos { }
             runCatching { first.requestFocus() }
         }
@@ -182,27 +176,22 @@ fun FootballGuide(
         )
         return
     }
-    // Neuer Look (Aziz 16.12., Vorbild „Sports“ von StreamVault – nur die Idee, kein Code): ganze Fläche, oben Liga-Filter,
-    // große Karte mit dem wichtigsten Spiel (Wappen, Stand, Minute, eigene Sender), darunter je Liga eine Reihe Spielkarten.
-    Box(Modifier.fillMaxSize().background(Palette.Ground.copy(alpha = 0.97f)).background(Palette.ScreenBrush)) {
+    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f))) {
         Column(
-            Modifier.fillMaxSize().padding(horizontal = if (Device.isTouch) 14.dp else 28.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            Modifier
+                .fillMaxHeight()
+                .fillMaxWidth(0.62f)
+                .background(Palette.overlayBrush(0.97f))
+                .padding(horizontal = 20.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                IconDisc(LineIcon.FOOTBALL, Tints.Green, 38.dp)
-                Column(Modifier.weight(1f)) {
-                    Text("Fußball heute", color = Palette.Text, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                    Text(
-                        remember { SimpleDateFormat("EEEE, d. MMMM", Locale.GERMANY).format(Date()) } + " · " +
-                            Device.hint("OK = TV-Plan mit Vorschau · OK lang = alle Sender · Zurück schließt", "Spiel antippen = TV-Plan · lange tippen = alle Sender"),
-                        color = Palette.TextMuted, fontSize = 12.sp, maxLines = 2,
-                    )
-                }
-                if (Device.isTouch) TvButton("Schließen", onClick = onClose)
-            }
+            Text("Fußball heute", color = Palette.Text, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+            Text(Device.hint("OK = TV-Plan mit Vorschau · OK lang = Übersicht · Zurück schließt", "Spiel antippen = TV-Plan mit Vorschau · lange tippen = Übersicht · Zurück schließt"), color = Palette.TextMuted, fontSize = 13.sp)
             if (epg.channelCount == 0) {
-                Text("Hinweis: Noch keine Programmzeitschrift geladen – ohne sie können keine Sender gefunden werden.", color = Palette.Highlight, fontSize = 12.sp)
+                Text(
+                    "Hinweis: Noch keine Programmzeitschrift geladen – ohne sie können keine Sender gefunden werden.",
+                    color = Palette.Highlight, fontSize = 12.sp,
+                )
             }
             val d = data
             if (app.showDiag || app.expertMode) d?.diag?.takeIf { it.isNotEmpty() }?.let { Text(it, color = Palette.TextMuted, fontSize = 12.sp) }
@@ -214,25 +203,62 @@ fun FootballGuide(
                         if (d.error != null) reload++ else onClose()
                     })
                 }
-                else -> SportBoard(
-                    app = app,
-                    d = d,
-                    first = first,
-                    selectedId = selectedId,
-                    onSelect = { selectedId = it },
-                    onOpen = { m -> if (d.listed[m.id].orEmpty().isNotEmpty()) zap = m else popup = m },
-                    onAll = { m -> popup = m },
-                    onDetails = { m -> details = m },
-                    onPlay = { m, nc ->
-                        app.play(nc)
-                        onWatch?.invoke("${m.home} – ${m.away}", d.channels[m.id].orEmpty().map { it.channel })
-                        onClose()
-                    },
-                )
+                else -> LazyColumn(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    itemsIndexed(d.matches, key = { _, m -> m.id + m.kickoff }) { i, m ->
+                        val newLeague = i == 0 || d.matches[i - 1].league != m.league
+                        if (newLeague) {
+                            Text(
+                                m.league, color = Palette.Highlight, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(top = if (i == 0) 0.dp else 8.dp, start = 4.dp),
+                            )
+                        }
+                        val n = d.channels[m.id].orEmpty().size
+                        val planned = d.listed[m.id].orEmpty().size
+                        Focusable(
+                            qaName = "F $i",
+                            // Fokus-Anker auf der zuletzt gewählten Zeile – nach dem Schließen des Fensters geht es dort weiter
+                            modifier = Modifier.fillMaxWidth().then(if (i == selected) Modifier.focusRequester(first) else Modifier),
+                            // OK: gleich den TV-Plan mit Vorschau öffnen (wenn liveonsat Sender kennt), sonst die Übersicht
+                            onClick = { if (planned > 0) zap = m else popup = m },
+                            // OK lang: die Übersicht (Sender aus Programmzeitschrift und TV-Plan)
+                            onLongClick = { popup = m },
+                            onFocus = { selected = i },
+                        ) { focused ->
+                            val fg = if (focused) Palette.OnFocus else Palette.Text
+                            val soft = if (focused) Palette.OnFocus else Palette.TextMuted
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .then(if (focused) Modifier.focusGlow(RoundedCornerShape(7.dp)) else Modifier.background(Palette.Panel, RoundedCornerShape(7.dp)))
+                                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Text(
+                                    if (m.live) m.status else time.format(Date(m.kickoff)),
+                                    color = if (m.live && !focused) Palette.Live else fg,
+                                    fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(52.dp),
+                                )
+                                Text(
+                                    "${m.home} – ${m.away}", color = fg, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+                                )
+                                m.score?.let { Text(it, color = fg, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
+                                Text(
+                                    when {
+                                        n > 0 -> "$n Sender"
+                                        planned > 0 -> "$planned im Plan"
+                                        else -> "–"
+                                    },
+                                    color = if (n > 0 && !focused) Palette.Highlight else soft, fontSize = 12.sp,
+                                    modifier = Modifier.width(76.dp),
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
-
-        details?.let { m -> MatchDetailDialog(app, m) { details = null } }
 
         val p = popup
         if (p != null) {
@@ -661,317 +687,3 @@ private fun ListingZap(
 /** Breite der kleinen Vorschau im TV-Plan: Fernseher 360 dp, schmalere Bildschirme anteilig */
 internal fun footballPreviewWidth(screenWidthDp: Int): androidx.compose.ui.unit.Dp =
     if (screenWidthDp >= 940) 360.dp else (screenWidthDp * 0.34f).dp
-
-// ───────────── „Fußball heute“ im neuen Look (16.12.) ─────────────
-
-/** Wichtigkeit der Ligen: wählt das Spiel für die große Karte und die Reihenfolge der Reihen */
-private val LEAGUE_ORDER = listOf(
-    "Champions League", "Bundesliga", "Süper Lig", "Länderspiel", "Europa League", "Premier League", "LaLiga", "Serie A",
-    "DFB-Pokal", "Türkiye Kupası", "Conference League", "Ligue 1", "2. Bundesliga", "Eredivisie", "Liga Portugal", "1. Lig", "3. Liga",
-)
-private fun leagueRank(l: String) = LEAGUE_ORDER.indexOf(l).let { if (it < 0) 99 else it }
-
-private const val FILTER_ALL = "Alle"
-private const val FILTER_LIVE = "Live"
-
-/** Spiel für die große Karte: läuft gerade (wichtigste Liga), sonst das nächste wichtige, sonst das erste */
-internal fun heroMatch(list: List<TodayMatch>, now: Long = System.currentTimeMillis()): TodayMatch? =
-    list.filter { it.live }.minWithOrNull(compareBy({ leagueRank(it.league) }, { it.kickoff }))
-        ?: list.filter { it.status.isEmpty() && it.kickoff >= now - 15 * 60_000L }
-            .minWithOrNull(compareBy({ leagueRank(it.league) / 4 }, { it.kickoff }))
-        ?: list.firstOrNull()
-
-/** Kürzel im Kreis, wenn kein Wappen da ist: „Bayern München“ → „BM“, „Galatasaray“ → „GA“ */
-internal fun teamInitials(name: String): String {
-    val skip = setOf("fc", "sc", "sv", "vfb", "vfl", "tsg", "ac", "as", "ss", "cf", "rb", "fk", "sk", "afc", "ssc", "1.", "1")
-    val words = name.split(' ', '-', '.').filter { it.isNotBlank() && it.lowercase() !in skip }
-    return when {
-        words.size >= 2 -> "${words[0].first()}${words[1].first()}"
-        words.size == 1 -> words[0].take(2)
-        else -> name.take(2)
-    }.uppercase()
-}
-
-@Composable
-private fun SportBoard(
-    app: AppController,
-    d: GuideData,
-    first: FocusRequester,
-    selectedId: String?,
-    onSelect: (String?) -> Unit,
-    onOpen: (TodayMatch) -> Unit,
-    onAll: (TodayMatch) -> Unit,
-    onDetails: (TodayMatch) -> Unit,
-    onPlay: (TodayMatch, de.aze.iptv.data.NumberedChannel) -> Unit,
-) {
-    var filter by remember { mutableStateOf(FILTER_ALL) }
-    val leagues = remember(d) { d.matches.map { it.league }.distinct().sortedBy { leagueRank(it) } }
-    val liveCount = d.matches.count { it.live }
-    val shown = when (filter) {
-        FILTER_ALL -> d.matches
-        FILTER_LIVE -> d.matches.filter { it.live }
-        else -> d.matches.filter { it.league == filter }
-    }
-    val hero = heroMatch(shown)
-    val time = remember { SimpleDateFormat("HH:mm", Locale.GERMANY) }
-
-    // Liga-Filter
-    androidx.compose.foundation.lazy.LazyRow(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 4.dp, horizontal = 2.dp),
-    ) {
-        val chips = listOf(FILTER_ALL to d.matches.size) + (if (liveCount > 0) listOf(FILTER_LIVE to liveCount) else emptyList()) +
-            leagues.map { l -> l to d.matches.count { it.league == l } }
-        items(chips.size) { i ->
-            val (label, n) = chips[i]
-            SportChip(label, n, label == filter, live = label == FILTER_LIVE) { filter = label; onSelect(null); qaLog("FUSSBALL_FILTER $label") }
-        }
-    }
-
-    androidx.compose.foundation.lazy.LazyColumn(
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp),
-    ) {
-        if (hero != null) item(key = "hero") {
-            HeroMatchCard(
-                m = hero,
-                channels = d.channels[hero.id].orEmpty(),
-                planned = d.listed[hero.id].orEmpty().size,
-                first = if (selectedId == null || selectedId == hero.id + "#hero") first else null,
-                time = time,
-                onFocus = { onSelect(hero.id + "#hero") },
-                onOpen = { onOpen(hero) },
-                onAll = { onAll(hero) },
-                onDetails = { onDetails(hero) },
-                onPlay = { nc -> onPlay(hero, nc) },
-            )
-        }
-        val byLeague = shown.groupBy { it.league }.toList().sortedBy { leagueRank(it.first) }
-        byLeague.forEach { (league, ms) ->
-            item(key = "liga $league") {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(league, color = Palette.Text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-                        Text("${ms.size} Spiele", color = Palette.TextMuted, fontSize = 12.sp)
-                    }
-                    androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        items(ms.size) { i ->
-                            val m = ms[i]
-                            val idx = d.matches.indexOf(m)
-                            MatchCard(
-                                m = m,
-                                channels = d.channels[m.id].orEmpty().size,
-                                planned = d.listed[m.id].orEmpty().size,
-                                time = time,
-                                qaName = "F $idx",
-                                modifier = if (selectedId == m.id) Modifier.focusRequester(first) else Modifier,
-                                onFocus = { onSelect(m.id) },
-                                onClick = { onOpen(m) },
-                                onLong = { onAll(m) },
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun SportChip(label: String, count: Int, selected: Boolean, live: Boolean, onClick: () -> Unit) {
-    Focusable(onClick = onClick, qaName = "FC $label") { focused ->
-        val tint = if (live) Tints.Live else Tints.Green
-        Row(
-            Modifier
-                .then(
-                    when {
-                        focused -> Modifier.focusGlow(RoundedCornerShape(20.dp), tint)
-                        selected -> Modifier.background(tint.copy(alpha = 0.22f), RoundedCornerShape(20.dp))
-                            .border(1.dp, tint.copy(alpha = 0.7f), RoundedCornerShape(20.dp))
-                        else -> Modifier.background(Palette.Panel.copy(alpha = 0.9f), RoundedCornerShape(20.dp))
-                            .border(1.dp, Palette.Line, RoundedCornerShape(20.dp))
-                    },
-                )
-                .padding(horizontal = 14.dp, vertical = 7.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            if (live) Box(Modifier.size(7.dp).background(Tints.Live, androidx.compose.foundation.shape.CircleShape))
-            Text(label, color = if (focused || selected) Palette.Text else Palette.TextSoft, fontSize = 14.sp,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1)
-            Text("$count", color = Palette.TextMuted, fontSize = 12.sp)
-        }
-    }
-}
-
-/** LIVE-Schild bzw. Minute/Status */
-@Composable
-private fun LiveBadge(m: TodayMatch) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (m.live) {
-            Text(
-                "LIVE", color = Tints.Live, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp,
-                modifier = Modifier.background(Tints.Live.copy(alpha = 0.16f), RoundedCornerShape(6.dp)).padding(horizontal = 7.dp, vertical = 2.dp),
-            )
-            Text(if (m.status == "HZ") "Halbzeit" else m.status, color = Palette.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-        } else if (m.status.isNotEmpty()) {
-            Text(m.status, color = Palette.TextMuted, fontSize = 13.sp)
-        }
-    }
-}
-
-/** Wappen (LiveScore) oder Kürzel im Kreis */
-@Composable
-private fun TeamCrest(url: String?, name: String, size: androidx.compose.ui.unit.Dp) {
-    var failed by remember(url) { mutableStateOf(url == null) }
-    Box(
-        Modifier.size(size).background(Palette.Highlight.copy(alpha = if (failed) 0.12f else 0.06f), androidx.compose.foundation.shape.CircleShape),
-        contentAlignment = Alignment.Center,
-    ) {
-        if (!failed) coil.compose.AsyncImage(
-            model = url, contentDescription = null, modifier = Modifier.size(size * 0.8f),
-            onError = { failed = true },
-        ) else Text(teamInitials(name), color = Palette.TextSoft, fontSize = (size.value * 0.36f).sp, fontWeight = FontWeight.SemiBold)
-    }
-}
-
-@Composable
-private fun TeamLine(name: String, img: String?, goals: String?, big: Boolean) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (big) 12.dp else 8.dp)) {
-        TeamCrest(img, name, if (big) 40.dp else 26.dp)
-        Text(
-            name, color = Palette.Text, fontSize = if (big) 22.sp else 15.sp, fontWeight = FontWeight.SemiBold,
-            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
-        )
-        if (goals != null) Text(goals, color = Palette.Text, fontSize = if (big) 26.sp else 17.sp, fontWeight = FontWeight.Bold)
-    }
-}
-
-private fun goalsOf(m: TodayMatch): Pair<String?, String?> {
-    val p = m.score?.split(':') ?: return null to null
-    return p.getOrNull(0) to p.getOrNull(1)
-}
-
-@Composable
-private fun HeroMatchCard(
-    m: TodayMatch,
-    channels: List<MatchChannel>,
-    planned: Int,
-    first: FocusRequester?,
-    time: SimpleDateFormat,
-    onFocus: () -> Unit,
-    onOpen: () -> Unit,
-    onAll: () -> Unit,
-    onDetails: () -> Unit,
-    onPlay: (de.aze.iptv.data.NumberedChannel) -> Unit,
-) {
-    val (g1, g2) = goalsOf(m)
-    val shape = RoundedCornerShape(20.dp)
-    val narrow = Device.isTouch && androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 600
-    val left: @Composable (Modifier) -> Unit = { mod ->
-        Column(mod, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(m.league, color = Tints.Green, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                LiveBadge(m)
-            }
-            TeamLine(m.home, m.homeImg, g1, big = true)
-            TeamLine(m.away, m.awayImg, g2, big = true)
-            Text(
-                when {
-                    m.live -> "Anstoß war um ${time.format(Date(m.kickoff))} Uhr"
-                    m.status == "Ende" -> "Beendet · Anstoß ${time.format(Date(m.kickoff))} Uhr"
-                    else -> "Anstoß heute um ${time.format(Date(m.kickoff))} Uhr"
-                },
-                color = Palette.TextMuted, fontSize = 13.sp,
-            )
-        }
-    }
-    val right: @Composable (Modifier) -> Unit = { mod ->
-        Column(mod, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(
-                if (channels.isNotEmpty()) "Läuft bei dir auf" else if (planned > 0) "$planned Sender im TV-Plan" else "Kein Sender gefunden",
-                color = Palette.TextMuted, fontSize = 13.sp,
-            )
-            var firstUsed = false
-            channels.take(2).forEach { mc ->
-                val useFirst = !firstUsed; firstUsed = true
-                Focusable(
-                    modifier = Modifier.fillMaxWidth().then(if (useFirst && first != null) Modifier.focusRequester(first) else Modifier),
-                    onClick = { onPlay(mc.channel) }, onFocus = onFocus, qaName = "FH Sender ${mc.channel.channel.name}",
-                ) { focused ->
-                    Row(
-                        Modifier.fillMaxWidth()
-                            .then(if (focused) Modifier.focusGlow(RoundedCornerShape(12.dp), Tints.Green) else Modifier.background(Palette.Panel, RoundedCornerShape(12.dp)))
-                            .padding(horizontal = 12.dp, vertical = 9.dp),
-                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        LineIconView(LineIcon.TV, if (focused) Palette.OnFocus else Tints.Green, size = 16.dp)
-                        Text("${mc.channel.number}  ${mc.channel.channel.name}", color = Palette.Text, fontSize = 15.sp,
-                            fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                val planMod = if (!firstUsed && first != null) Modifier.focusRequester(first) else Modifier
-                firstUsed = true
-                if (planned > 0) TvButton("TV-Plan", modifier = planMod, onClick = { onFocus(); onOpen() })
-                TvButton("Alle Sender", modifier = if (planned > 0) Modifier else planMod, onClick = { onFocus(); onAll() })
-                if (m.live || m.status == "Ende") TvButton("Spiel-Details", onClick = { onFocus(); onDetails() })
-            }
-        }
-    }
-    Box(
-        Modifier.fillMaxWidth()
-            .glowCard(Tints.Green, shape = shape, strength = 0.9f)
-            .padding(18.dp),
-    ) {
-        if (narrow) Column(verticalArrangement = Arrangement.spacedBy(14.dp)) { left(Modifier.fillMaxWidth()); right(Modifier.fillMaxWidth()) }
-        else Row(horizontalArrangement = Arrangement.spacedBy(22.dp)) {
-            left(Modifier.weight(1.15f))
-            Box(Modifier.width(1.dp).height(150.dp).background(Palette.Line))
-            right(Modifier.weight(1f))
-        }
-    }
-}
-
-@Composable
-private fun MatchCard(
-    m: TodayMatch,
-    channels: Int,
-    planned: Int,
-    time: SimpleDateFormat,
-    qaName: String,
-    modifier: Modifier,
-    onFocus: () -> Unit,
-    onClick: () -> Unit,
-    onLong: () -> Unit,
-) {
-    val (g1, g2) = goalsOf(m)
-    Focusable(modifier = modifier, onClick = onClick, onLongClick = onLong, onFocus = onFocus, qaName = qaName) { focused ->
-        val shape = RoundedCornerShape(16.dp)
-        Column(
-            Modifier.width(250.dp)
-                .then(if (focused) Modifier.focusGlow(shape, Tints.Green) else Modifier.glowCard(Tints.Green, shape = shape, strength = 0.55f))
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    if (m.live) "" else time.format(Date(m.kickoff)) + " Uhr", color = Palette.TextSoft, fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f),
-                )
-                LiveBadge(m)
-            }
-            TeamLine(m.home, m.homeImg, g1, big = false)
-            TeamLine(m.away, m.awayImg, g2, big = false)
-            Text(
-                when {
-                    channels > 0 -> "$channels Sender bei dir"
-                    planned > 0 -> "$planned im TV-Plan"
-                    else -> "kein Sender gefunden"
-                },
-                color = if (channels > 0) Tints.Green else Palette.TextMuted, fontSize = 12.sp,
-            )
-        }
-    }
-}
