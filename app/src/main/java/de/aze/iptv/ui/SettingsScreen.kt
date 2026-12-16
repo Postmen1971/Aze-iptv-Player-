@@ -232,6 +232,12 @@ fun SettingsScreen(app: AppController, onClose: () -> Unit, onOpenVod: (de.aze.i
             }
             CategoryItem("Fernsehen", selected = false, icon = LineIcon.TV, tint = Tints.Live, value = "zurück zum Bild", modifier = Modifier.focusRequester(firstFocus), onFocus = { if (inLeft && app.hasAnySource) onTv = true; inLeft = true }, onClick = onClose)
             cats.forEachIndexed { i, name ->
+                AREA_GROUP_START[name]?.let { g ->
+                    Text(
+                        g.uppercase(), color = Palette.TextMuted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.5.sp,
+                        modifier = Modifier.padding(start = 12.dp, top = 14.dp, bottom = 2.dp),
+                    )
+                }
                 // gewählter Bereich nur markiert, solange nicht „Fernsehen“ den Fokus hat (sonst zwei Markierungen gleichzeitig)
                 CategoryItem(name, selected = i == cat && !onTv, icon = CATEGORY_ICON[name], tint = areaTint(name), value = areaValue(app, name), modifier = if (i == cat) Modifier.focusRequester(catFocus) else Modifier, onFocus = { if (inLeft) { onTv = false; cat = i }; inLeft = true }, onClick = { onTv = false; cat = i; shownCat = i; inLeft = true; if (narrow) paneOpen = true; qaLog("SET_CAT $name") })
             }
@@ -2825,8 +2831,18 @@ internal const val AREA_SYSTEM = "System & Info"
  * „Fernsehen“ steht davor (zurück zum Bild), „Erweitert“ dahinter.
  */
 internal val SETTINGS_AREAS = (if (BuildConfig.SELFTEST) listOf(AREA_SELFTEST) else emptyList()) + listOf(
-    "Suchen", "Playlists", AREA_LISTS, "Start", "Live-TV", "Filme & Serien", "Downloads", "Bild & Ton", "Fußball",
-    "Fernbedienung", "Aussehen", "PIN & Kinderschutz", AREA_BACKUP, AREA_SYSTEM,
+    // Durchsicht 16.12.: in drei Gruppen mit Überschrift – auch für Laien schnell zu finden
+    "Suchen",
+    "Playlists", AREA_LISTS, "Live-TV", "Filme & Serien", "Downloads", "Fußball",
+    "Start", "Fernbedienung", "Bild & Ton", "Aussehen",
+    "PIN & Kinderschutz", AREA_BACKUP, AREA_SYSTEM,
+)
+
+/** Überschrift vor dem ersten Bereich einer Gruppe (linke Leiste) */
+internal val AREA_GROUP_START = mapOf(
+    "Playlists" to "Inhalte",
+    "Start" to "Bedienung & Anzeige",
+    "PIN & Kinderschutz" to "Sicherheit & System",
 )
 
 /** Sichtbare Bereiche (Aziz 07.12.: schlicht) – „Downloads“ nur, wenn es Downloads gibt oder Erweitert an ist */

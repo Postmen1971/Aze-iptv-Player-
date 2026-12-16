@@ -13,6 +13,9 @@ shot() {  # shot <name>: Bildschirmfoto als JPG (1280 breit)
   adb exec-out screencap -p > "/tmp/g.png" 2>/dev/null
   ffmpeg -loglevel error -y -i /tmp/g.png -vf "scale=1280:-2" -q:v 4 "$OUT/$1.jpg" && log "Bild: $1"
 }
+# fto <qaName> <Taste> <max>: Markierung mit der Taste dorthin bewegen
+fto() { local i; for i in $(seq 1 "$3"); do qa | grep -o "FOCUS .*" | tail -1 | grep -qF "FOCUS $1" && return 0; k "$2" 0.8; done
+  qa | grep -o "FOCUS .*" | tail -1 | grep -qF "FOCUS $1"; }
 start() { adb shell am start -S -n $PKG/.MainActivity --es aze_test_playlist "http://10.0.2.2:8090/demo.m3u" "$@" >/dev/null; sleep 10; }
 
 adb shell wm density 240 || true   # wie ein Fernseher (1280 × 720 dp)
@@ -49,9 +52,29 @@ k KEYCODE_PROG_BLUE 2; shot pin
 for d in 0 0 0 0; do k KEYCODE_$d 0.5; done
 sleep 2; shot einst-start
 i=0
-for n in suchen playlists startbereich live-tv filme-serien downloads bild-ton fernbedienung aussehen pin-kinderschutz sichern system; do
+# Reihenfolge wie in der App seit 16.12. (Gruppen: Inhalte · Bedienung & Anzeige · Sicherheit & System; Downloads nur mit Downloads)
+for n in suchen playlists listen live-tv filme-serien fussball startbereich fernbedienung bild-ton aussehen pin-kinderschutz sichern system; do
   k KEYCODE_DPAD_DOWN 1.8; shot "einst-$n"
 done
+k KEYCODE_BACK 2
+
+# ── Entdecken (Themensuche) über das Schnellmenü
+adb shell am start -S -n $PKG/.MainActivity --es aze_test_xtream "http://10.0.2.2:8090" >/dev/null; sleep 12
+k KEYCODE_PROG_GREEN 2
+if fto "QM Entdecken" KEYCODE_DPAD_DOWN 3 || fto "QM Entdecken" KEYCODE_DPAD_RIGHT 4; then
+  k KEYCODE_DPAD_CENTER 6
+  adb shell input text "Abenteuer"; sleep 5
+  k KEYCODE_ENTER 3; shot entdecken
+  k KEYCODE_BACK 2
+fi
+
+# ── Liveticker: Tor-Einblendung und Spiel-Details (Test-Server)
+curl -s --max-time 5 http://127.0.0.1:8090/ticker-reset >/dev/null || true
+adb shell am start -S -n $PKG/.MainActivity --es aze_test_play_url "http://10.0.2.2:8090/ok.ts" \
+  --es aze_test_ticker "http://10.0.2.2:8090" --ei aze_test_ticker_mode 1 >/dev/null
+for i in $(seq 1 60); do qa | grep -q "TICKER_TOR Test" && break; sleep 1; done
+sleep 1.5; shot liveticker-tor
+k KEYCODE_DPAD_CENTER 3; shot liveticker-spiel
 k KEYCODE_BACK 2
 
 # ── Senderliste bearbeiten

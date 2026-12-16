@@ -275,10 +275,12 @@ fun MultiViewScreen(
 
         // Tablet: Knöpfe zum Antippen (Fernbedienung braucht sie nicht)
         if (touchDevice && !picker) {
-            Row(
-                Modifier.align(Alignment.BottomCenter).padding(bottom = 14.dp)
+            // Handy hochkant: umbrechen statt quetschen („Schließen“ stand Buchstabe für Buchstabe da, Durchsicht 16.12.)
+            androidx.compose.foundation.layout.FlowRow(
+                Modifier.align(Alignment.BottomCenter).padding(bottom = 14.dp, start = 10.dp, end = 10.dp)
                     .background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(12.dp)).padding(8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 TvButton("Sender für Bild ${active + 1}", onClick = { picker = true })
                 TvButton("Anordnung", onClick = { nextLayout() })

@@ -6,121 +6,128 @@ import html, os, sys
 ROOT = sys.argv[1] if len(sys.argv) > 1 else "guide"
 IMG = os.path.join(ROOT, "img")
 
+# Tasten-Überblick ganz oben (Standard-Belegung, in den Einstellungen änderbar)
+KEYS = [
+    ("▲ ▼", "Sender wechseln"),
+    ("◀", "Senderliste – nochmal ◀: Gruppen, nochmal: Menü"),
+    ("OK", "zurück zum letzten Sender"),
+    ("OK lang / Grün / Menü-Taste", "Schnellmenü"),
+    ("▶ lang", "Was läuft gerade? (Sendungsinfo)"),
+    ("Gelb", "Sender suchen"),
+    ("Blau", "Einstellungen"),
+    ("Zurück", "Fenster schließen – eine Stufe zurück"),
+]
+
 # (Kapitel, [(Bild, Überschrift, [Schritte])])
 CHAPTERS = [
     ("Los geht's", [
         ("erster-start", "Der allererste Start", [
-            "Beim ersten Start öffnet sich die App mit den Einstellungen.",
-            "Links siehst du eine Liste mit Bereichen. Der hellgrüne Balken zeigt, wo du gerade bist.",
-            "Mit den Pfeiltasten ▲ ▼ auf der Fernbedienung wanderst du hoch und runter. Mit OK wählst du aus.",
-            "Auf dem Tablet tippst du einfach mit dem Finger drauf.",
+            "Beim ersten Start öffnen sich die Einstellungen.",
+            "Mit ▲ ▼ wanderst du durch die Liste, OK wählt aus. Auf Handy und Tablet tippst du einfach drauf.",
         ]),
         ("handy-qr", "Playlist mit dem Handy eingeben", [
-            "Geh links auf „Playlists“ und drücke ▶.",
-            "Drücke OK auf „Handy-Eingabe starten“. Jetzt erscheint ein QR-Code und eine Zahl (der Code).",
-            "Halte die Handy-Kamera auf den QR-Code und tippe auf den Link, der erscheint.",
+            "Links „Playlists“ wählen, dann „Handy-Eingabe starten“.",
+            "Den QR-Code mit der Handy-Kamera scannen und den Link antippen.",
             "Handy und Fernseher müssen im selben WLAN sein.",
         ]),
         ("handy-seite", "So sieht es auf dem Handy aus", [
-            "Gib den Code vom Fernseher ein (wenn er nicht schon drinsteht).",
-            "Füge den Playlist-Link ein, den du von deinem Anbieter bekommen hast.",
-            "Tippe auf „Senden“. Ein paar Sekunden später sind die Sender auf dem Fernseher.",
+            "Den Playlist-Link von deinem Anbieter einfügen und „Senden“ tippen.",
+            "Ein paar Sekunden später sind die Sender auf dem Fernseher.",
         ]),
     ]),
     ("Fernsehen", [
         ("fernsehen", "Fernsehen schauen", [
-            "Das ist das Fernsehbild (hier ein Test-Bild). Unten zeigt die Infoleiste den Sender und die Sendung.",
-            "▲ ▼ schaltet zum nächsten oder vorherigen Sender. Du kannst auch die Nummer mit den Zifferntasten eingeben.",
-            "Auf dem Tablet: nach oben oder unten wischen schaltet um. Einmal tippen zeigt die Knöpfe.",
+            "Unten zeigt die Infoleiste Sender, Sendung und in Grün, was danach kommt.",
+            "▲ ▼ schaltet um. Du kannst auch die Nummer eintippen.",
+            "Handy/Tablet: nach oben oder unten wischen schaltet um, einmal tippen zeigt die Knöpfe.",
         ]),
-        ("senderliste", "Die Senderliste", [
-            "Drücke ◀ – links erscheint die Liste aller Sender der Gruppe.",
-            "Mit ▲ ▼ suchst du einen Sender aus, OK schaltet um.",
-            "Auf dem Tablet: auf „☰ Sender“ tippen. Zum Schließen neben die Liste aufs Bild tippen.",
-        ]),
-        ("gruppen", "Gruppen (z. B. Deutsch, Sport, Türkisch)", [
-            "Drücke in der Senderliste nochmal ◀ – jetzt siehst du die Gruppen.",
-            "Wähle eine Gruppe mit OK, dann zeigt die Liste nur deren Sender.",
-            "Auf dem Tablet: in der Liste nach rechts wischen.",
+        ("senderliste", "Senderliste und Gruppen", [
+            "◀ öffnet die Senderliste, nochmal ◀ die Gruppen (z. B. Deutsch, Sport, Türkisch).",
+            "OK schaltet um. OK lang auf einem Sender: Favorit, ausblenden, Sender suchen.",
         ]),
         ("menue", "Das Menü", [
-            "Noch einmal ◀ öffnet das Menü: Filme, Serien, Suchen, Fußball heute, Einstellungen und „App beenden“.",
+            "Noch einmal ◀: Filme, Serien, Suchen, Entdecken, Fußball heute, SkorText, Einstellungen und „App beenden“.",
         ]),
         ("schnellmenue", "Das Schnellmenü", [
-            "Die grüne Taste (oder OK lang drücken) öffnet unten eine Leiste.",
-            "Dort stellst du schnell Bildformat, Ton, Untertitel, Infoleiste und Multi-View ein.",
+            "OK lang (oder die grüne Taste) öffnet unten eine Leiste.",
+            "Oben: Ton, Lautstärke, Bild, Fußball, Multi-View. Unten „Wechseln zu“: Sender suchen, Entdecken, Filme, Serien, Einstellungen.",
         ]),
         ("suche", "Sender suchen", [
-            "Die gelbe Taste öffnet die Suche. Tippe ein paar Buchstaben, z. B. „sport“.",
-            "Die passenden Sender erscheinen sofort – OK schaltet um.",
+            "Gelbe Taste oder im Schnellmenü „Sender suchen“. Ein paar Buchstaben tippen – OK schaltet um.",
         ]),
-        ("multiview", "Multi-View: zwei Sender gleichzeitig", [
-            "Im Schnellmenü „Multi-View“ wählen.",
-            "◀ ▶ wählt ein Bild (es bekommt einen grünen Rahmen), OK sucht einen Sender dafür aus.",
-            "Auf dem Tablet: ein Bild antippen wählt es aus, nochmal antippen sucht einen Sender.",
+        ("multiview", "Multi-View: mehrere Sender gleichzeitig", [
+            "Im Schnellmenü „Multi-View“ wählen. ◀ ▶ wählt ein Bild, OK sucht einen Sender dafür.",
             "Zurück beendet Multi-View – der gewählte Sender läuft weiter.",
         ]),
     ]),
-    ("Fußball heute", [
-        ("fussball", "Alle Spiele von heute", [
-            "Im Menü „Fußball heute“ wählen.",
-            "Du siehst alle Spiele von heute mit Uhrzeit und Liga. Rechts steht, wie viele Sender sie zeigen.",
-        ]),
-        ("fussball-sender", "Den richtigen Sender finden", [
-            "OK auf ein Spiel: rechts erscheinen die passenden Sender aus deiner Liste.",
-            "Beim Durchblättern zeigt das kleine Bild oben rechts den Sender als Vorschau.",
-            "OK auf den Sender: Vollbild. Die App merkt sich, welcher Sender das Spiel gezeigt hat.",
+    ("Entdecken – nach Themen suchen", [
+        ("entdecken", "Filme, Serien und Sendungen zu jedem Thema", [
+            "Öffnen: im Schnellmenü unten „Entdecken“, im Menü „Entdecken“ oder in Filme & Serien die Zeile „Entdecken“.",
+            "Tippe ein Thema ein – irgendein Wort, z. B. „Zeitreise“, „Bankraub“ oder „Piraten“. Es gibt keine Vorgaben.",
+            "Die App sucht in Titeln, Beschreibungen und zusätzlich im Internet, welche Filme und Serien zum Thema gehören – und zeigt nur die, die in deinen Listen sind.",
+            "Die Treffer stehen in Reihen: Dokus, Im Fernsehen, Filme, Serien. Die Prozentzahl zeigt, wie gut es passt.",
+            "Am Ende einer Reihe zeigt „Weiter ›“ 40 weitere Treffer.",
+            "OK auf einen Film öffnet die Details. Zurück bringt dich genau dorthin, wo du warst. Noch einmal Zurück schließt Entdecken.",
+            "Erwachsenen-Inhalte nur, wenn du oben „Erwachsene: an“ wählst.",
+            "Privat: Es gibt keinen Suchverlauf und keine Vorschläge. Was du eintippst, wird nirgends gespeichert.",
         ]),
     ]),
     ("Filme & Serien", [
         ("filme", "Filme aussuchen", [
-            "Im Menü „Filme“ oder „Serien“ wählen.",
-            "Links die Kategorien, rechts die Cover. Mit den Pfeiltasten wandern, OK öffnet den Film.",
+            "Im Menü „Filme“ oder „Serien“ wählen. Links die Kategorien, rechts die Cover.",
+            "Ganz oben: Suchen, Entdecken und Sortieren (wie beim Anbieter, Neueste zuerst oder Beste Bewertung).",
+            "Bei der Suche steht, wenn es auch Treffer bei den Serien (bzw. Filmen) gibt – ein Druck wechselt dorthin.",
         ]),
         ("film-details", "Film abspielen", [
-            "Hier stehen Inhalt, Länge und Bewertung.",
-            "„Abspielen“ startet den Film. Hast du schon mal geschaut, kannst du dort weiterschauen.",
+            "Inhalt, Länge, Bewertung. „Abspielen“ startet – oder macht dort weiter, wo du aufgehört hast.",
+            "Trailer, Vormerken (Merkliste) und Herunterladen.",
+            "Unten „Ähnliche Filme“ mit denselben Hauptthemen – OK öffnet sie.",
         ]),
     ]),
-    ("Senderliste ordnen", [
-        ("ausblenden", "Ausblenden und wieder einblenden", [
-            "Ausblenden geht direkt in der Liste: lange OK auf einen Sender, eine Gruppe oder (bei Filmen und Serien) eine Kategorie drücken.",
-            "Die App fragt „Wirklich ausblenden?“ – „Abbrechen“ ist vorgewählt, es passiert also nichts aus Versehen.",
-            "Wieder einblenden: Einstellungen → „Listen bearbeiten“ – oben „Live-TV“, „Filme“ oder „Serien“ wählen, dann OK auf den Eintrag.",
+    ("Fußball", [
+        ("fussball", "Fußball heute", [
+            "Im Menü „Fußball heute“: alle Spiele von heute mit Uhrzeit und Liga.",
+            "OK auf ein Spiel zeigt die Sender aus deiner Liste, die es übertragen.",
         ]),
-        ("editor", "Senderliste bearbeiten", [
-            "Einstellungen → „Listen bearbeiten“ → „Live-TV“ → „Senderliste bearbeiten öffnen“.",
-            "Links die Gruppen, rechts ihre Sender. Der Haken ☑ heißt: wird angezeigt.",
-            "OK nimmt den Haken weg (ausblenden) – nochmal OK zeigt es wieder.",
+        ("liveticker-tor", "Liveticker", [
+            "Fällt in einem großen Spiel ein Tor, erscheint kurz eine Einblendung.",
+            "Nur Profi- und Nationalmannschaften – keine U21- oder Jugendspiele von Vereinen.",
         ]),
-        ("editor-sender", "Sortieren", [
-            "Drücke „Sortieren“. Jetzt nimmt OK eine Gruppe oder einen Sender auf.",
-            "Mit ▲ ▼ an die neue Stelle schieben, OK legt ab.",
-            "Auf dem Tablet: lange drücken, dann mit den Pfeil-Knöpfen ▲ ▼ verschieben, ✓ legt ab.",
+        ("liveticker-spiel", "Spiel-Details", [
+            "OK, solange das Tor eingeblendet ist: Stand, Minute, Torschützen und Rote Karten – jeweils auf der Seite der Mannschaft.",
+        ]),
+        ("einst-fussball", "Ein- und ausschalten", [
+            "Einstellungen → Fußball: „Spiele heute“, „SkorText“ und „Liveticker“ – jedes für sich.",
+            "Was aus ist, verschwindet auch aus Menü und Schnellmenü.",
         ]),
     ]),
     ("Einstellungen", [
-        ("pin", "Die PIN", [
-            "Am Anfang öffnen sich die Einstellungen ohne PIN.",
-            "Damit Kinder nichts verstellen: unter „PIN & Kinderschutz“ die PIN-Abfrage einschalten – die PIN ist dann 0000 und lässt sich dort ändern.",
-        ]),
         ("einst-start", "Übersicht", [
-            "Links die Bereiche, rechts ihr Inhalt. „Fernsehen“ ganz oben bringt dich zurück zum Bild.",
-            "Normal steht nur das Wichtigste da. Technik (Puffer, Player, 50 Hz, Hänger-Protokoll …) erscheint erst, wenn du links ganz unten „Erweiterte Einstellungen“ einschaltest.",
+            "Links die Bereiche in drei Gruppen: Inhalte, Bedienung & Anzeige, Sicherheit & System.",
+            "Normal steht nur das Wichtigste da. Technik erscheint erst mit „Erweiterte Einstellungen“ ganz unten.",
+            "Nicht gefunden? Ganz oben „Suchen“ – tippe z. B. „PIN“ und die App zeigt, wo es steht.",
         ]),
-        ("einst-suchen", "Suchen", ["Tippe ein Wort, z. B. „PIN“ – die App zeigt dir, wo die Einstellung steht."]),
         ("einst-playlists", "Playlists", ["Playlists hinzufügen (auch mit dem Handy), ändern, neu laden, Fernhilfe."]),
-        ("einst-startbereich", "Start", ["Womit die App beginnt (gleich Live-TV oder erst die Auswahl) und Autostart beim Einschalten."]),
-        ("einst-listen", "Listen bearbeiten", ["Live-TV, Filme und Serien an einer Stelle: Ausgeblendetes wieder einblenden und die Senderliste sortieren."]),
+        ("einst-listen", "Listen bearbeiten", ["Ausgeblendete Sender, Gruppen und Kategorien wieder einblenden, Senderliste sortieren."]),
         ("einst-live-tv", "Live-TV", ["Favoriten mit eigener Nummer (1, 2, 3 …), Zuletzt gesehen, Programmzeitschrift."]),
         ("einst-filme-serien", "Filme & Serien", ["Weiterschauen, Verlauf, Merkliste und Trailer."]),
-        ("einst-downloads", "Downloads", ["Heruntergeladene Filme und Folgen ansehen und löschen."]),
-        ("einst-bild-ton", "Bild & Ton", ["Bildformat und Untertitel. Alles andere richtet sich nach deinem Gerät (z. B. 50 oder 60 Hz wie am Fernseher eingestellt)."]),
-        ("einst-fernbedienung", "Fernbedienung", ["Zappen und die Infoleiste beim Umschalten."]),
+        ("einst-startbereich", "Start", ["Womit die App beginnt (gleich Live-TV oder erst die Auswahl) und Autostart beim Einschalten."]),
+        ("einst-fernbedienung", "Fernbedienung", ["Zappen, Infoleiste beim Umschalten – erweitert: Tasten selbst belegen."]),
+        ("einst-bild-ton", "Bild & Ton", ["Bildformat und Untertitel. Bildqualität und 50/60 Hz richten sich nach deinem Gerät."]),
         ("einst-aussehen", "Aussehen", ["Stil und Farben der App."]),
-        ("einst-pin-kinderschutz", "PIN & Kinderschutz", ["PIN ändern, Erwachsenen-Inhalte ausblenden, Datenschutz."]),
-        ("einst-sichern", "Sichern & Wiederherstellen", ["Alle Einstellungen sichern. Du bekommst einen Code – damit holst du alles auf einem anderen Gerät zurück."]),
-        ("einst-system", "System & Info", ["App-Update, Erklär-Videos und diese Anleitung, Version."]),
+        ("einst-pin-kinderschutz", "PIN & Kinderschutz", [
+            "PIN-Abfrage einschalten (Start-PIN 0000, dort änderbar), Sender und Gruppen sperren, Erwachsenen-Filter.",
+        ]),
+        ("einst-sichern", "Sichern & Wiederherstellen", ["Alle Einstellungen sichern – mit dem Code holst du alles auf ein anderes Gerät."]),
+        ("einst-system", "System & Info", ["App-Update, diese Anleitung, Erklär-Videos, Version."]),
+    ]),
+    ("App-Update", [
+        ("einst-system", "Neue Version installieren", [
+            "Einstellungen → System & Info → App-Update. Ist eine neue Version da, lädt die App sie und fragt „Installieren“.",
+            "Deine Playlists, Favoriten und Einstellungen bleiben erhalten.",
+            "Klappt die Installation nicht (Bild wird kurz schwarz, alte Version bleibt): meist ist der Speicher voll. Ungenutzte Apps löschen oder deren Cache leeren und nochmal versuchen.",
+            "Oder mit der App „Downloader“ diese Adresse öffnen: github.com/Postmen1971/Aze-iptv-Player-/releases/latest",
+        ]),
     ]),
 ]
 
@@ -138,15 +145,21 @@ main{max-width:980px;margin:auto;padding:0 16px 60px}h2{margin:38px 0 12px;font-
 .step img.phone{max-width:260px;margin:auto}
 h3{margin:0 0 8px;font-size:20px}ol{margin:0;padding-left:22px}li{margin:6px 0}
 .tip{color:var(--muted);font-size:14px;text-align:center;margin-top:30px}
+table.keys{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+table.keys td{padding:10px 14px;border-bottom:1px solid var(--line)}table.keys tr:last-child td{border-bottom:0}
+table.keys td:first-child{font-weight:700;white-space:nowrap;color:var(--accent);width:1%}
 """
 
 def main():
     out = ['<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">',
            '<title>Aze-IPTV Anleitung</title><style>' + CSS + '</style></head><body>',
-           '<header><h1>Aze-IPTV – Anleitung</h1><p>Schritt für Schritt mit Bildern aus der echten App. Das Fernsehbild ist ein Test-Bild.</p></header><nav>']
+           '<header><h1>Aze-IPTV – Anleitung</h1><p>Kurz und einfach erklärt, mit Bildern aus der echten App. Das Fernsehbild ist ein Test-Bild.</p></header><nav>',
+           '<a href="#tasten">Tasten</a>']
     for i, (chap, _) in enumerate(CHAPTERS):
         out.append(f'<a href="#k{i}">{html.escape(chap)}</a>')
     out.append('</nav><main>')
+    out.append('<h2 id="tasten">Die wichtigsten Tasten</h2><table class="keys">' +
+               ''.join(f'<tr><td>{html.escape(k)}</td><td>{html.escape(v)}</td></tr>' for k, v in KEYS) + '</table>')
     for i, (chap, steps) in enumerate(CHAPTERS):
         out.append(f'<h2 id="k{i}">{html.escape(chap)}</h2>')
         for img, title, items in steps:

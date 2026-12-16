@@ -803,6 +803,7 @@ private fun Browse(
             TvButton("Filme", selected = !series, onClick = { query = null; onSwitch(false) })
             TvButton("Serien", selected = series, onClick = { query = null; onSwitch(true) })
             TvButton("🔍 $kind suchen", onClick = { openSearch() })
+            TvButton("Entdecken", icon = LineIcon.STAR, onClick = onDiscover)
             TvButton("⚙ Einstellungen", onClick = onOpenSettings)
         }
     }

@@ -571,3 +571,12 @@ Wünsche: Themensuche statt Titelsuche (Beschreibung, Genre, Schlagwörter, Syno
 - Im normalen Build werden Suchbegriffe und Film-/Serientitel NIE ins Geräte-Log oder Hänger-Protokoll geschrieben (`qaPrivate` in PlayerScreen.qaLog: nur der Ereignisname). Repo ist öffentlich → in Code, Tests, STAND und Commits keine konkreten Suchbegriffe von Aziz nennen.
 - Entdecken: alle Treffer je Reihe, angezeigt 40, Kachel „Weiter ›“ (qaName `DH_WEITER`) zeigt je 40 mehr, Fokus auf den ersten neuen.
 - Zurück aus Film-Details (aus Entdecken geöffnet) → wieder Entdecken mit derselben Suche (`discoverBack`/`pendingDiscover`, nur im Speicher).
+
+## 16.12. – Komplett-Durchsicht („fast End-Check“)
+- Entdecken: Ansicht beim Zurück aus einem Film bleibt erhalten (`Discovery.saved`: Suche, Treffer, Blätterstand, Fokus-Kachel; nur im Speicher), ein Zurück schließt (Back-Vorgriff in PlayerScreen um `discover` erweitert), erreichbar auch aus Filme & Serien (Zeile „Entdecken“, Handy-Leiste, Seitenmenü) und im TV-Seitenmenü. In Filme & Serien läuft Entdecken direkt im VodScreen (kein Live-TV dazwischen).
+- Fußball: drei Schalter – Spiele heute (`footballShown`), SkorText (`skorShown`, neu), Liveticker.
+- Filme-/Serien-Suche verbunden: „Auch in Serien: N Treffer ›“ wechselt mit derselben Suche (`BrowseMemory.carrySearch`).
+- Einstellungen in Gruppen: Inhalte · Bedienung & Anzeige · Sicherheit & System (`AREA_GROUP_START`).
+- Design: Startseite Handy ohne Umbruch, Schnellmenü „Wechseln zu“ bricht um, Multi-View-Knöpfe brechen um, Lupen-Emoji → Linien-Symbol.
+- Anleitung (build_guide.py/make_guide.sh): Tasten-Übersicht, Entdecken, Liveticker, Fußball-Schalter, App-Update-Hilfe; Einstellungs-Fotos in neuer Reihenfolge.
+- Bericht „Voraussetzungen für Google Play und App Store“ als Doc für Aziz.
