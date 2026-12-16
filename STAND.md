@@ -583,3 +583,4 @@ Wünsche: Themensuche statt Titelsuche (Beschreibung, Genre, Schlagwörter, Syno
 
 - 16.12. 04:09: **1.0.459 veröffentlicht** (alles aus der Durchsicht, Emulator-Test grün). Anleitung-Seite neu gebaut (Lauf mit record_help/guide_only).
 - 16.12. vormittags, Bild-Durchsicht aller 201 Test-Fotos: Schnellmenü-Seitenleiste „Wechseln zu“ in zwei Reihen (Wörter brachen mitten durch), Film-Details-Hinweis am Fernseher oben statt über „Ähnliche Filme“. Schmale Zweispalten-Ansichten in Tests 0–12 sind Test-Absicht (portraitLayouts aus), keine echten Fehler.
+- 16.12. 13:40: Name unter dem Symbol (Android/Fire TV/Google TV) jetzt „Aze IPTV“ statt „Aze-IPTV-Player“ (Aziz).
