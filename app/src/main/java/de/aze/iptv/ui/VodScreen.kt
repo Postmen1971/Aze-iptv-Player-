@@ -156,7 +156,9 @@ fun VodScreen(
     // aus Entdecken geöffnet: Zurück aus den Details führt wieder zu Entdecken (Aziz 15.12.)
     val fromDiscover = remember { back != null && app.discoverBack != null }
     // anders hinaus (Menü): Suchbegriff nicht aufheben
-    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { if (!app.pendingDiscover) app.discoverBack = null } }
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        onDispose { if (!app.pendingDiscover) { app.discoverBack = null; de.aze.iptv.Discovery.saved = null } }
+    }
     var series by remember { mutableStateOf(back?.series ?: startWithSeries) }
     // Emulator-Test: gleich den Test-Anbieter für Filme wählen
     var sourceIdx by remember {
@@ -168,8 +170,12 @@ fun VodScreen(
     // Details: Liste, aus der der Film kam (Kategorie oder Suche), und welcher davon – am Handy/Tablet wischt man darin
     var detailList by remember { mutableStateOf<List<VodItem>?>(back?.takeIf { b -> vodSources.any { it.id == b.sourceId } }?.let { listOf(it.toItem()) }) }
     var detailIdx by remember { mutableIntStateOf(0) }
+    // Entdecken direkt in Filme & Serien (Aziz 16.12.); Details daraus → Zurück wieder in Entdecken, gleiche Ansicht
+    var discover by remember { mutableStateOf(false) }
+    var detailFromDiscover by remember { mutableStateOf(false) }
     val closeDetail: () -> Unit = {
-        if (fromDiscover) { qaLog("DISCOVERY_ZURUECK"); app.pendingDiscover = true; onExit() } else detailList = null
+        if (detailFromDiscover) { qaLog("DISCOVERY_ZURUECK"); detailFromDiscover = false; detailList = null }
+        else if (fromDiscover) { qaLog("DISCOVERY_ZURUECK"); app.pendingDiscover = true; onExit() } else detailList = null
     }
     // Details aus dem Verlauf geöffnet: Knopf „Aus Verlauf entfernen“
     var detailFromHistory by remember { mutableStateOf(false) }
@@ -268,6 +274,21 @@ fun VodScreen(
         return
     }
 
+    if (discover) {
+        DiscoverScreen(
+            app,
+            onOpenRef = { ref ->
+                val i = vodSources.indexOfFirst { it.id == ref.sourceId }
+                if (i >= 0) {
+                    sourceIdx = i; series = ref.series
+                    detailList = listOf(ref.toItem()); detailIdx = 0; detailFromHistory = false; detailFromDiscover = true
+                }
+            },
+            onClose = { discover = false },
+        )
+        return
+    }
+
     Browse(
         mem = browseMem,
         app = app, api = api, series = series, sourceId = src.id,
@@ -290,6 +311,7 @@ fun VodScreen(
         onFootball = onFootball,
         onSkorText = onSkorText,
         onQuit = onQuit,
+        onDiscover = { qaLog("VOD_ENTDECKEN"); discover = true },
     )
 }
 
@@ -388,6 +410,7 @@ private fun Browse(
     onFootball: (() -> Unit)? = null,
     onSkorText: (() -> Unit)? = null,
     onQuit: (() -> Unit)? = null,
+    onDiscover: () -> Unit = {},
 ) {
     val keep = mem.srcId == sourceId && mem.series == series
     if (!keep) {
@@ -1022,6 +1045,7 @@ private fun Browse(
             onFootball = onFootball,
             onSkorText = onSkorText,
             onQuit = onQuit,
+            onDiscover = { menu = false; onDiscover() },
         )
     }
     val catPanel: @Composable () -> Unit = {
@@ -1075,6 +1099,10 @@ private fun Browse(
                     VodSearchRow(kind = kind, query = query, modifier = Modifier.focusRequester(searchFocus)) { openSearch() }
                 }
                 // Sortieren (Aziz 13.12.): OK schaltet Wie Anbieter → Neueste zuerst → Beste Bewertung
+                // Entdecken: Themensuche über Filme, Serien und TV (Aziz 16.12.)
+                if (cats != null && (shownCats.isNotEmpty() || multiShown)) item(key = "entdecken") {
+                    VodDiscoverRow(onDiscover)
+                }
                 if (cats != null && (shownCats.isNotEmpty() || multiShown)) item(key = "sortieren") {
                     VodSortRow(app.vodSort) { app.nextVodSort() }
                 }
@@ -1220,6 +1248,23 @@ private fun Browse(
 }
 
 /** Zeile „Sortieren“ unter der Suche: OK wechselt die Reihenfolge der Kacheln */
+@Composable
+private fun VodDiscoverRow(onClick: () -> Unit) {
+    Focusable(modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp), qaName = "VOD_ENTDECKEN", onClick = onClick) { focused ->
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(if (focused) Modifier.focusGlow(RoundedCornerShape(10.dp), Tints.Series) else Modifier.background(Palette.Highlight.copy(alpha = 0.05f), RoundedCornerShape(10.dp)))
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            LineIconView(LineIcon.STAR, if (focused) Palette.OnFocus else Tints.Series, size = 16.dp, modifier = Modifier.padding(end = 8.dp))
+            Text("Entdecken", color = if (focused) Palette.OnFocus else Palette.TextSoft, fontSize = 14.sp, modifier = Modifier.weight(1f))
+            Text("nach Themen", color = if (focused) Palette.OnFocus else Tints.Series, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        }
+    }
+}
+
 @Composable
 private fun VodSortRow(mode: Int, onClick: () -> Unit) {
     Focusable(modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp), qaName = "VOD_SORTIEREN", onClick = onClick) { focused ->

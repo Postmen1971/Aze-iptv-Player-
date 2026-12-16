@@ -2383,6 +2383,16 @@ if focus_to "VOD_SORTIEREN" KEYCODE_DPAD_UP 12; then
   adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 2
   qhas -F "VOD_SORT Wie Anbieter" || fail "Sortieren: drittes OK kommt nicht zurück auf „Wie Anbieter“"
 else fail "Sortieren: Zeile „Sortieren“ mit der Fernbedienung nicht erreichbar ($(qa | grep -o 'FOCUS .*' | tail -1))"; fi
+# Entdecken direkt aus Filme & Serien (Aziz 16.12.): Zeile über „Sortieren“, Zurück kommt wieder in die Filme
+if focus_to "VOD_ENTDECKEN" KEYCODE_DPAD_UP 4; then
+  nd=$(count "DISCOVERY auf"); nz=$(count "DISCOVERY zu")
+  adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 3
+  [ "$(count "DISCOVERY auf")" -gt "$nd" ] || fail "Entdecken: aus Filme & Serien nicht zu öffnen"
+  shot "test35-entdecken"
+  adb shell input keyevent KEYCODE_BACK; sleep 2
+  [ "$(count "DISCOVERY zu")" -gt "$nz" ] || fail "Entdecken (aus Filme): Zurück schließt nicht"
+  focus_to "VOD_SORTIEREN" KEYCODE_DPAD_DOWN 4 >/dev/null || note "Test 35" "nach Entdecken nicht wieder bei „Sortieren“"
+else fail "Entdecken: Zeile in Filme & Serien nicht erreichbar ($(qa | grep -o 'FOCUS .*' | tail -1))"; fi
 # Ähnliche Filme: ins Raster, ersten Film öffnen
 focus_to "VOD_SORTIEREN" KEYCODE_DPAD_UP 3 >/dev/null; adb shell input keyevent KEYCODE_DPAD_DOWN; sleep 1; adb shell input keyevent KEYCODE_DPAD_DOWN; sleep 1
 adb shell input keyevent KEYCODE_DPAD_RIGHT; sleep 2
@@ -2438,10 +2448,15 @@ if focus_to "QM Entdecken" KEYCODE_DPAD_DOWN 3 || focus_to "QM Entdecken" KEYCOD
         adb shell input keyevent KEYCODE_BACK; sleep 4
         qhas -F "DISCOVERY_ZURUECK" || fail "Entdecken: Zurück aus den Film-Details führt nicht zu Entdecken"
         [ "$(count "DISCOVERY auf")" -gt "$nd2" ] || fail "Entdecken: nach Zurück nicht wieder offen"
-        for i in $(seq 1 15); do [ "$(count "DISCOVERY_SUCHE „Abenteuer“")" -gt "$ns2" ] && break; sleep 1; done
-        [ "$(count "DISCOVERY_SUCHE „Abenteuer“")" -gt "$ns2" ] || fail "Entdecken: Suche „Abenteuer“ nach Zurück nicht mehr da"
-        shot "test36-zurueck"
-        adb shell input keyevent KEYCODE_BACK; sleep 1.5
+        # Aziz 16.12.: dieselbe Ansicht ohne neue Suche – die zuletzt geöffnete Kachel hat wieder den Fokus
+        for i in $(seq 1 15); do qhas -F "DISCOVERY_WIEDER_DA" && break; sleep 1; done
+        qhas -F "DISCOVERY_WIEDER_DA" || fail "Entdecken: nach Zurück nicht wieder auf der geöffneten Kachel"
+        [ "$(count "DISCOVERY_SUCHE „Abenteuer“")" -gt "$ns2" ] && fail "Entdecken: nach Zurück wurde neu gesucht (soll die alte Ansicht behalten)"
+        shot "test36-wieder-da"
+        # einmal Zurück schließt Entdecken (Aziz 16.12.: „muss mehrmals Zurück drücken“)
+        nz=$(count "DISCOVERY zu")
+        adb shell input keyevent KEYCODE_BACK; sleep 2
+        [ "$(count "DISCOVERY zu")" -gt "$nz" ] || fail "Entdecken: ein Zurück schließt das Fenster nicht"
       else note "Deep Discovery" "erster Treffer ist kein Film – Zurück-Prüfung übersprungen"; fi
     else fail "Entdecken: Treffer mit der Fernbedienung nicht erreichbar ($(qa | grep -o 'FOCUS .*' | tail -1))"; fi
   else fail "Entdecken: öffnet nicht"; fi

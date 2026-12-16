@@ -749,7 +749,7 @@ fun PlayerScreen(
     }
     val backDispatcher = androidx.activity.compose.LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
     // Zurück beim Fernsehen: erst die Senderliste zeigen (weiter: Gruppen, dann App beenden)
-    androidx.activity.compose.BackHandler(enabled = active && !multiView && !overlay && !quickMenu && !search && !teletext && !football && matchZap == null && tool == 0) {
+    androidx.activity.compose.BackHandler(enabled = active && !multiView && !overlay && !quickMenu && !search && !discover && !teletext && !football && matchZap == null && tool == 0) {
         // noch keine Sender (keine Playlist): statt leerer Favoriten-Liste gleich in die Einstellungen
         if (app.lineup.all.isEmpty() && !app.loading) { app.message = "Noch keine Sender – bitte zuerst eine Playlist hinzufügen."; onOpenSettings() }
         else overlay = true
@@ -1217,7 +1217,8 @@ fun PlayerScreen(
                 // zweimal Zurück drücken (Emulator-Test 30.11.; das Schnellmenü macht es selbst).
                 // Ebenso in der Senderliste (02.12., Emulator-Test 22: Zurück in der Liste erreichte nie „Gruppen“ bzw.
                 // die Startauswahl – Compose nahm jeden Druck nur zum Verlassen der Markierung, die Liste holte sie zurück)
-                if (e.key == androidx.compose.ui.input.key.Key.Back && !teletext && (search || football || tool != 0 || matchZap != null || overlay)) {
+                // Ebenso in Entdecken (Aziz 16.12.: „komme schlecht raus, muss mehrmals Zurück drücken“)
+                if (e.key == androidx.compose.ui.input.key.Key.Back && !teletext && (search || discover || football || tool != 0 || matchZap != null || overlay)) {
                     if (e.type == KeyEventType.KeyUp) backDispatcher?.onBackPressed()
                     return@onPreviewKeyEvent true
                 }
@@ -1604,6 +1605,7 @@ fun PlayerScreen(
                 onHome = onHome,
                 onFootball = { overlay = false; football = true },
                 onSkorText = { overlay = false; teletext = true; skorLoading = teletextWeb == null },
+                onDiscover = { overlay = false; discover = true },
                 startInGroups = overlayGroups,
                 focusKick = overlayKick,
                 onFocusInside = { overlayFocused = it },
@@ -1614,7 +1616,12 @@ fun PlayerScreen(
             SearchOverlay(app = app, onClose = { search = false })
         }
         if (discover) {
-            DiscoverScreen(app, onOpenVod = { series -> discover = false; onOpenVod(series) }, onClose = { discover = false })
+            DiscoverScreen(
+                app,
+                // Film/Serie: in Filme & Serien öffnen; Zurück dort führt wieder hierher (gleiche Ansicht)
+                onOpenRef = { ref -> app.pendingVodReturn = ref; app.discoverBack = "1"; discover = false; onOpenVod(ref.series) },
+                onClose = { discover = false },
+            )
         }
 
         // Tablet/Handy: Knopfleiste (oben) und große Zapp-Knöpfe (rechts); verschwindet nach 6 s

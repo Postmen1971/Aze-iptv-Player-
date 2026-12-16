@@ -59,15 +59,27 @@ private fun dLog(msg: String) { if (de.aze.iptv.BuildConfig.TEST_HOOKS) qaLog(ms
  * OK auf eine Sendung, die gerade läuft = umschalten; Film/Serie = Details öffnen.
  */
 @Composable
-fun DiscoverScreen(app: AppController, onOpenVod: (Boolean) -> Unit, onClose: () -> Unit) {
-    BackHandler(onBack = onClose)
-    // zurück aus einem Film: dieselbe Suche wieder da (Aziz 15.12.)
-    val restored = remember { app.discoverBack.orEmpty().also { app.discoverBack = null } }
+fun DiscoverScreen(app: AppController, onOpenRef: (de.aze.iptv.data.VodRef) -> Unit, onClose: () -> Unit) {
+    // Schließen: gemerkte Ansicht verwerfen (sie gilt nur für „Film ansehen und zurück“)
+    val close = { Discovery.saved = null; onClose() }
+    BackHandler(onBack = close)
+    // zurück aus einem Film: die ganze Ansicht wieder da, ohne neu zu suchen (Aziz 16.12.)
+    val saved = remember { Discovery.saved.also { Discovery.saved = null; app.discoverBack = null } }
+    val restored = saved?.query.orEmpty()
     var query by remember { mutableStateOf(restored) }
     var asked by remember { mutableStateOf(restored) }
+    // erste Suche nach dem Zurückkommen überspringen – die Treffer sind ja schon da
+    val skipSearch = remember { arrayOf(saved?.query) }
+    val listState = remember { androidx.compose.foundation.lazy.LazyListState(saved?.listIndex ?: 0, saved?.listOffset ?: 0) }
+    val rowStates = remember { HashMap<String, androidx.compose.foundation.lazy.LazyListState>() }
+    fun rowState(title: String) = rowStates.getOrPut(title) {
+        val r = saved?.rows?.get(title)
+        androidx.compose.foundation.lazy.LazyListState(r?.first ?: 0, r?.second ?: 0)
+    }
+    var focusBack by remember { mutableStateOf(saved?.let { it.focusGroup to it.focusKey }) }
     var entries by remember { mutableStateOf<List<Discovery.Entry>?>(null) }
     var progress by remember { mutableStateOf("Inhalte werden eingelesen …") }
-    var groups by remember { mutableStateOf<List<Discovery.Group>?>(null) }
+    var groups by remember { mutableStateOf<List<Discovery.Group>?>(saved?.groups) }
     var online by remember { mutableStateOf(false) }
     val field = remember { FocusRequester() }
     var fieldFocused by remember { mutableStateOf(false) }
@@ -75,11 +87,12 @@ fun DiscoverScreen(app: AppController, onOpenVod: (Boolean) -> Unit, onClose: ()
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     val adult = app.discoverAdult
 
-    androidx.compose.runtime.DisposableEffect(Unit) { Discovery.opened(); onDispose { Discovery.closed() } }
+    androidx.compose.runtime.DisposableEffect(Unit) { Discovery.opened(); onDispose { qaLog("DISCOVERY zu"); Discovery.closed() } }
     LaunchedEffect(Unit) {
         qaLog("DISCOVERY auf")
         // Das Schnellmenü gibt den Fokus beim Schließen erst einen Moment später ab → Suchfeld mehrmals anfordern
-        launch {
+        // (nicht beim Zurückkommen aus einem Film: dann bekommt die zuletzt geöffnete Kachel den Fokus)
+        if (saved == null) launch {
             repeat(8) {
                 androidx.compose.runtime.withFrameNanos { }
                 delay(120)
@@ -95,6 +108,8 @@ fun DiscoverScreen(app: AppController, onOpenVod: (Boolean) -> Unit, onClose: ()
     LaunchedEffect(asked, entries, adult) {
         val e = entries ?: return@LaunchedEffect
         if (asked.length < 2) { groups = null; return@LaunchedEffect }
+        if (skipSearch[0] != null && skipSearch[0] == asked && groups != null) { skipSearch[0] = null; return@LaunchedEffect }
+        skipSearch[0] = null
         val g = Discovery.search(e, asked, adult)
         groups = g
         dLog("DISCOVERY_SUCHE „$asked“: " + g.joinToString(" | ") { it.title + " " + it.hits.size })
@@ -116,7 +131,7 @@ fun DiscoverScreen(app: AppController, onOpenVod: (Boolean) -> Unit, onClose: ()
                     Text("AZE DEEP DISCOVERY", color = Palette.Text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 3.sp)
                     Text("Suche nach Themen – im Fernsehen, in Filmen und Serien aller Playlists", color = Palette.TextMuted, fontSize = 13.sp)
                 }
-                WindowLook(Tints.Series) { TvButton("Schließen", onClick = onClose) }
+                WindowLook(Tints.Series) { TvButton("Schließen", onClick = close) }
             }
             OutlinedTextField(
                 value = query,
@@ -155,23 +170,35 @@ fun DiscoverScreen(app: AppController, onOpenVod: (Boolean) -> Unit, onClose: ()
                 color = Palette.TextMuted, fontSize = 12.sp,
             )
             // je Reihe: wie viele Treffer gezeigt werden; nach „Weiter“ der Fokus auf den ersten neuen
-            val shown = remember(g) { mutableStateMapOf<String, Int>() }
+            val shown = remember(g) { mutableStateMapOf<String, Int>().apply { if (saved != null && g === saved.groups) putAll(saved.shown) } }
             var focusNew by remember(g) { mutableStateOf<Pair<String, Int>?>(null) }
-            if (g != null) LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(bottom = 16.dp)) {
+            if (g != null) LazyColumn(Modifier.weight(1f), state = listState, verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(bottom = 16.dp)) {
                 items(g, key = { it.title }) { grp ->
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("${grp.title}  ·  ${grp.hits.size}", color = Palette.TextSoft, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(vertical = 4.dp, horizontal = 2.dp)) {
+                        LazyRow(state = rowState(grp.title), horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(vertical = 4.dp, horizontal = 2.dp)) {
                             val n = shown[grp.title] ?: PAGE
                             val visible = grp.hits.take(n)
-                            itemsIndexed(visible, key = { _, h -> h.e.kind.toString() + h.e.title + h.e.start + h.e.sub + (h.e.ref?.id ?: "") }) { i, h ->
+                            itemsIndexed(visible, key = { _, h -> Discovery.hitKey(h) }) { i, h ->
                                 val fr = remember { FocusRequester() }
-                                val want = focusNew?.let { it.first == grp.title && it.second == i } == true
-                                HitCard(h, if (want) Modifier.focusRequester(fr) else Modifier) { open(app, h, query, onOpenVod, onClose) }
+                                val back = focusBack?.let { it.first == grp.title && it.second == Discovery.hitKey(h) } == true
+                                val want = back || focusNew?.let { it.first == grp.title && it.second == i } == true
+                                HitCard(h, if (want) Modifier.focusRequester(fr) else Modifier) {
+                                    // Film/Serie: Ansicht merken, damit „Zurück“ genau hierher führt
+                                    if (h.e.ref != null) Discovery.saved = Discovery.Saved(
+                                        query, g, shown.toMap(), listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset,
+                                        rowStates.mapValues { (_, st) -> st.firstVisibleItemIndex to st.firstVisibleItemScrollOffset },
+                                        grp.title, Discovery.hitKey(h),
+                                    )
+                                    open(app, h, onOpenRef, close)
+                                }
                                 if (want) LaunchedEffect(Unit) {
-                                    androidx.compose.runtime.withFrameNanos { }
-                                    runCatching { fr.requestFocus() }
-                                    focusNew = null
+                                    for (k in 0 until 10) {
+                                        androidx.compose.runtime.withFrameNanos { }
+                                        if (runCatching { fr.requestFocus() }.isSuccess) { if (back) qaLog("DISCOVERY_WIEDER_DA"); break }
+                                        delay(60)
+                                    }
+                                    focusNew = null; focusBack = null
                                 }
                             }
                             if (grp.hits.size > n) item(key = "weiter") {
@@ -189,11 +216,11 @@ fun DiscoverScreen(app: AppController, onOpenVod: (Boolean) -> Unit, onClose: ()
     }
 }
 
-private fun open(app: AppController, h: Discovery.Hit, query: String, onOpenVod: (Boolean) -> Unit, onClose: () -> Unit) {
+private fun open(app: AppController, h: Discovery.Hit, onOpenRef: (de.aze.iptv.data.VodRef) -> Unit, onClose: () -> Unit) {
     val e = h.e
     dLog("DISCOVERY_OEFFNET ${e.kind} ${e.title}")
     when {
-        e.ref != null -> { app.pendingVodReturn = e.ref; app.discoverBack = query; onOpenVod(e.ref.series) }
+        e.ref != null -> onOpenRef(e.ref)
         e.channel != null -> {
             val now = System.currentTimeMillis()
             if (e.start <= now && now < e.stop) { app.play(e.channel); onClose() }

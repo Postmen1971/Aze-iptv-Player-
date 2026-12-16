@@ -43,6 +43,18 @@ object Discovery {
     class Hit(val e: Entry, val m: Topics.Match)
     class Group(val title: String, val hits: List<Hit>)
 
+    /**
+     * Ansicht beim Öffnen eines Films merken (Aziz 16.12.): zurück aus den Details steht alles wieder genau so da –
+     * Suche, Treffer, wie weit geblättert, welche Kachel markiert. Nur im Speicher, nie auf dem Gerät gespeichert.
+     */
+    class Saved(
+        val query: String, val groups: List<Group>, val shown: Map<String, Int>,
+        val listIndex: Int, val listOffset: Int, val rows: Map<String, Pair<Int, Int>>,
+        val focusGroup: String, val focusKey: String,
+    )
+    @Volatile var saved: Saved? = null
+    fun hitKey(h: Hit) = h.e.kind.toString() + h.e.title + h.e.start + h.e.sub + (h.e.ref?.id ?: "")
+
     @Volatile private var cache: Pair<List<Any?>, List<Entry>>? = null
     @Volatile var building = false
         private set
