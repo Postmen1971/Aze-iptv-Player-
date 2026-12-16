@@ -35,6 +35,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -68,8 +71,9 @@ fun DiscoverScreen(app: AppController, onOpenRef: (de.aze.iptv.data.VodRef) -> U
     val restored = saved?.query.orEmpty()
     var query by remember { mutableStateOf(restored) }
     var asked by remember { mutableStateOf(restored) }
-    // erste Suche nach dem Zurückkommen überspringen – die Treffer sind ja schon da
-    val skipSearch = remember { arrayOf(saved?.query) }
+    // wofür die angezeigten Treffer gelten – nach dem Zurückkommen nicht neu suchen, auch nicht, wenn das Verzeichnis
+    // neu eingelesen wird (z. B. Programmzeitschrift aktualisiert, Emulator-Test 16.12.)
+    val searchedFor = remember { arrayOf<Pair<String, Boolean>?>(saved?.let { it.query to app.discoverAdult }) }
     val listState = remember { androidx.compose.foundation.lazy.LazyListState(saved?.listIndex ?: 0, saved?.listOffset ?: 0) }
     val rowStates = remember { HashMap<String, androidx.compose.foundation.lazy.LazyListState>() }
     fun rowState(title: String) = rowStates.getOrPut(title) {
@@ -108,8 +112,8 @@ fun DiscoverScreen(app: AppController, onOpenRef: (de.aze.iptv.data.VodRef) -> U
     LaunchedEffect(asked, entries, adult) {
         val e = entries ?: return@LaunchedEffect
         if (asked.length < 2) { groups = null; return@LaunchedEffect }
-        if (skipSearch[0] != null && skipSearch[0] == asked && groups != null) { skipSearch[0] = null; return@LaunchedEffect }
-        skipSearch[0] = null
+        if (searchedFor[0] == (asked to adult) && groups != null) return@LaunchedEffect
+        searchedFor[0] = asked to adult
         val g = Discovery.search(e, asked, adult)
         groups = g
         dLog("DISCOVERY_SUCHE „$asked“: " + g.joinToString(" | ") { it.title + " " + it.hits.size })
@@ -123,7 +127,14 @@ fun DiscoverScreen(app: AppController, onOpenRef: (de.aze.iptv.data.VodRef) -> U
         }
     }
 
-    Box(Modifier.fillMaxSize().background(Palette.Ground.copy(alpha = 0.97f))) {
+    // Zurück schließt mit EINEM Druck (Aziz 16.12.) – sonst nahm Compose den ersten Druck nur zum Verlassen der Markierung
+    // (in Filme & Serien; beim Fernsehen fängt PlayerScreen ihn schon vorher ab)
+    Box(
+        Modifier.fillMaxSize().background(Palette.Ground.copy(alpha = 0.97f)).onPreviewKeyEvent { ev ->
+            if (ev.key != androidx.compose.ui.input.key.Key.Back) false
+            else { if (ev.type == androidx.compose.ui.input.key.KeyEventType.KeyUp) close(); true }
+        },
+    ) {
         Column(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 IconDisc(LineIcon.SEARCH, Tints.Series, 38.dp)

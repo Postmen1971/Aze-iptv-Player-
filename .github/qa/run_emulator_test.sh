@@ -2389,6 +2389,8 @@ if focus_to "VOD_ENTDECKEN" KEYCODE_DPAD_UP 4; then
   adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 3
   [ "$(count "DISCOVERY auf")" -gt "$nd" ] || fail "Entdecken: aus Filme & Serien nicht zu öffnen"
   shot "test35-entdecken"
+  # Tastatur zu („Suchen“), dann schließt EIN Zurück
+  adb shell input keyevent KEYCODE_ENTER; sleep 1.5
   adb shell input keyevent KEYCODE_BACK; sleep 2
   [ "$(count "DISCOVERY zu")" -gt "$nz" ] || fail "Entdecken (aus Filme): Zurück schließt nicht"
   focus_to "VOD_SORTIEREN" KEYCODE_DPAD_DOWN 4 >/dev/null || note "Test 35" "nach Entdecken nicht wieder bei „Sortieren“"

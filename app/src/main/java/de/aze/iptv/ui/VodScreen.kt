@@ -1272,8 +1272,9 @@ private fun VodDiscoverRow(onClick: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             LineIconView(LineIcon.STAR, if (focused) Palette.OnFocus else Tints.Series, size = 16.dp, modifier = Modifier.padding(end = 8.dp))
-            Text("Entdecken", color = if (focused) Palette.OnFocus else Palette.TextSoft, fontSize = 14.sp, modifier = Modifier.weight(1f))
-            Text("nach Themen", color = if (focused) Palette.OnFocus else Tints.Series, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            // immer einzeilig – in schmalen Leisten brach der Text sonst Buchstabe für Buchstabe um (Durchsicht 16.12.)
+            Text("Entdecken", color = if (focused) Palette.OnFocus else Palette.TextSoft, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Text("nach Themen", color = if (focused) Palette.OnFocus else Tints.Series, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
         }
     }
 }
@@ -1289,8 +1290,8 @@ private fun VodSortRow(mode: Int, onClick: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             LineIconView(LineIcon.SLIDERS, if (focused) Palette.OnFocus else Tints.Orange, size = 16.dp, modifier = Modifier.padding(end = 8.dp))
-            Text("Sortieren", color = if (focused) Palette.OnFocus else Palette.TextSoft, fontSize = 14.sp, modifier = Modifier.weight(1f))
-            Text(de.aze.iptv.data.Similar.sortLabel(mode), color = if (focused) Palette.OnFocus else Tints.Orange, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+            Text("Sortieren", color = if (focused) Palette.OnFocus else Palette.TextSoft, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Text(de.aze.iptv.data.Similar.sortLabel(mode), color = if (focused) Palette.OnFocus else Tints.Orange, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false,
                 modifier = Modifier.qaPos("SORT_WERT ${de.aze.iptv.data.Similar.sortLabel(mode)}"))
         }
     }
