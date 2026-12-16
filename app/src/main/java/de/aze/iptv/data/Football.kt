@@ -19,6 +19,9 @@ class TodayMatch(
     val status: String,
     val score: String?,
     val live: Boolean,
+    /** Vereinswappen (LiveScore-Bild, ganze Adresse) – null = keins, dann Kürzel im Kreis */
+    val homeImg: String? = null,
+    val awayImg: String? = null,
 )
 
 /** Ein Ereignis im Spiel (Tor oder Platzverweis) – [home] = Heim-Mannschaft betroffen */
@@ -157,10 +160,14 @@ object Football {
                     else -> eps to true
                 }
                 val s1 = e.optString("Tr1"); val s2 = e.optString("Tr2")
+                // Wappen für „Fußball heute“ im neuen Look (16.12.)
+                fun img(t: String) = e.optJSONArray(t)?.optJSONObject(0)?.optString("Img")?.takeIf { it.isNotBlank() }
+                    ?.let { if (it.startsWith("http")) it else "https://lsm-static-prod.livescore.com/medium/$it" }
                 out.add(
                     TodayMatch(
                         id = e.optString("Eid"), league = league, home = fix(home), away = fix(away),
                         kickoff = start, status = status, score = if (s1.isNotEmpty() && s2.isNotEmpty()) "$s1:$s2" else null, live = live,
+                        homeImg = img("T1"), awayImg = img("T2"),
                     ),
                 )
             }
