@@ -1434,7 +1434,10 @@ for st in 0 1; do
     adb shell input keyevent KEYCODE_PROG_GREEN; sleep 2
     if [ "$(count "FOCUS QM Ton")" -gt "$nf" ]; then
       # ▼ bis in die Reihe „Wechseln zu“, dann ◀ bis ganz links („Sender suchen“ steht vorn)
-      if [ "$st" = 0 ]; then focus_to "QM Sender suchen" KEYCODE_DPAD_DOWN 3; else focus_to "QM Sender suchen" KEYCODE_DPAD_DOWN 14; fi || focus_to "QM Sender suchen" KEYCODE_DPAD_LEFT 4
+      # Seitenleiste (16.12.): „Wechseln zu“ in zwei Reihen – „Sender suchen“ steht oben links
+      if [ "$st" = 0 ]; then focus_to "QM Sender suchen" KEYCODE_DPAD_DOWN 3; else focus_to "QM Sender suchen" KEYCODE_DPAD_DOWN 14; fi \
+        || focus_to "QM Sender suchen" KEYCODE_DPAD_LEFT 4 \
+        || { focus_to "QM Entdecken" KEYCODE_DPAD_UP 2 || true; focus_to "QM Sender suchen" KEYCODE_DPAD_LEFT 4; }
       if [ "$(qa | grep -o "FOCUS .*" | tail -1)" = "FOCUS QM Sender suchen" ]; then
         ns=$(count "SENDERSUCHE auf")
         adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 2
