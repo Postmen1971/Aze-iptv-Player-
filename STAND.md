@@ -580,3 +580,5 @@ Wünsche: Themensuche statt Titelsuche (Beschreibung, Genre, Schlagwörter, Syno
 - Design: Startseite Handy ohne Umbruch, Schnellmenü „Wechseln zu“ bricht um, Multi-View-Knöpfe brechen um, Lupen-Emoji → Linien-Symbol.
 - Anleitung (build_guide.py/make_guide.sh): Tasten-Übersicht, Entdecken, Liveticker, Fußball-Schalter, App-Update-Hilfe; Einstellungs-Fotos in neuer Reihenfolge.
 - Bericht „Voraussetzungen für Google Play und App Store“ als Doc für Aziz.
+
+- 16.12. 04:09: **1.0.459 veröffentlicht** (alles aus der Durchsicht, Emulator-Test grün). Anleitung-Seite neu gebaut (Lauf mit record_help/guide_only).
