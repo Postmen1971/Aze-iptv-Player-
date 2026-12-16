@@ -2581,6 +2581,42 @@ else fail "Schnellmenü: „Ton“ nicht markiert ($(lastf))"; fi
 alive || fail "Test 38: App nicht mehr da"
 hang_check "Sendersuche/Verschieben" "$T38"
 
+log "== Test 39: Sprache Englisch (Aziz 16.12.: App auf Deutsch, Englisch, Türkisch) – lädt, Rundgang, fehlende Texte melden"
+T39=$(date +%H:%M:%S)
+adb shell am start -S -n $PKG/.MainActivity --es aze_test_device tv --es aze_test_lang en --es aze_test_xtream "http://10.0.2.2:8090" >/dev/null; sleep 8
+qhas -F "I18N en" || fail "Sprache: englische Übersetzung wird nicht geladen ($(qa | grep -o 'I18N .*' | tail -1))"
+shot "test39-en-fernsehen"
+adb shell input keyevent KEYCODE_PROG_GREEN; sleep 2; shot "test39-en-schnellmenue"
+adb shell input keyevent KEYCODE_BACK; sleep 1.5
+for i in 1 2 3; do adb shell input keyevent KEYCODE_DPAD_LEFT; sleep 1.5; done; shot "test39-en-menue"
+adb shell input keyevent KEYCODE_BACK; sleep 1; adb shell input keyevent KEYCODE_BACK; sleep 1; adb shell input keyevent KEYCODE_BACK; sleep 1
+adb shell input keyevent KEYCODE_PROG_YELLOW; sleep 2; shot "test39-en-suche"
+for i in 1 2; do adb shell input keyevent KEYCODE_BACK; sleep 1.5; done
+# Entdecken und Filme über das Schnellmenü
+adb shell input keyevent KEYCODE_PROG_GREEN; sleep 2
+if focus_to "QM Entdecken" KEYCODE_DPAD_DOWN 3 || focus_to "QM Entdecken" KEYCODE_DPAD_RIGHT 6; then
+  adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 4; shot "test39-en-entdecken"
+  adb shell input keyevent KEYCODE_ENTER; sleep 1; adb shell input keyevent KEYCODE_BACK; sleep 2
+else adb shell input keyevent KEYCODE_BACK; sleep 1; fi
+adb shell input keyevent KEYCODE_PROG_GREEN; sleep 2
+if focus_to "QM Filme" KEYCODE_DPAD_DOWN 3 || focus_to "QM Filme" KEYCODE_DPAD_RIGHT 6; then
+  adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 6; shot "test39-en-filme"
+  adb shell input keyevent KEYCODE_DPAD_RIGHT; sleep 1.5; adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 4; shot "test39-en-film-details"
+  for i in 1 2 3; do adb shell input keyevent KEYCODE_BACK; sleep 1.5; done
+else adb shell input keyevent KEYCODE_BACK; sleep 1; fi
+# Einstellungen: durch die Bereiche
+adb shell am start -S -n $PKG/.MainActivity --es aze_test_device tv --es aze_test_lang en --ez aze_test_settings true >/dev/null; sleep 6
+shot "test39-en-einstellungen"
+for i in $(seq 1 16); do adb shell input keyevent KEYCODE_DPAD_DOWN; sleep 0.8; done; shot "test39-en-einstellungen-unten"
+# Türkisch: lädt
+adb shell am start -S -n $PKG/.MainActivity --es aze_test_device tv --es aze_test_lang tr >/dev/null; sleep 7
+qhas -F "I18N tr" || fail "Sprache: türkische Übersetzung wird nicht geladen"
+shot "test39-tr-fernsehen"
+note "Fehlende Übersetzungen (englisch)" "$(qa | grep -o 'I18N_FEHLT .*' | sed 's/^I18N_FEHLT //' | sort -u | head -200)"
+alive || fail "Test 39: App nicht mehr da"
+hang_check "Sprache" "$T39"
+adb shell am start -S -n $PKG/.MainActivity --es aze_test_device tv --es aze_test_lang de >/dev/null; sleep 4
+
 log "== Absturz-Prüfung"
 alive || fail "App ist am Ende nicht mehr da"
 if adb logcat -d -b crash | grep -q "$PKG"; then

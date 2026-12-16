@@ -27,7 +27,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -1440,6 +1439,14 @@ private fun YouTubeSection(app: AppController) {
 @Composable
 private fun AppearanceSection(app: AppController) {
     Section("Aussehen", startOpen = true) {
+        // Sprache (Aziz 16.12.): Überschrift immer in allen drei Sprachen – so findet man sie in jeder Sprache
+        Text("Sprache · Language · Dil", color = Palette.TextSoft, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            TvButton("Deutsch", selected = app.appLang == I18n.DE, onClick = { app.updateAppLang(I18n.DE) })
+            TvButton("English", selected = app.appLang == I18n.EN, onClick = { app.updateAppLang(I18n.EN) })
+            TvButton("Türkçe", selected = app.appLang == I18n.TR, onClick = { app.updateAppLang(I18n.TR) })
+            TvButton("Wie das Gerät", selected = app.appLang.isEmpty(), onClick = { app.updateAppLang("") })
+        }
         // Stil: ändert Ecken, Fokus und Poster (nur Zeichnen, macht nichts langsamer) und stellt passende Farben ein
         Text("Stil", color = Palette.TextSoft, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
         Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -2702,7 +2709,7 @@ private fun PipSection(app: AppController) {
 }
 
 private fun langName(code: String): String =
-    java.util.Locale(code).getDisplayLanguage(java.util.Locale.GERMAN).replaceFirstChar { it.uppercase() }.ifBlank { code }
+    java.util.Locale(code).getDisplayLanguage(I18n.locale).replaceFirstChar { it.uppercase() }.ifBlank { code }
 
 /** Einstellungen sichern / wiederherstellen – per Code, damit es auch ohne Dateimanager am Fernseher geht */
 @Composable
@@ -2894,7 +2901,7 @@ private fun areaValue(app: AppController, area: String): String? = when (area) {
         "Liveticker".takeIf { app.tickerMode != de.aze.iptv.data.LiveTicker.OFF },
     ).joinToString(" · ").ifEmpty { "alles aus" }
     "Fernbedienung" -> if (app.zapInGroup) "Zappen: nur in der Gruppe" else "Zappen: alle Sender"
-    "Aussehen" -> app.appStyle.title + " · " + Palette.scheme.name
+    "Aussehen" -> I18n.nameOf(I18n.lang) + " · " + app.appStyle.title + " · " + Palette.scheme.name
     "PIN & Kinderschutz" -> (if (app.pinEnabled) "PIN an" else "PIN aus") + if (app.adultFilter) " · Filter an" else " · Filter aus"
     AREA_BACKUP -> {
         val ctx = LocalContext.current
@@ -2922,7 +2929,7 @@ private val CATEGORY_HINT = mapOf(
     "Bild & Ton" to "Bildformat und Untertitel. Bild und Ton richten sich sonst nach deinem Gerät.",
     "Fußball" to "Spiele heute, SkorText und Liveticker – jedes für sich an- oder ausschalten.",
     "Fernbedienung" to "Zappen und die Infoleiste beim Umschalten.",
-    "Aussehen" to "Stil und Farben.",
+    "Aussehen" to "Sprache, Stil und Farben.",
     "PIN & Kinderschutz" to "PIN für die Einstellungen, gesperrte Sender und Gruppen, Erwachsenen-Filter.",
     AREA_BACKUP to "Alle Einstellungen per Code sichern und auf ein anderes Gerät holen.",
     AREA_SYSTEM to "App-Update, Anleitung und Erklär-Videos, Version.",
@@ -2937,7 +2944,7 @@ private val CATEGORY_HINT_EXPERT = mapOf(
     "Filme & Serien" to "Weiterschauen, Verlauf, Merkliste – erweitert: Cover, IMDb.",
     "Bild & Ton" to "Bildformat, Untertitel – erweitert: Bildqualität, 50 Hz, Puffer, Player, Multi-View, Lippensynchron.",
     "Fernbedienung" to "Zappen, Infoleiste – erweitert: Tasten belegen.",
-    "Aussehen" to "Stil und Farben – erweitert: Gerät, Schnellmenü, klassische Farben, Schriftfarbe.",
+    "Aussehen" to "Sprache, Stil und Farben – erweitert: Gerät, Schnellmenü, klassische Farben, Schriftfarbe.",
     AREA_SYSTEM to "App-Update, Anleitung, Videos – erweitert: Zwischenspeicher, Hänger-Protokoll, Tempo, Netzwerk.",
 )
 
@@ -2978,6 +2985,7 @@ private val SETTINGS_INDEX = listOf(
     Triple("Infoleiste beim Umschalten", "infoleiste info leiste sendername anzeigen dauer sekunden", "Fernbedienung"),
     Triple("Infoleiste durchsichtig (Schieber)", "infoleiste durchsichtig transparenz transparent deckend schieber", "Fernbedienung"),
     Triple("Tastenbelegung", "taste fernbedienung belegen rot grün gelb blau lang", "Fernbedienung"),
+    Triple("Sprache · Language · Dil", "sprache language dil deutsch englisch english türkisch türkçe turkce almanca ingilizce", "Aussehen"),
     Triple("Stil / Farben", "farbe design aussehen aurora thema stil kino glas klar", "Aussehen"),
     Triple("Gerät (Fernseher, Tablet, Handy)", "gerät fernseher tablet handy touch erkennung", "Aussehen"),
     Triple("Weitere EPG-Quellen", "epg quelle xmltv adresse zeit verschoben", "Live-TV"),

@@ -27,7 +27,7 @@ object TrackHelper {
                 if (!group.isTrackSupported(i)) continue
                 val f = group.getTrackFormat(i)
                 val lang = f.language?.takeIf { it.isNotBlank() && it != "und" }
-                val langName = lang?.let { Locale(it).getDisplayLanguage(Locale.GERMAN).replaceFirstChar { c -> c.uppercase() } }
+                val langName = lang?.let { Locale(it).getDisplayLanguage(de.aze.iptv.ui.I18n.locale).replaceFirstChar { c -> c.uppercase() } }
                 val base = f.label?.takeIf { it.isNotBlank() } ?: langName ?: "Spur ${result.size + 1}"
                 val extra = if (type == C.TRACK_TYPE_AUDIO) when (f.channelCount) {
                     1 -> " · Mono"

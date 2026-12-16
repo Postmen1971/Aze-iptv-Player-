@@ -149,6 +149,8 @@ class MainActivity : ComponentActivity() {
         // Test-Build: Geräteart per Start-Parameter; ohne Parameter bleibt das Drehen wie bisher (Emulator-Test).
         val qaDevice = if (BuildConfig.TEST_HOOKS) intent?.getStringExtra("aze_test_device") else null
         de.aze.iptv.ui.Device.init(applicationContext, when (qaDevice) { "tv" -> 1; "tablet" -> 2; "phone" -> 3; else -> app.deviceMode })
+        // Sprache (Aziz 16.12.): Deutsch / Englisch / Türkisch – Test-Build: Deutsch, außer per Start-Parameter
+        app.initLanguage(if (BuildConfig.TEST_HOOKS) intent?.getStringExtra("aze_test_lang") else null)
         orientationOn = !BuildConfig.TEST_HOOKS || qaDevice != null
         testPortrait = BuildConfig.TEST_HOOKS && intent?.getBooleanExtra("aze_test_portrait", false) == true
         de.aze.iptv.ui.Device.portraitLayouts = !BuildConfig.TEST_HOOKS || testPortrait
@@ -519,7 +521,7 @@ class MainActivity : ComponentActivity() {
                                 .padding(horizontal = 14.dp, vertical = 10.dp),
                         ) {
                             de.aze.iptv.ui.AzeLogo(20.dp)
-                            androidx.compose.material3.Text(
+                            de.aze.iptv.ui.Text(
                                 "Update ${updateHint.orEmpty()} verfügbar · Einstellungen → System & Info",
                                 color = Palette.Text, fontSize = 13.sp,
                             )

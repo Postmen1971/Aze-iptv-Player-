@@ -398,6 +398,12 @@ class Store(context: Context) {
         get() = prefs.getInt("quickStyle", 0)
         set(v) = prefs.edit().putInt("quickStyle", v).apply()
 
+    /** Sprache der App (Aziz 16.12.): "de", "en", "tr" oder "" = wie das Gerät */
+    var appLang: String
+        get() = prefs.getString("appLang", "") ?: ""
+        set(v) = prefs.edit().putString("appLang", v).apply()
+    val hasAppLang: Boolean get() = prefs.contains("appLang")
+
     /** eigene Reihenfolge im Schnellmenü (Aziz 16.12.): je Zeile „Titel|L/M/N“, leer = wie vorgegeben */
     var quickLayout: String
         get() = prefs.getString("quickLayout", "") ?: ""

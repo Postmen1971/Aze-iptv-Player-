@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -487,7 +486,7 @@ fun LinkOpenButton(url: String, label: String = "🔗 Im Browser öffnen") {
         runCatching {
             ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))
                 .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
-        }.onFailure { android.widget.Toast.makeText(ctx, "Kein Browser gefunden", android.widget.Toast.LENGTH_LONG).show() }
+        }.onFailure { android.widget.Toast.makeText(ctx, tr("Kein Browser gefunden"), android.widget.Toast.LENGTH_LONG).show() }
     })
 }
 

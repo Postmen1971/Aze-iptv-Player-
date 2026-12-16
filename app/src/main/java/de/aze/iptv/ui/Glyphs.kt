@@ -4,7 +4,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -116,7 +115,7 @@ val ChannelFont: FontFamily = FontFamily(
  */
 @Composable
 fun GlyphText(
-    text: String,
+    textDe: String,
     modifier: Modifier = Modifier,
     color: Color = Color.Unspecified,
     fontSize: TextUnit = TextUnit.Unspecified,
@@ -127,8 +126,11 @@ fun GlyphText(
     overflow: TextOverflow = TextOverflow.Clip,
     maxLines: Int = Int.MAX_VALUE,
 ) {
+    // in der gewählten Sprache (einmal übersetzen, dann direkt zeichnen)
+    @Suppress("UNUSED_VARIABLE") val lt = I18n.tick
+    val text = I18n.tr(textDe)
     if (!Glyphs.has(text)) {
-        Text(
+        androidx.compose.material3.Text(
             text, modifier = modifier, color = color, fontSize = fontSize, fontWeight = fontWeight, fontFamily = fontFamily,
             textAlign = textAlign, lineHeight = lineHeight, overflow = overflow, maxLines = maxLines,
         )

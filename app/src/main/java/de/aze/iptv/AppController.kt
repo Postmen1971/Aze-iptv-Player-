@@ -1432,6 +1432,30 @@ class AppController(context: Context, outerScope: CoroutineScope) : de.aze.iptv.
         store.quickStyle = v
     }
 
+    private val langContext = context.applicationContext
+
+    /** Sprache der App: "de", "en", "tr" oder "" = wie das Gerät (Aziz 16.12.) */
+    var appLang by mutableStateOf(store.appLang)
+        private set
+
+    /**
+     * Beim Start: bisherige Nutzer (schon eine Playlist da) bleiben auf Deutsch, neue starten in der Gerätesprache.
+     * Test-Build: Deutsch, außer per Start-Parameter (dann nur für diesen Start).
+     */
+    fun initLanguage(test: String?) {
+        if (test != null) { de.aze.iptv.ui.I18n.apply(langContext, de.aze.iptv.ui.I18n.resolve(test)); return }
+        if (!store.hasAppLang && hasAnySource) { store.appLang = de.aze.iptv.ui.I18n.DE; appLang = de.aze.iptv.ui.I18n.DE }
+        val eff = if (de.aze.iptv.BuildConfig.TEST_HOOKS && appLang.isEmpty()) de.aze.iptv.ui.I18n.DE else de.aze.iptv.ui.I18n.resolve(appLang)
+        de.aze.iptv.ui.I18n.apply(langContext, eff)
+    }
+
+    fun updateAppLang(v: String) {
+        appLang = v
+        store.appLang = v
+        de.aze.iptv.ui.I18n.apply(langContext, de.aze.iptv.ui.I18n.resolve(v))
+        de.aze.iptv.ui.qaLog("SPRACHE ${de.aze.iptv.ui.I18n.lang}")
+    }
+
     /** eigene Reihenfolge im Schnellmenü (OK lang auf einem Eintrag → anordnen, Aziz 16.12.) */
     var quickLayout by mutableStateOf(store.quickLayout)
         private set

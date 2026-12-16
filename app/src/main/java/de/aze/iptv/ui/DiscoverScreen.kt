@@ -22,7 +22,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -300,7 +299,7 @@ private fun whenText(start: Long): String {
     val c = java.util.Calendar.getInstance().apply { timeInMillis = start }
     val day = when (c.get(java.util.Calendar.DAY_OF_YEAR) - now.get(java.util.Calendar.DAY_OF_YEAR)) {
         0 -> "heute"; 1 -> "morgen"; 2 -> "übermorgen"
-        else -> java.text.SimpleDateFormat("EEE dd.MM.", java.util.Locale.GERMANY).format(java.util.Date(start))
+        else -> java.text.SimpleDateFormat("EEE dd.MM.", I18n.locale).format(java.util.Date(start))
     }
     return "$day um " + java.text.SimpleDateFormat("HH:mm", java.util.Locale.GERMANY).format(java.util.Date(start))
 }

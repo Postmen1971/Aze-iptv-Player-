@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -387,10 +386,10 @@ fun AzeClock(fontSize: androidx.compose.ui.unit.TextUnit = 13.sp, withDate: Bool
             now.longValue = System.currentTimeMillis()
         }
     }
-    val fmt = androidx.compose.runtime.remember(withDate) {
-        java.text.SimpleDateFormat(if (withDate) "EE dd.MM. · HH:mm" else "HH:mm", java.util.Locale.GERMANY)
+    val fmt = androidx.compose.runtime.remember(withDate, I18n.tick) {
+        java.text.SimpleDateFormat(if (withDate) "EE dd.MM. · HH:mm" else "HH:mm", I18n.locale)
     }
-    androidx.compose.material3.Text(
+    Text(
         fmt.format(java.util.Date(now.longValue)),
         color = Palette.Highlight, fontSize = fontSize, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
     )

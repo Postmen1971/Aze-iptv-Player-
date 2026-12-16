@@ -22,7 +22,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -98,9 +97,9 @@ fun StartChooser(
             else -> "Gute Nacht"
         }
     }
-    val today = remember { java.text.SimpleDateFormat("EEEE, d. MMMM", java.util.Locale.GERMANY).format(java.util.Date()) }
+    val today = remember(I18n.tick) { java.text.SimpleDateFormat(if (I18n.lang == I18n.DE) "EEEE, d. MMMM" else "EEEE, d MMMM", I18n.locale).format(java.util.Date()) }
     // Handy hochkant: kurzes Datum – sonst brach „Aze-IPTV“ in zwei Zeilen um (Durchsicht 16.12.)
-    val todayShort = remember { java.text.SimpleDateFormat("EE, d. MMM", java.util.Locale.GERMANY).format(java.util.Date()) }
+    val todayShort = remember(I18n.tick) { java.text.SimpleDateFormat(if (I18n.lang == I18n.DE) "EE, d. MMM" else "EE, d MMM", I18n.locale).format(java.util.Date()) }
 
     BoxWithConstraints(
         Modifier

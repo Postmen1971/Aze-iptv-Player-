@@ -90,7 +90,7 @@ class DownloadService : Service() {
             )
             return NotificationCompat.Builder(ctx, CHANNEL)
                 .setSmallIcon(android.R.drawable.stat_sys_download)
-                .setContentTitle(if (pct >= 0) "Lädt: $pct %" else "Lädt …")
+                .setContentTitle(de.aze.iptv.ui.tr(if (pct >= 0) "Lädt: $pct %" else "Lädt …"))
                 .setContentText(title)
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
