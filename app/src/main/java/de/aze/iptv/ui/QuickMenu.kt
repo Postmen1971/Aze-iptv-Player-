@@ -433,8 +433,11 @@ private fun BoxScope.QuickSide(c: QuickCtx) {
         }
         if (c.nav.isNotEmpty()) {
             Box(Modifier.fillMaxWidth().height(1.dp).background(Palette.Line))
-            Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                c.nav.forEach { item -> SideNavButton(item, Modifier.weight(1f), c.touched) }
+            // Durchsicht 16.12.: fünf Knöpfe nebeneinander waren zu schmal („Entdecke-n“, „Einstellu-ngen“) → zwei Reihen
+            c.nav.chunked(3).forEachIndexed { r, row ->
+                Row(Modifier.fillMaxWidth().padding(top = if (r == 0) 8.dp else 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    row.forEach { item -> SideNavButton(item, Modifier.weight(1f), c.touched) }
+                }
             }
         }
     }

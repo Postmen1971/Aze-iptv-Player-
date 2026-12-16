@@ -2481,7 +2481,10 @@ private fun SwipeDetail(
             GlyphText(
                 note,
                 color = Palette.Text, fontSize = 13.sp,
-                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 14.dp)
+                // Fernseher: oben in der Mitte (dort ist Platz) – unten deckte der Hinweis „Ähnliche Filme“ bzw. Regie und
+                // Besetzung ab (Durchsicht 16.12.); Handy/Tablet bleibt unten, oben ist es dort zu eng
+                modifier = Modifier.align(if (Device.isTv) Alignment.TopCenter else Alignment.BottomCenter)
+                    .padding(top = if (Device.isTv) 10.dp else 0.dp, bottom = if (Device.isTv) 0.dp else 14.dp)
                     .background(Palette.Ground.copy(alpha = 0.85f), RoundedCornerShape(10.dp)).padding(horizontal = 12.dp, vertical = 6.dp),
             )
         }
