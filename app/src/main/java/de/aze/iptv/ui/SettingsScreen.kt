@@ -3023,12 +3023,15 @@ private fun SettingsSearch(app: AppController, onGo: (String) -> Unit) {
     Section("Einstellung suchen", startOpen = true) {
         TvButton(if (query.isBlank()) "Stichwort eingeben …" else "Suche: $query", selected = true, onClick = { entering = true })
         val q = query.trim().lowercase()
-        val hits = if (q.isEmpty()) index else index.filter { (t, k, _) -> t.lowercase().contains(q) || k.contains(q) }
+        // auch in der gewählten Sprache suchen (englische/türkische Wörter finden den übersetzten Titel und Bereich)
+        val hits = if (q.isEmpty()) index else index.filter { (t, k, a) ->
+            t.lowercase().contains(q) || k.contains(q) || tr(t).lowercase(I18n.locale).contains(q) || tr(a).lowercase(I18n.locale).contains(q)
+        }
         if (q.isNotEmpty() && !app.expertMode && hits.isEmpty() && SETTINGS_INDEX.any { (t, k, _) -> t in EXPERT_INDEX && (t.lowercase().contains(q) || k.contains(q)) })
             Text("Das steht bei den „Erweiterten Einstellungen“ (links ganz unten einschalten).", color = Palette.TextSoft, fontSize = 14.sp)
         if (hits.isEmpty()) Text("Nichts gefunden – versuch ein anderes Wort.", color = Palette.TextMuted, fontSize = 14.sp)
         hits.forEach { (title, _, area) ->
-            TvButton("$title  →  $area", onClick = { onGo(area) })
+            TvButton(tr(title) + "  →  " + tr(area), onClick = { onGo(area) })
         }
     }
     if (entering) {
