@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
     # nur Webseite oder Projektstand geändert: keine neue App bauen
-    paths-ignore: ['web/**', 'STAND.md', '.github/workflows/pages.yml', '.github/workflows/tmdb-meta.yml', '.github/tmdb/build_meta.py']
+    paths-ignore: ['web/**', 'STAND.md', 'README.md', 'docs/**', '.github/workflows/pages.yml', '.github/workflows/tmdb-meta.yml', '.github/tmdb/build_meta.py']
   workflow_dispatch:
     inputs:
       skip_test:
