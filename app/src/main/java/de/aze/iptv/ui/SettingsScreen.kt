@@ -1477,9 +1477,12 @@ private fun AppearanceSection(app: AppController) {
         Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             TvButton("Leiste unten", selected = app.quickStyle == 0, onClick = { app.updateQuickStyle(0) })
             TvButton("Seitenleiste rechts", selected = app.quickStyle == 1, onClick = { app.updateQuickStyle(1) })
+            // eigene Reihenfolge verwerfen (Aziz 16.12.: verschoben wird im Schnellmenü selbst mit OK lang)
+            if (app.quickLayout.isNotEmpty()) TvButton("Reihenfolge wie vorgegeben", onClick = { app.updateQuickLayout(""); app.message = "Schnellmenü wieder in der vorgegebenen Reihenfolge" })
         }
         Text(
-            "Das Menü bei OK lang: große Kacheln unten im Bild oder eine Liste am rechten Rand. Selten Gebrauchtes steht unter „Mehr …“.",
+            "Das Menü bei OK lang: große Kacheln unten im Bild oder eine Liste am rechten Rand. Selten Gebrauchtes steht unter „Mehr …“. " +
+                "Reihenfolge ändern: im Schnellmenü lange OK auf einen Eintrag, dann verschieben (über das Ende hinaus = unter „Mehr …“), OK legt ab.",
             color = Palette.TextMuted, fontSize = 13.sp,
         )
         // bisherige Farbschemata (die Aurora-Farben stehen oben unter „Farbe“)

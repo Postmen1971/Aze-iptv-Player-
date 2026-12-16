@@ -2500,7 +2500,7 @@ alive || fail "Test 37: App nicht mehr da"
 hang_check "VLC umschalten" "$T37"
 adb shell am start -S -n $PKG/.MainActivity --es aze_test_device tv --es aze_test_engine auto >/dev/null; sleep 4
 
-log "== Test 38: Sendersuche – Treffer durchschalten, Liste bleibt offen; Schnellmenü anordnen (OK lang) – Aziz 16.12."
+log "== Test 38: Sendersuche – Treffer durchschalten, Liste bleibt offen; Schnellmenü verschieben (OK lang, ◀ ▶) – Aziz 16.12."
 T38=$(date +%H:%M:%S)
 adb shell am start -S -n $PKG/.MainActivity --es aze_test_device tv >/dev/null; sleep 8
 ns=$(count "SENDERSUCHE auf")
@@ -2536,40 +2536,50 @@ if [ "$(count "SENDERSUCHE auf")" -gt "$ns" ]; then
   else fail "Sendersuche: Treffer für „Normal“ nicht erreichbar ($(qa | grep -o 'FOCUS .*' | tail -1))"; fi
 else fail "Sendersuche: Gelb öffnet die Suche nicht"; fi
 sleep 2
-# Schnellmenü anordnen: OK lang auf „Ton“ → Fenster, OK nimmt, ▼ verschiebt, OK legt ab, Zurück = fertig
+# Schnellmenü verschieben (Aziz 16.12.: direkt in der Leiste mit ◀ ▶): OK lang auf „Ton“, ▶ verschiebt, OK legt ab;
+# ganz nach rechts = unter „Mehr …“; OK lang unter „Mehr …“ holt ihn zurück in die Leiste
 adb shell input keyevent KEYCODE_PROG_GREEN; sleep 2
 focus_to "QM Ton" KEYCODE_DPAD_LEFT 4 >/dev/null
-if [ "$(qa | grep -o 'FOCUS .*' | tail -1)" = "FOCUS QM Ton" ]; then
-  na=$(count "QM_ANORDNEN auf")
+lastf() { qa | grep -o 'FOCUS .*' | tail -1; }
+if [ "$(lastf)" = "FOCUS QM Ton" ]; then
+  nv=$(count "QM_VERSCHIEBEN Ton")
   adb shell input keyevent --longpress KEYCODE_DPAD_CENTER; sleep 2
-  if [ "$(count "QM_ANORDNEN auf")" -gt "$na" ]; then
-    [ "$(qa | grep -o 'FOCUS .*' | tail -1)" = "FOCUS QA Ton" ] || fail "Anordnen: Markierung nicht auf „Ton“ ($(qa | grep -o 'FOCUS .*' | tail -1))"
+  if [ "$(count "QM_VERSCHIEBEN Ton")" -gt "$nv" ]; then
+    qhas -F "QM_ABGELEGT Ton" && fail "Verschieben: das Loslassen des langen OK hat „Ton“ gleich wieder abgelegt"
+    adb shell input keyevent KEYCODE_DPAD_RIGHT; sleep 1
+    qa | grep -o "QM_VERSCHOBEN.*" | tail -1 | grep -q "^QM_VERSCHOBEN Ton L 1$" || fail "Verschieben: ▶ schiebt „Ton“ nicht an Platz 2 ($(qa | grep -o 'QM_VERSCHOBEN.*' | tail -1))"
+    [ "$(lastf)" = "FOCUS QM Ton" ] || fail "Verschieben: Markierung bleibt nicht auf „Ton“ ($(lastf))"
+    shot "test38-verschieben"
     adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 1
-    qhas -F "QM_GENOMMEN Ton" || fail "Anordnen: OK nimmt „Ton“ nicht"
-    adb shell input keyevent KEYCODE_DPAD_DOWN; sleep 1
-    qa | grep -o "QM_VERSCHOBEN.*" | tail -1 | grep -q "^QM_VERSCHOBEN Ton L 1$" || fail "Anordnen: ▼ verschiebt „Ton“ nicht an Platz 2 ($(qa | grep -o 'QM_VERSCHOBEN.*' | tail -1))"
-    [ "$(qa | grep -o 'FOCUS .*' | tail -1)" = "FOCUS QA Ton" ] || fail "Anordnen: Markierung bleibt beim Verschieben nicht auf „Ton“ ($(qa | grep -o 'FOCUS .*' | tail -1))"
-    shot "test38-anordnen"
-    adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 1
-    qhas -F "QM_ABGELEGT Ton" || fail "Anordnen: OK legt „Ton“ nicht ab"
-    adb shell input keyevent KEYCODE_BACK; sleep 2
-    qhas -F "QM_ANORDNEN fertig" || fail "Anordnen: Zurück beendet das Anordnen nicht"
-    # die Leiste beginnt jetzt mit „Lautstärke“, „Ton“ steht dahinter
-    [ "$(qa | grep -o 'FOCUS .*' | tail -1)" = "FOCUS QM Lautstärke" ] || fail "Anordnen: neue Reihenfolge nicht übernommen (erste Kachel: $(qa | grep -o 'FOCUS .*' | tail -1))"
-    shot "test38-neue-reihenfolge"
-    # zurück auf „wie vorgegeben“ (spätere Tests erwarten die Grundordnung)
+    qhas -F "QM_ABGELEGT Ton" || fail "Verschieben: OK legt „Ton“ nicht ab"
+    adb shell input keyevent KEYCODE_DPAD_LEFT; sleep 1
+    [ "$(lastf)" = "FOCUS QM Lautstärke" ] || fail "Verschieben: links von „Ton“ steht nicht „Lautstärke“ ($(lastf))"
+    # ganz nach rechts → unter „Mehr …“
+    adb shell input keyevent KEYCODE_DPAD_RIGHT; sleep 1
     adb shell input keyevent --longpress KEYCODE_DPAD_CENTER; sleep 2
-    focus_to "Fertig" KEYCODE_DPAD_DOWN 30 >/dev/null
-    focus_to "Wie vorgegeben" KEYCODE_DPAD_RIGHT 2 >/dev/null
-    adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 1
-    qhas -F "QM_ANORDNEN zurueckgesetzt" || fail "Anordnen: „Wie vorgegeben“ nicht erreichbar ($(qa | grep -o 'FOCUS .*' | tail -1))"
-    adb shell input keyevent KEYCODE_BACK; sleep 2
-    [ "$(qa | grep -o 'FOCUS .*' | tail -1)" = "FOCUS QM Ton" ] || fail "Anordnen: nach „Wie vorgegeben“ steht „Ton“ nicht wieder vorne ($(qa | grep -o 'FOCUS .*' | tail -1))"
-  else fail "Schnellmenü: OK lang öffnet „anordnen“ nicht"; fi
+    for i in $(seq 1 14); do qhas -F "QM_IN_MEHR Ton" && break; adb shell input keyevent KEYCODE_DPAD_RIGHT; sleep 0.8; done
+    if qhas -F "QM_IN_MEHR Ton"; then
+      sleep 1; [ "$(lastf)" = "FOCUS QM Mehr" ] || note "Verschieben" "nach „unter Mehr“ nicht auf „Mehr …“ ($(lastf))"
+      shot "test38-unter-mehr"
+      # „Mehr …“ öffnen, „Ton“ steht dort oben – OK lang holt ihn zurück in die Leiste, ◀ bis ganz vorne
+      focus_to "QM Mehr" KEYCODE_DPAD_RIGHT 12 >/dev/null
+      adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 1.5
+      if [ "$(lastf)" = "FOCUS QM Ton" ]; then
+        nv=$(count "QM_VERSCHIEBEN Ton")
+        adb shell input keyevent --longpress KEYCODE_DPAD_CENTER; sleep 2
+        [ "$(count "QM_VERSCHIEBEN Ton")" -gt "$nv" ] || fail "Verschieben: OK lang unter „Mehr …“ holt „Ton“ nicht in die Leiste"
+        [ "$(lastf)" = "FOCUS QM Ton" ] || fail "Verschieben: nach dem Zurückholen nicht auf „Ton“ ($(lastf))"
+        for i in $(seq 1 14); do qa | grep -o "QM_VERSCHOBEN.*" | tail -1 | grep -q "^QM_VERSCHOBEN Ton L 0$" && break; adb shell input keyevent KEYCODE_DPAD_LEFT; sleep 0.8; done
+        qa | grep -o "QM_VERSCHOBEN.*" | tail -1 | grep -q "^QM_VERSCHOBEN Ton L 0$" || fail "Verschieben: ◀ bringt „Ton“ nicht wieder nach vorne ($(qa | grep -o 'QM_VERSCHOBEN.*' | tail -1))"
+        adb shell input keyevent KEYCODE_BACK; sleep 1   # Zurück legt auch ab
+        [ "$(count "QM_ABGELEGT Ton")" -ge 2 ] || fail "Verschieben: Zurück legt „Ton“ nicht ab"
+      else fail "Verschieben: „Ton“ steht nicht oben unter „Mehr …“ ($(lastf))"; fi
+    else fail "Verschieben: ganz nach rechts landet „Ton“ nicht unter „Mehr …“"; fi
+  else fail "Schnellmenü: OK lang beginnt kein Verschieben"; fi
   adb shell input keyevent KEYCODE_BACK; sleep 1
-else fail "Schnellmenü: „Ton“ nicht markiert ($(qa | grep -o 'FOCUS .*' | tail -1))"; fi
+else fail "Schnellmenü: „Ton“ nicht markiert ($(lastf))"; fi
 alive || fail "Test 38: App nicht mehr da"
-hang_check "Sendersuche/Anordnen" "$T38"
+hang_check "Sendersuche/Verschieben" "$T38"
 
 log "== Absturz-Prüfung"
 alive || fail "App ist am Ende nicht mehr da"

@@ -106,50 +106,67 @@ class QuickItem(
 @Composable
 fun QuickMenu(
     items: List<QuickItem>, style: Int, subtitle: String?, onClose: () -> Unit,
-    /** eigene Reihenfolge (siehe [QuickLayout]); [onLayout] = null: kein Anordnen */
+    /** eigene Reihenfolge (siehe [QuickLayout]); [onLayout] = null: kein Verschieben */
     layout: String = "", onLayout: ((String) -> Unit)? = null,
 ) {
     var moreOpen by remember { mutableStateOf(false) }
-    // Anordnen (Aziz 16.12.: „lange OK → ins Umsetzen-Menü, Reihenfolge selbst bestimmen“): Titel des Eintrags,
-    // auf dem das Fenster mit der Markierung öffnet; null = zu
-    var arrangeAt by remember { mutableStateOf<String?>(null) }
+    // Verschieben direkt im Menü (Aziz 16.12.: „lange OK → umsetzen, Reihenfolge selbst bestimmen“, mit ◀ ▶ in der
+    // Leiste): Titel des Eintrags, der gerade verschoben wird; null = keiner
+    var moving by remember { mutableStateOf<String?>(null) }
     val arrList = remember { androidx.compose.runtime.mutableStateListOf<Pair<String, Char>>() }
-    var picked by remember { mutableStateOf<String?>(null) }
     val layoutNow by androidx.compose.runtime.rememberUpdatedState(layout)
     val onLayoutNow by androidx.compose.runtime.rememberUpdatedState(onLayout)
     val arranged = QuickLayout.arrange(items, layout)
     val arrangedNow by androidx.compose.runtime.rememberUpdatedState(arranged)
+    val byTitle = items.associateBy { it.title }
+    // beim Verschieben die Arbeitsliste zeigen (ändert sich bei jedem ◀ ▶ sofort)
+    val view = if (moving != null) arrList.mapNotNull { (t, sec) -> byTitle[t]?.let { it to sec } } else arranged
+    val reqs = remember { HashMap<String, FocusRequester>() }
+    fun req(t: String) = reqs.getOrPut(t) { FocusRequester() }
+    var toMore by remember { mutableIntStateOf(0) }
     fun saveArr() { onLayoutNow?.invoke(QuickLayout.save(arrList.toList(), layoutNow)) }
-    fun openArrange(title: String) {
+    fun startMove(t: String) {
         if (onLayoutNow == null) return
         arrList.clear(); arrList.addAll(arrangedNow.map { it.first.title to it.second })
-        picked = null; moreOpen = false; arrangeAt = title
-        qaLog("QM_ANORDNEN auf")
+        val i = arrList.indexOfFirst { it.first == t }
+        if (i < 0) return
+        // aus „Mehr …“: in die Leiste holen (ans Ende) und dort weiter verschieben
+        if (arrList[i].second == 'M') {
+            arrList.removeAt(i)
+            arrList.add(arrList.indexOfLast { it.second == 'L' } + 1, t to 'L')
+            moreOpen = false
+        }
+        moving = t
+        qaLog("QM_VERSCHIEBEN $t")
     }
-    fun finishArrange() {
-        saveArr(); picked = null; arrangeAt = null
-        qaLog("QM_ANORDNEN fertig")
+    fun drop() {
+        val t = moving ?: return
+        saveArr(); moving = null
+        qaLog("QM_ABGELEGT $t")
     }
-    fun moveArr(dir: Int) {
-        val p = picked ?: return
-        val i = arrList.indexOfFirst { it.first == p }
+    fun moveBy(dir: Int) {
+        val t = moving ?: return
+        val i = arrList.indexOfFirst { it.first == t }
         if (i < 0) return
         val sec = arrList[i].second
-        val si = QuickLayout.SECTIONS.indexOf(sec)
         val j = i + dir
-        if (j in arrList.indices && arrList[j].second == sec) { val t = arrList[j]; arrList[j] = arrList[i]; arrList[i] = t }
-        // am Rand eines Bereichs: in den nächsten Bereich (Leiste ↔ „Mehr …“ ↔ „Wechseln zu“)
-        else if (si + dir in QuickLayout.SECTIONS.indices) arrList[i] = p to QuickLayout.SECTIONS[si + dir]
-        else return
-        val k = arrList.indexOfFirst { it.first == p }
-        qaLog("QM_VERSCHOBEN $p ${arrList[k].second} ${arrList.take(k).count { it.second == arrList[k].second }}")
+        if (j in arrList.indices && arrList[j].second == sec) {
+            val x = arrList[j]; arrList[j] = arrList[i]; arrList[i] = x
+        } else if (dir > 0 && sec == 'L') {
+            // über das Ende der Leiste hinaus: unter „Mehr …“ (dort zuoberst), fertig
+            arrList[i] = t to 'M'
+            saveArr(); moving = null; toMore++
+            qaLog("QM_IN_MEHR $t")
+            return
+        } else return
+        val k = arrList.indexOfFirst { it.first == t }
+        qaLog("QM_VERSCHOBEN $t ${arrList[k].second} ${arrList.take(k).count { it.second == arrList[k].second }}")
     }
-    // Zurück klappt erst „Mehr …“ zu, dann schließt es das Menü; beim Anordnen: erst ablegen, dann fertig
+    // Zurück: erst ablegen, dann „Mehr …“ zuklappen, dann das Menü schließen
     val back: () -> Unit = {
-        qaLog(if (arrangeAt != null) "QM_ZURUECK anordnen" else if (moreOpen) "QM_ZURUECK mehr" else "QM_ZURUECK")
+        qaLog(if (moving != null) "QM_ZURUECK verschieben" else if (moreOpen) "QM_ZURUECK mehr" else "QM_ZURUECK")
         when {
-            arrangeAt != null && picked != null -> { picked = null; saveArr() }
-            arrangeAt != null -> finishArrange()
+            moving != null -> drop()
             moreOpen -> moreOpen = false
             else -> onClose()
         }
@@ -157,33 +174,34 @@ fun QuickMenu(
     BackHandler(onBack = back)
     var touched by remember { mutableIntStateOf(0) }
     val touchDevice = Device.isTouch
-    LaunchedEffect(touched, arrangeAt) {
-        // beim Anordnen nicht von selbst schließen
-        if (arrangeAt != null) return@LaunchedEffect
+    LaunchedEffect(touched, moving) {
+        // beim Verschieben nicht von selbst schließen
+        if (moving != null) return@LaunchedEffect
         // Tablet: länger offen (Lesen und Tippen dauert länger als mit der Fernbedienung)
         delay(if (touchDevice) 12_000 else 6_000)
         onClose()
     }
-    val main = arranged.filter { it.second == 'L' }.map { it.first }
-    val more = arranged.filter { it.second == 'M' }.map { it.first }
-    val nav = arranged.filter { it.second == 'N' }.map { it.first }
+    val main = view.filter { it.second == 'L' }.map { it.first }
+    val more = view.filter { it.second == 'M' }.map { it.first }
+    val nav = view.filter { it.second == 'N' }.map { it.first }
     val first = remember { FocusRequester() }
     val moreFirst = remember { FocusRequester() }
     val moreEntry = remember { FocusRequester() }
     var wasOpen by remember { mutableStateOf(false) }
-    // nach dem Anordnen: Markierung wieder auf den ersten Eintrag
-    var wasArranging by remember { mutableStateOf(false) }
-    LaunchedEffect(arrangeAt == null) {
-        if (arrangeAt != null) { wasArranging = true; return@LaunchedEffect }
-        if (!wasArranging) return@LaunchedEffect
-        wasArranging = false
+    // beim Verschieben bleibt die Markierung auf dem Eintrag (auch nach dem Umsortieren)
+    val order = if (moving != null) arrList.joinToString(",") { it.first + it.second } else ""
+    LaunchedEffect(order, moving) {
+        val t = moving ?: return@LaunchedEffect
         withFrameNanos { }
-        runCatching { first.requestFocus() }
+        runCatching { req(t).requestFocus() }
     }
+    // unter „Mehr …“ geschoben: Markierung auf „Mehr …“
+    LaunchedEffect(toMore) { if (toMore > 0) { withFrameNanos { }; runCatching { moreEntry.requestFocus() } } }
     LaunchedEffect(moreOpen) {
         withFrameNanos { }
         runCatching {
             when {
+                moving != null -> req(moving!!).requestFocus()
                 moreOpen -> moreFirst.requestFocus()
                 wasOpen -> moreEntry.requestFocus()
                 else -> first.requestFocus()
@@ -192,11 +210,14 @@ fun QuickMenu(
         wasOpen = moreOpen
         qaLog(if (moreOpen) "QM_MEHR auf" else "QM_MEHR zu")
     }
+    // OK beim Verschieben = ablegen – aber erst ein neuer Druck (das Loslassen des langen OK zählt nicht)
+    var okDown by remember { mutableStateOf(false) }
     val ctx = QuickCtx(
         main = main, more = more, nav = nav, subtitle = subtitle, moreOpen = moreOpen,
         toggleMore = { moreOpen = !moreOpen; touched++ }, touched = { touched++ },
         first = first, moreFirst = moreFirst, moreEntry = moreEntry,
-        arrange = if (onLayout != null) ::openArrange else null,
+        startMove = if (onLayout != null) ::startMove else null,
+        moving = moving, req = ::req, moveBy = ::moveBy, drop = ::drop,
         custom = QuickLayout.parse(layout).isNotEmpty(),
     )
     Box(
@@ -208,32 +229,31 @@ fun QuickMenu(
                 touched++
                 if (e.key == Key.Back) {
                     if (e.type == KeyEventType.KeyUp) back()
-                    true
-                } else false
+                    return@onPreviewKeyEvent true
+                }
+                if (moving == null) { okDown = false; return@onPreviewKeyEvent false }
+                val down = e.type == KeyEventType.KeyDown
+                // Leiste unten: ◀ ▶ verschiebt; Seitenleiste (Liste): ▲ ▼
+                val prev = if (style == 1) Key.DirectionUp else Key.DirectionLeft
+                val next = if (style == 1) Key.DirectionDown else Key.DirectionRight
+                when {
+                    e.key == prev -> { if (down) moveBy(-1); true }
+                    e.key == next -> { if (down) moveBy(1); true }
+                    e.key == Key.DirectionUp || e.key == Key.DirectionDown || e.key == Key.DirectionLeft || e.key == Key.DirectionRight -> true
+                    isOkKey(e.key) -> {
+                        if (down && e.nativeKeyEvent.repeatCount == 0) okDown = true
+                        if (!down && okDown) { okDown = false; drop() }
+                        true
+                    }
+                    else -> false
+                }
             }
             // jede Berührung hält das Menü offen
             .pointerInput(Unit) { awaitPointerEventScope { while (true) { awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial); touched++ } } }
-            // Tippen daneben (aufs Bild) schließt das Menü (beim Anordnen: fertig)
-            .pointerInput(Unit) { detectTapGestures(onTap = { if (arrangeAt != null) finishArrange() else onClose() }) },
+            // Tippen daneben (aufs Bild) schließt das Menü (beim Verschieben: ablegen)
+            .pointerInput(Unit) { detectTapGestures(onTap = { if (moving != null) drop() else onClose() }) },
     ) {
-        val at = arrangeAt
-        if (at != null) QuickArrange(
-            items = items, list = arrList, picked = picked, startFocus = at,
-            onPick = { t ->
-                if (t == null) { if (picked != null) { qaLog("QM_ABGELEGT $picked"); picked = null; saveArr() } }
-                else { picked = t; qaLog("QM_GENOMMEN $t") }
-                touched++
-            },
-            onMove = { moveArr(it) },
-            onDone = { finishArrange() },
-            onReset = {
-                picked = null
-                arrList.clear(); arrList.addAll(QuickLayout.arrange(items, "").map { it.first.title to it.second })
-                onLayoutNow?.invoke("")
-                qaLog("QM_ANORDNEN zurueckgesetzt")
-            },
-        )
-        else if (style == 1) QuickSide(ctx) else QuickBar(ctx)
+        if (style == 1) QuickSide(ctx) else QuickBar(ctx)
     }
 }
 
@@ -262,131 +282,9 @@ internal object QuickLayout {
     }
 }
 
-/** Fenster „Schnellmenü anordnen“: OK nimmt einen Eintrag, ▲▼ verschiebt ihn (auch zwischen den Bereichen), OK legt ab */
-@Composable
-private fun BoxScope.QuickArrange(
-    items: List<QuickItem>,
-    list: List<Pair<String, Char>>,
-    picked: String?,
-    startFocus: String,
-    onPick: (String?) -> Unit,
-    onMove: (Int) -> Unit,
-    onDone: () -> Unit,
-    onReset: () -> Unit,
-) {
-    val byTitle = items.associateBy { it.title }
-    val reqs = remember { HashMap<String, FocusRequester>() }
-    LaunchedEffect(Unit) {
-        for (k in 0 until 8) {
-            withFrameNanos { }
-            if (runCatching { reqs[startFocus]?.requestFocus() ?: error("") }.isSuccess) break
-            delay(40)
-        }
-    }
-    // nach jedem Verschieben die Markierung auf dem genommenen Eintrag halten
-    val order = list.joinToString(",") { it.first + it.second }
-    LaunchedEffect(order) { val p = picked ?: return@LaunchedEffect; withFrameNanos { }; runCatching { reqs[p]?.requestFocus() } }
-    val screenW = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
-    val touch = Device.isTouch
-    Column(
-        modifier = Modifier
-            .align(Alignment.Center)
-            .width(minOf(460, (screenW * 0.94f).toInt()).dp)
-            .fillMaxHeight(0.94f)
-            .keepTaps()
-            .windowCard(Tints.Orange)
-            .padding(horizontal = 16.dp, vertical = 14.dp)
-            .onPreviewKeyEvent { e ->
-                if (picked == null) false
-                else when (e.key) {
-                    Key.DirectionUp, Key.DirectionDown -> {
-                        if (e.type == KeyEventType.KeyDown) onMove(if (e.key == Key.DirectionUp) -1 else 1)
-                        true
-                    }
-                    // seitlich nichts – sonst verliert der genommene Eintrag die Markierung
-                    Key.DirectionLeft, Key.DirectionRight -> true
-                    else -> false
-                }
-            },
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            IconDisc(LineIcon.SLIDERS, Tints.Orange, 32.dp)
-            Column(Modifier.weight(1f)) {
-                Text("Schnellmenü anordnen", color = Palette.Text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-                GlyphText(
-                    when {
-                        picked != null && touch -> "Mit ▲ ▼ verschieben, nochmal antippen legt ab"
-                        picked != null -> "▲▼ verschieben · OK legt ab"
-                        touch -> "Eintrag antippen, dann mit ▲ ▼ verschieben"
-                        else -> "OK nimmt einen Eintrag · Zurück = fertig"
-                    },
-                    color = Palette.TextSoft, fontSize = 12.sp, maxLines = 1,
-                )
-            }
-        }
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            for (sec in QuickLayout.SECTIONS) {
-                SideLabel(when (sec) { 'L' -> "IN DER LEISTE"; 'M' -> "UNTER „MEHR …“"; else -> "WECHSELN ZU" })
-                val rows = list.filter { it.second == sec }
-                if (rows.isEmpty()) Text("– leer –", color = Palette.TextMuted, fontSize = 13.sp, modifier = Modifier.padding(start = 14.dp, bottom = 2.dp))
-                rows.forEach { (title, _) ->
-                    val item = byTitle[title] ?: return@forEach
-                    androidx.compose.runtime.key(title) {
-                        val fr = remember { FocusRequester() }
-                        reqs[title] = fr
-                        ArrangeRow(item, picked == title, touch, Modifier.focusRequester(fr), onClick = { onPick(if (picked == title) null else title) }, onMove = onMove)
-                    }
-                }
-            }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            WindowLook(Tints.Orange) {
-                TvButton("Fertig", onClick = onDone)
-                TvButton("Wie vorgegeben", onClick = onReset)
-            }
-        }
-    }
-}
-
-@Composable
-private fun ArrangeRow(item: QuickItem, picked: Boolean, touch: Boolean, modifier: Modifier, onClick: () -> Unit, onMove: (Int) -> Unit) {
-    Focusable(modifier = modifier, onClick = onClick, qaName = "QA " + item.title) { focused ->
-        val shape = RoundedCornerShape(12.dp)
-        val tint = quickTint(item.icon)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 36.dp + Device.touchPad)
-                .then(
-                    when {
-                        picked -> Modifier.background(Tints.Orange.copy(alpha = 0.30f), shape).border(2.dp, Tints.Orange, shape)
-                        focused -> Modifier.focusGlow(shape, tint)
-                        else -> Modifier
-                    },
-                )
-                .padding(horizontal = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            IconDisc(item.icon, tint, 26.dp, focused = focused || picked)
-            Text(
-                item.title, color = Palette.Text, fontSize = 15.sp,
-                fontWeight = if (focused || picked) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            if (picked && touch) {
-                // Tablet/Handy: Knöpfe zum Verschieben (keine Pfeiltasten)
-                Text("▲", color = Palette.Text, fontSize = 18.sp, modifier = Modifier.clickableNoFocus { onMove(-1) }.padding(horizontal = 10.dp, vertical = 6.dp))
-                Text("▼", color = Palette.Text, fontSize = 18.sp, modifier = Modifier.clickableNoFocus { onMove(1) }.padding(horizontal = 10.dp, vertical = 6.dp))
-            } else if (picked) GlyphText("▲▼", color = Tints.Orange, fontSize = 14.sp)
-        }
-    }
-}
-
-/** antippbar, ohne die Markierung zu nehmen (Pfeile im genommenen Eintrag) */
-private fun Modifier.clickableNoFocus(onClick: () -> Unit): Modifier =
-    this.pointerInput(Unit) { detectTapGestures(onTap = { onClick() }) }
+/** Rahmen des Eintrags, der gerade verschoben wird */
+private fun Modifier.movingFrame(on: Boolean, shape: androidx.compose.ui.graphics.Shape): Modifier =
+    if (!on) this else this.border(3.dp, Tints.Orange, shape)
 
 private class QuickCtx(
     val main: List<QuickItem>,
@@ -399,11 +297,19 @@ private class QuickCtx(
     val first: FocusRequester,
     val moreFirst: FocusRequester,
     val moreEntry: FocusRequester,
-    /** OK lang auf einem Eintrag: Anordnen öffnen (null = geht hier nicht) */
-    val arrange: ((String) -> Unit)? = null,
+    /** OK lang auf einem Eintrag: verschieben beginnen (null = geht hier nicht) */
+    val startMove: ((String) -> Unit)? = null,
+    /** Titel des Eintrags, der gerade verschoben wird */
+    val moving: String? = null,
+    /** Markierung je Eintrag (damit sie beim Verschieben auf dem Eintrag bleibt) */
+    val req: (String) -> FocusRequester = { FocusRequester() },
+    val moveBy: (Int) -> Unit = {},
+    val drop: () -> Unit = {},
     /** eigene Reihenfolge gespeichert – Seitenleiste ohne die festen Überschriften */
     val custom: Boolean = false,
-)
+) {
+    fun long(t: String): (() -> Unit)? = startMove?.let { s -> { s(t) } }
+}
 
 /** Element links und rechts um [x] breiter als der Platz (in den Rand der Spalte hinein), Lage des Inhalts bleibt */
 private fun Modifier.bleed(x: Dp): Modifier = layout { m, cs ->
@@ -436,9 +342,17 @@ private fun BoxScope.QuickBar(c: QuickCtx) {
             Text("Schnellmenü", color = Palette.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
             if (c.subtitle != null) Text(c.subtitle, color = Palette.TextSoft, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
             Box(Modifier.weight(1f))
+            if (c.moving != null) {
+                // beim Verschieben: Hinweis immer zeigen, am Tablet Knöpfe statt Pfeiltasten
+                GlyphText(
+                    Device.hint("◀ ▶ verschieben · ganz rechts = unter „Mehr …“ · OK legt ab", "Mit ◀ ▶ verschieben"),
+                    color = Tints.Orange, fontSize = 12.sp, maxLines = 1,
+                )
+                if (touch) MoveButtons(c, "◀", "▶")
+            }
             // Handy hochkant: kein Platz für den Bedien-Hinweis (lief rechts aus dem Bild)
-            if (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 600) GlyphText(
-                Device.hint("◀ ▶ wählen · OK ändert · OK lang = anordnen · Zurück schließt", "Antippen = ändern · lang drücken = anordnen"),
+            else if (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 600) GlyphText(
+                Device.hint("◀ ▶ wählen · OK ändert · OK lang = verschieben · Zurück schließt", "Antippen = ändern · lang drücken = verschieben"),
                 color = Palette.TextMuted, fontSize = 11.sp, maxLines = 1,
             )
         }
@@ -452,21 +366,24 @@ private fun BoxScope.QuickBar(c: QuickCtx) {
             val tileW = fit.coerceIn(84.dp, if (touch) 104.dp else 108.dp)
             val tiles: @Composable () -> Unit = {
                 c.main.forEachIndexed { i, item ->
-                    QuickTile(
-                        title = item.title, value = item.value, icon = item.icon, width = tileW,
-                        modifier = off.then(if (i == 0) Modifier.focusRequester(c.first) else Modifier),
-                        qaName = "QM " + item.title, onFocus = c.touched,
-                        onClick = { item.onNext(); c.touched() },
-                        onLongClick = c.arrange?.let { a -> { a(item.title) } },
-                    )
+                    androidx.compose.runtime.key(item.title) {
+                        val mv = c.moving == item.title
+                        QuickTile(
+                            title = item.title, value = if (mv) "◀ ▶ verschieben" else item.value, icon = item.icon, width = tileW,
+                            modifier = off.focusRequester(c.req(item.title)).then(if (i == 0) Modifier.focusRequester(c.first) else Modifier),
+                            qaName = "QM " + item.title, onFocus = c.touched,
+                            onClick = { if (c.moving == null) item.onNext(); c.touched() },
+                            onLongClick = c.long(item.title),
+                            moving = mv,
+                        )
+                    }
                 }
                 if (c.more.isNotEmpty()) {
                     QuickTile(
                         title = "Mehr …", value = if (c.moreOpen) "geöffnet" else "${c.more.size} weitere", icon = LineIcon.MORE, width = tileW,
                         modifier = off.focusRequester(c.moreEntry).then(if (c.main.isEmpty()) Modifier.focusRequester(c.first) else Modifier),
                         qaName = "QM Mehr", onFocus = c.touched, open = c.moreOpen,
-                        onClick = c.toggleMore,
-                        onLongClick = c.arrange?.let { a -> { a(c.more.first().title) } },
+                        onClick = { if (c.moving == null) c.toggleMore() },
                     )
                 }
             }
@@ -487,7 +404,7 @@ private fun BoxScope.QuickBar(c: QuickCtx) {
                 horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text("Wechseln zu", color = Palette.TextMuted, fontSize = 12.sp, modifier = Modifier.padding(end = 2.dp).align(Alignment.CenterVertically))
-                c.nav.forEach { item -> QuickPill(item, off, c.touched, c.arrange) }
+                c.nav.forEach { item -> androidx.compose.runtime.key(item.title) { QuickPill(item, off.focusRequester(c.req(item.title)), c.touched, c) } }
             }
         }
     }
@@ -505,6 +422,7 @@ private fun QuickTile(
     onClick: () -> Unit,
     open: Boolean = false,
     onLongClick: (() -> Unit)? = null,
+    moving: Boolean = false,
 ) {
     Focusable(modifier = modifier, onClick = onClick, onLongClick = onLongClick, onFocus = onFocus, qaName = qaName) { focused ->
         // Karte im Startauswahl-Look: Farbschimmer je Eintrag, markiert heller Rahmen + farbiger Schatten
@@ -516,6 +434,7 @@ private fun QuickTile(
                 .height(if (Device.isTouch) 92.dp else 82.dp)
                 .graphicsLayer { val sc = if (focused) 1.06f else 1f; scaleX = sc; scaleY = sc }
                 .glowCard(tint, focused = focused, shape = shape, strength = if (open) 1.5f else 0.9f)
+                .movingFrame(moving, shape)
                 .padding(horizontal = 9.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
@@ -536,14 +455,15 @@ private fun QuickTile(
 
 /** „Wechseln zu“: Sender suchen, Filme, Serien, Einstellungen als schmale Knöpfe */
 @Composable
-private fun QuickPill(item: QuickItem, modifier: Modifier, onFocus: () -> Unit, arrange: ((String) -> Unit)? = null) {
-    Focusable(modifier = modifier, onClick = item.onNext, onLongClick = arrange?.let { a -> { a(item.title) } }, onFocus = onFocus, qaName = "QM " + item.title) { focused ->
+private fun QuickPill(item: QuickItem, modifier: Modifier, onFocus: () -> Unit, c: QuickCtx) {
+    Focusable(modifier = modifier, onClick = { if (c.moving == null) item.onNext() }, onLongClick = c.long(item.title), onFocus = onFocus, qaName = "QM " + item.title) { focused ->
         val shape = RoundedCornerShape(50)
         val tint = quickTint(item.icon)
         Row(
             modifier = Modifier
                 .heightIn(min = 34.dp + Device.touchPad)
                 .then(if (focused) Modifier.focusGlow(shape, tint) else Modifier.glowCard(tint, shape = shape, strength = 0.7f))
+                .movingFrame(c.moving == item.title, shape)
                 .padding(start = 10.dp, end = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -569,7 +489,19 @@ private fun ColumnScope.MorePanel(c: QuickCtx) {
     ) {
         Text("SELTEN GEBRAUCHT", color = Palette.TextMuted, fontSize = 11.sp, letterSpacing = 1.sp, modifier = Modifier.padding(start = 8.dp, top = 2.dp, bottom = 4.dp))
         c.more.forEachIndexed { i, item ->
-            QuickRow(item, if (i == 0) Modifier.focusRequester(c.moreFirst) else Modifier, c.touched, arrange = c.arrange)
+            QuickRow(item, if (i == 0) Modifier.focusRequester(c.moreFirst) else Modifier, c.touched, c = c)
+        }
+    }
+}
+
+/** Tablet/Handy beim Verschieben: Knöpfe statt Pfeiltasten */
+@Composable
+private fun MoveButtons(c: QuickCtx, back: String, fwd: String) {
+    WindowLook(Tints.Orange) {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            TvButton(back, onClick = { c.moveBy(-1) })
+            TvButton(fwd, onClick = { c.moveBy(1) })
+            TvButton("Fertig", onClick = c.drop)
         }
     }
 }
@@ -578,10 +510,13 @@ private fun ColumnScope.MorePanel(c: QuickCtx) {
 @Composable
 private fun QuickRow(
     item: QuickItem, modifier: Modifier, onFocus: () -> Unit, valueOverride: String? = null, onClick: (() -> Unit)? = null, qaName: String? = null,
-    arrange: ((String) -> Unit)? = null, arrangeTitle: String = item.title,
+    c: QuickCtx? = null, movable: Boolean = c != null,
 ) {
+    val mv = c != null && c.moving == item.title
     Focusable(
-        modifier = modifier, onClick = onClick ?: { item.onNext(); onFocus() }, onLongClick = arrange?.let { a -> { a(arrangeTitle) } },
+        modifier = if (movable && c != null) modifier.focusRequester(c.req(item.title)) else modifier,
+        onClick = { if (c?.moving == null) (onClick ?: { item.onNext(); onFocus() })() },
+        onLongClick = if (movable) c?.long(item.title) else null,
         onFocus = onFocus, qaName = qaName ?: ("QM " + item.title),
     ) { focused ->
         val shape = RoundedCornerShape(12.dp)
@@ -591,6 +526,7 @@ private fun QuickRow(
                 .fillMaxWidth()
                 .heightIn(min = 36.dp + Device.touchPad)
                 .then(if (focused) Modifier.focusGlow(shape, tint) else Modifier)
+                .movingFrame(mv, shape)
                 .padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -602,7 +538,7 @@ private fun QuickRow(
                 modifier = Modifier.weight(1f),
             )
             Text(
-                valueOverride ?: item.value, color = if (focused) Palette.Text.copy(alpha = 0.85f) else Palette.TextSoft, fontSize = 13.sp,
+                if (mv) "▲▼ verschieben" else valueOverride ?: item.value, color = if (focused) Palette.Text.copy(alpha = 0.85f) else Palette.TextSoft, fontSize = 13.sp,
                 maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 150.dp),
             )
         }
@@ -620,7 +556,8 @@ private fun BoxScope.QuickSide(c: QuickCtx) {
         Modifier.align(Alignment.BottomStart).padding(start = 20.dp, bottom = 18.dp)
             .background(Palette.PanelDark.copy(alpha = 0.85f), RoundedCornerShape(50)).padding(horizontal = 14.dp, vertical = 6.dp),
     ) {
-        GlyphText(Device.hint("▲▼ wählen · OK ändert · OK lang = anordnen · Zurück schließt", "Antippen = ändern · lang drücken = anordnen"), color = Palette.TextSoft, fontSize = 12.sp)
+        if (c.moving != null) GlyphText(Device.hint("▲▼ verschieben · ganz unten = unter „Mehr …“ · OK legt ab", "Mit ▲ ▼ verschieben"), color = Tints.Orange, fontSize = 12.sp)
+        else GlyphText(Device.hint("▲▼ wählen · OK ändert · OK lang = verschieben · Zurück schließt", "Antippen = ändern · lang drücken = verschieben"), color = Palette.TextSoft, fontSize = 12.sp)
     }
     val line = Palette.Line
     Column(
@@ -637,6 +574,7 @@ private fun BoxScope.QuickSide(c: QuickCtx) {
         Column(Modifier.padding(start = 8.dp, bottom = 6.dp)) {
             Text("Schnellmenü", color = Palette.Text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
             if (c.subtitle != null) Text(c.subtitle, color = Palette.TextSoft, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (c.moving != null && Device.isTouch) MoveButtons(c, "▲", "▼")
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             var firstDone = false
@@ -649,7 +587,7 @@ private fun BoxScope.QuickSide(c: QuickCtx) {
                 list.forEach { item ->
                     val m = if (!firstDone) Modifier.focusRequester(c.first) else Modifier
                     firstDone = true
-                    QuickRow(item, m, c.touched, arrange = c.arrange)
+                    androidx.compose.runtime.key(item.title) { QuickRow(item, m, c.touched, c = c) }
                 }
             }
             if (c.more.isNotEmpty()) {
@@ -660,12 +598,12 @@ private fun BoxScope.QuickSide(c: QuickCtx) {
                     valueOverride = if (c.moreOpen) "zuklappen" else c.more.take(3).joinToString(", ") { it.title.substringBefore(' ').substringBefore('-') } + " …",
                     onClick = c.toggleMore,
                     qaName = "QM Mehr",
-                    arrange = c.arrange, arrangeTitle = c.more.first().title,
+                    c = c, movable = false,
                 )
                 if (c.moreOpen) {
                     Column(Modifier.padding(start = 14.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         c.more.forEachIndexed { i, item ->
-                            QuickRow(item, if (i == 0) Modifier.focusRequester(c.moreFirst) else Modifier, c.touched, arrange = c.arrange)
+                            QuickRow(item, if (i == 0) Modifier.focusRequester(c.moreFirst) else Modifier, c.touched, c = c)
                         }
                     }
                 }
@@ -676,7 +614,7 @@ private fun BoxScope.QuickSide(c: QuickCtx) {
             // Durchsicht 16.12.: fünf Knöpfe nebeneinander waren zu schmal („Entdecke-n“, „Einstellu-ngen“) → zwei Reihen
             c.nav.chunked(3).forEachIndexed { r, row ->
                 Row(Modifier.fillMaxWidth().padding(top = if (r == 0) 8.dp else 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    row.forEach { item -> SideNavButton(item, Modifier.weight(1f), c.touched, c.arrange) }
+                    row.forEach { item -> androidx.compose.runtime.key(item.title) { SideNavButton(item, Modifier.weight(1f).focusRequester(c.req(item.title)), c.touched, c) } }
                 }
             }
         }
@@ -689,8 +627,8 @@ private fun SideLabel(text: String) {
 }
 
 @Composable
-private fun SideNavButton(item: QuickItem, modifier: Modifier, onFocus: () -> Unit, arrange: ((String) -> Unit)? = null) {
-    Focusable(modifier = modifier, onClick = item.onNext, onLongClick = arrange?.let { a -> { a(item.title) } }, onFocus = onFocus, qaName = "QM " + item.title) { focused ->
+private fun SideNavButton(item: QuickItem, modifier: Modifier, onFocus: () -> Unit, c: QuickCtx) {
+    Focusable(modifier = modifier, onClick = { if (c.moving == null) item.onNext() }, onLongClick = c.long(item.title), onFocus = onFocus, qaName = "QM " + item.title) { focused ->
         val shape = RoundedCornerShape(14.dp)
         val tint = quickTint(item.icon)
         Column(
@@ -698,6 +636,7 @@ private fun SideNavButton(item: QuickItem, modifier: Modifier, onFocus: () -> Un
                 .fillMaxWidth()
                 .heightIn(min = 54.dp + Device.touchPad)
                 .then(if (focused) Modifier.focusGlow(shape, tint) else Modifier.glowCard(tint, shape = shape, strength = 0.8f))
+                .movingFrame(c.moving == item.title, shape)
                 .padding(vertical = 6.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
