@@ -281,6 +281,10 @@ class Store(context: Context) {
     var footballShown: Boolean
         get() = prefs.getBoolean("footballShown", true)
         set(v) = prefs.edit().putBoolean("footballShown", v).apply()
+    /** SkorText (Fußball-Videotext) zeigen – eigener Schalter seit 16.12. */
+    var skorShown: Boolean
+        get() = prefs.getBoolean("skorShown", true)
+        set(v) = prefs.edit().putBoolean("skorShown", v).apply()
 
     /** Schnelles Umschalten (einzelner Wechsel startet nach 60 ms statt 220 ms) – abschaltbar zum Vergleichen */
     var zapFast: Boolean

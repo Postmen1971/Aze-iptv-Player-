@@ -99,6 +99,8 @@ fun StartChooser(
         }
     }
     val today = remember { java.text.SimpleDateFormat("EEEE, d. MMMM", java.util.Locale.GERMANY).format(java.util.Date()) }
+    // Handy hochkant: kurzes Datum – sonst brach „Aze-IPTV“ in zwei Zeilen um (Durchsicht 16.12.)
+    val todayShort = remember { java.text.SimpleDateFormat("EE, d. MMM", java.util.Locale.GERMANY).format(java.util.Date()) }
 
     BoxWithConstraints(
         Modifier
@@ -133,12 +135,12 @@ fun StartChooser(
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 AzeLogo(42.dp)
                 Column(Modifier.weight(1f)) {
-                    Text("Aze-IPTV", color = Palette.Text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
-                    Text("Startseite", color = Palette.TextMuted, fontSize = 13.sp)
+                    Text("Aze-IPTV", color = Palette.Text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
+                    Text("Startseite", color = Palette.TextMuted, fontSize = 13.sp, maxLines = 1, softWrap = false)
                 }
                 Column(horizontalAlignment = Alignment.End) {
                     AzeClock(if (portrait) 22.sp else 30.sp, withDate = false)
-                    Text(today, color = Palette.TextMuted, fontSize = 13.sp)
+                    Text(if (portrait) todayShort else today, color = Palette.TextMuted, fontSize = 13.sp, maxLines = 1, softWrap = false)
                 }
             }
             Column(Modifier.padding(top = if (portrait) 6.dp else 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {

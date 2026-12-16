@@ -367,6 +367,8 @@ private fun tvCellWidth(screenWidthDp: Int): Float {
 
 /** Wo man im Katalog zuletzt war (kein Compose-Zustand: wird nur beim Wiederaufbau der Übersicht gelesen). */
 private class BrowseMemory {
+    /** Suche in Filme/Serien mitnehmen beim Wechsel über „Auch in Serien: …“ (Aziz 15./16.12.: Suchen zusammenlegen) */
+    var carrySearch: String? = null
     var srcId: String? = null
     var series = false
     /** beim Wechsel in eine andere Playlist: diese Kategorie dort wählen */
@@ -419,6 +421,8 @@ private fun Browse(
         mem.pendingSel = null
         mem.srcId = sourceId; mem.series = series; mem.selected = 0; mem.query = null; mem.openIdx = -1
         mem.searching = false; mem.searchIdx = -1; mem.lastFocus = -1
+        // über „Auch in Serien/Filmen“ gewechselt: dieselbe Suche gleich wieder offen
+        mem.carrySearch?.let { t -> mem.carrySearch = null; mem.searching = true; mem.searchText = t; qaLog("VOD_SUCHE_MITGENOMMEN") }
     }
     val cacheKey = "$sourceId|${if (series) "s" else "m"}"
     var cats by remember(api, series) { mutableStateOf<List<VodCategory>?>(mem.catCache[cacheKey]) }
@@ -768,6 +772,8 @@ private fun Browse(
     if (mem.searching) {
         val shownIds = remember(catList) { catList.map { it.id }.toSet() }
         val adultOn = app.adultFilter
+        // je Bereich eine eigene Suchseite (nach „Auch in Serien“ neu laden)
+        androidx.compose.runtime.key(series) {
         VodSearchPage(
             app = app, mem = mem, kind = kind, series = series, sourceId = sourceId, tvLook = tvLook,
             filterKey = shownIds to (cats != null),
@@ -775,7 +781,13 @@ private fun Browse(
             allowed = { (it.cat == null || it.cat in shownIds) && !(adultOn && de.aze.iptv.data.AdultFilter.isAdult(it.name)) },
             onPick = { hits, i -> mem.searchIdx = i; qaLog("VOD_SUCHSEITE öffnet ${hits[i].name}"); onOpen(hits, i, false) },
             onClose = { mem.searching = false; mem.searchText = ""; mem.searchIdx = -1; qaLog("VOD_SUCHSEITE zu") },
+            // dieselbe Suche zählt auch im anderen Bereich (Filme ↔ Serien) – ein Druck wechselt dorthin
+            loadOther = { api.all(!series) },
+            allowedOther = { !(adultOn && de.aze.iptv.data.AdultFilter.isAdult(it.name)) },
+            otherKind = if (series) "Filme" else "Serien",
+            onOther = { t -> qaLog("VOD_SUCHE_ANDERE $t"); mem.carrySearch = t; onSwitch(!series) },
         )
+        }
         return
     }
     val ctxTouch = LocalContext.current
@@ -1303,7 +1315,8 @@ private fun VodSearchRow(kind: String, query: String?, modifier: Modifier = Modi
                 .padding(horizontal = 10.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("🔍", fontSize = 15.sp, modifier = Modifier.padding(end = 8.dp))
+            // gleiche Linien-Symbole wie in den anderen Zeilen (statt Emoji)
+            LineIconView(LineIcon.SEARCH, if (focused) Palette.OnFocus else Tints.Sky, size = 16.dp, modifier = Modifier.padding(end = 8.dp))
             Text(
                 if (query != null) "„$query“" else "$kind suchen",
                 color = when {
@@ -3617,8 +3630,15 @@ private fun VodSearchPage(
     allowed: (VodItem) -> Boolean,
     onPick: (List<VodItem>, Int) -> Unit,
     onClose: () -> Unit,
+    loadOther: (suspend () -> List<VodItem>)? = null,
+    allowedOther: (VodItem) -> Boolean = { true },
+    otherKind: String = "",
+    onOther: (String) -> Unit = {},
 ) {
     var text by remember { mutableStateOf(mem.searchText) }
+    // Treffer im anderen Bereich (Serien bei Filmen und umgekehrt) – nur die Anzahl, als Sprung dorthin
+    var otherAll by remember { mutableStateOf<List<VodItem>?>(null) }
+    var otherCount by remember { mutableIntStateOf(0) }
     var all by remember { mutableStateOf<List<VodItem>?>(null) }
     var hits by remember { mutableStateOf<List<VodItem>?>(if (mem.searchText.isBlank()) emptyList() else null) }
     val field = remember { FocusRequester() }
@@ -3643,6 +3663,11 @@ private fun VodSearchPage(
         val t0 = System.currentTimeMillis()
         val r = withContext(kotlinx.coroutines.Dispatchers.Default) { de.aze.iptv.data.VodSearch.search(a, q, { it.name }, allowed) }
         hits = r
+        if (loadOther != null) {
+            if (otherAll == null) otherAll = runCatching { loadOther() }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrDefault(emptyList())
+            val o = otherAll.orEmpty()
+            otherCount = withContext(kotlinx.coroutines.Dispatchers.Default) { de.aze.iptv.data.VodSearch.search(o, q, { it.name }, allowedOther).size }
+        }
         qaLog("VOD_VORSCHLAG „$q“ ${r.size} in ${System.currentTimeMillis() - t0} ms")
         qaLog("VOD_SEARCH „$q“ ${r.size} Treffer (${if (series) "Serien" else "Filme"}, ${a.size} durchsucht) in ${System.currentTimeMillis() - t0} ms")
     }
@@ -3707,6 +3732,22 @@ private fun VodSearchPage(
             Device.hint("▼ zu den Covern · OK = Details · Zurück = Suche beenden", "Cover antippen = Details · Zurück = Suche beenden"),
             color = Palette.TextMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp, bottom = 8.dp, start = 52.dp),
         )
+        if (otherCount > 0 && text.isNotBlank()) {
+            Focusable(modifier = Modifier.padding(start = 52.dp, bottom = 8.dp), qaName = "VOD_SUCHE_ANDERE", onClick = { onOther(text.trim()) }) { focused ->
+                Row(
+                    Modifier
+                        .then(if (focused) Modifier.focusGlow(RoundedCornerShape(20.dp), Tints.Series) else Modifier.background(Palette.Highlight.copy(alpha = 0.08f), RoundedCornerShape(20.dp)))
+                        .padding(horizontal = 14.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    LineIconView(if (otherKind == "Serien") LineIcon.SERIES else LineIcon.MOVIE, if (focused) Palette.OnFocus else Tints.Series, size = 15.dp, modifier = Modifier.padding(end = 8.dp))
+                    Text(
+                        "Auch in $otherKind: ${"%,d".format(java.util.Locale.GERMANY, otherCount)} Treffer  ›",
+                        color = if (focused) Palette.OnFocus else Palette.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            }
+        }
         val h = hits
         when {
             all == null -> LoadingHint("$kind werden geladen …")

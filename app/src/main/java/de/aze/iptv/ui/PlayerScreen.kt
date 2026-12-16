@@ -1640,7 +1640,7 @@ fun PlayerScreen(
                 val narrowBar = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 720
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TvButton("☰ Sender", onClick = { touchBar = false; overlay = true })
-                    TvButton("⚽ Heute", onClick = { touchBar = false; football = true })
+                    if (app.footballShown) TvButton("⚽ Heute", onClick = { touchBar = false; football = true })
                     TvButton("⋯ Menü", onClick = { touchBar = false; quickMenu = true })
                     if (!narrowBar) {
                         TvButton("⚙ Einstellungen", onClick = { touchBar = false; onOpenSettings() })
@@ -1751,7 +1751,7 @@ fun PlayerScreen(
                 },
                 // „Programm“ (EPG zuordnen) entfernt – Aziz 13.12.: braucht er nicht; geht weiter über die Einstellungen (Erweitert)
                 // Fußball-Kacheln nur, wenn in den Einstellungen nicht ausgeblendet (Aziz 14.12.)
-                if (app.footballShown) QuickItem("Fußball", "SkorText", LineIcon.FOOTBALL, QuickGroup.WATCH) {
+                if (app.skorShown) QuickItem("Fußball", "SkorText", LineIcon.FOOTBALL, QuickGroup.WATCH) {
                     quickMenu = false
                     teletext = true
                     skorLoading = teletextWeb == null

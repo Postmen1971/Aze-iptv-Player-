@@ -1011,7 +1011,17 @@ class AppController(context: Context, outerScope: CoroutineScope) : de.aze.iptv.
         store.multiViewOn = on
     }
 
-    /** Fußball (Fußball heute, SkorText, Spiele, Liveticker) zeigen – aus = überall ausgeblendet, Liveticker fragt nichts ab */
+    /** SkorText (Fußball-Videotext) zeigen – aus = nicht im Seiten- und Schnellmenü (Aziz 16.12.: eigener Schalter) */
+    var skorShown by mutableStateOf(store.skorShown.also { de.aze.iptv.ui.FootballUi.skor = it })
+        private set
+    fun updateSkorShown(on: Boolean) {
+        skorShown = on
+        store.skorShown = on
+        de.aze.iptv.ui.FootballUi.skor = on
+        de.aze.iptv.ui.qaLog("SKORTEXT_ANZEIGE ${if (on) "an" else "aus"}")
+    }
+
+    /** „Fußball heute“ / Spiele heute zeigen – aus = nicht im Seiten- und Schnellmenü */
     var footballShown by mutableStateOf(store.footballShown.also { de.aze.iptv.ui.FootballUi.shown = it })
         private set
     fun updateFootballShown(on: Boolean) {

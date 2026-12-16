@@ -251,11 +251,12 @@ private fun BoxScope.QuickBar(c: QuickCtx) {
         if (c.nav.isNotEmpty()) {
             // seitlich verschiebbar: am Handy hochkant passten „Filme · Serien · Einstellungen“ nicht nebeneinander
             // (Einstellungen wurde Buchstabe für Buchstabe umgebrochen, Test-Bild 02.12.)
-            Row(
-                Modifier.horizontalScroll(rememberScrollState()),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+            // Durchsicht 16.12.: am Handy hochkant waren „Filme · Serien · Einstellungen“ abgeschnitten (nur seitlich
+            // wischbar) → umbrechen statt verstecken; am Fernseher passt alles in eine Zeile
+            androidx.compose.foundation.layout.FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text("Wechseln zu", color = Palette.TextMuted, fontSize = 12.sp, modifier = Modifier.padding(end = 2.dp))
+                Text("Wechseln zu", color = Palette.TextMuted, fontSize = 12.sp, modifier = Modifier.padding(end = 2.dp).align(Alignment.CenterVertically))
                 c.nav.forEach { item -> QuickPill(item, off, c.touched) }
             }
         }

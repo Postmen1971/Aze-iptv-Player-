@@ -181,7 +181,12 @@ private fun GoalCard(g: LiveTicker.Goal, modifier: Modifier) {
 }
 
 /** Fußball sichtbar? (Einstellungen; gesetzt von AppController) – für Menüs ohne AppController */
-internal object FootballUi { var shown by androidx.compose.runtime.mutableStateOf(true) }
+internal object FootballUi {
+    /** „Fußball heute“ (Spiele) */
+    var shown by androidx.compose.runtime.mutableStateOf(true)
+    /** SkorText */
+    var skor by androidx.compose.runtime.mutableStateOf(true)
+}
 
 /**
  * Spiel-Fenster (Aziz 13.12.): OK auf die Tor-Einblendung → Stand, laufende Minute und – nach Minuten geordnet – wer
