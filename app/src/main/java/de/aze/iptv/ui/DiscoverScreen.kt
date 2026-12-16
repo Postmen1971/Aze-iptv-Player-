@@ -81,6 +81,14 @@ fun DiscoverScreen(app: AppController, onOpenRef: (de.aze.iptv.data.VodRef) -> U
         androidx.compose.foundation.lazy.LazyListState(r?.first ?: 0, r?.second ?: 0)
     }
     var focusBack by remember { mutableStateOf(saved?.let { it.focusGroup to it.focusKey }) }
+    // ▲▼ zwischen den Reihen selbst steuern (Aziz 16.12.: „Markierung springt“): Compose suchte die nächste Kachel
+    // nach Lage auf dem Bild – bei unterschiedlich weit geblätterten Reihen oder einer noch nicht gezeichneten Reihe
+    // landete man in einer falschen Kachel. Jetzt: ▼/▲ = nächste/vorige Reihe, dort an der zuletzt markierten Stelle
+    // (sonst an der ersten sichtbaren Kachel), die Reihe steht dann oben. ◀ am Anfang und ▶ am Ende bleiben stehen.
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val cardFocus = remember { HashMap<Pair<Int, Int>, FocusRequester>() }
+    val lastIdx = remember { HashMap<Int, Int>() }
+    var wantFirst by remember { mutableStateOf(false) }
     val now = remember { DiscoverNow() }
     /** Reihe [gi], Kachel [idx] markieren (Kachel [n] = „Weiter ›“); die Reihe kommt nach oben */
     fun moveTo(gi: Int, idx: Int) {
@@ -118,14 +126,6 @@ fun DiscoverScreen(app: AppController, onOpenRef: (de.aze.iptv.data.VodRef) -> U
     val focusManager = LocalFocusManager.current
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     val adult = app.discoverAdult
-    // ▲▼ zwischen den Reihen selbst steuern (Aziz 16.12.: „Markierung springt“): Compose suchte die nächste Kachel
-    // nach Lage auf dem Bild – bei unterschiedlich weit geblätterten Reihen oder einer noch nicht gezeichneten Reihe
-    // landete man in einer falschen Kachel. Jetzt: ▼/▲ = nächste/vorige Reihe, dort an der zuletzt markierten Stelle
-    // (sonst an der ersten sichtbaren Kachel), die Reihe steht dann oben. ◀ am Anfang und ▶ am Ende bleiben stehen.
-    val scope = androidx.compose.runtime.rememberCoroutineScope()
-    val cardFocus = remember { HashMap<Pair<Int, Int>, FocusRequester>() }
-    val lastIdx = remember { HashMap<Int, Int>() }
-    var wantFirst by remember { mutableStateOf(false) }
 
     androidx.compose.runtime.DisposableEffect(Unit) { Discovery.opened(); onDispose { qaLog("DISCOVERY zu"); Discovery.closed() } }
     LaunchedEffect(Unit) {
