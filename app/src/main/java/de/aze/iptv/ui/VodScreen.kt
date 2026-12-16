@@ -1598,7 +1598,7 @@ private fun VodHero(item: VodItem, series: Boolean, resumeMs: Long, category: St
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Text(
-                (if (resumeMs > 0) "WEITERSCHAUEN" else category.uppercase()),
+                (if (resumeMs > 0) tr("Weiterschauen").uppercase(I18n.locale) else category.uppercase()),
                 color = Palette.Highlight, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.5.sp,
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
             )

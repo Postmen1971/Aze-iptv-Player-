@@ -233,7 +233,7 @@ fun SettingsScreen(app: AppController, onClose: () -> Unit, onOpenVod: (de.aze.i
             cats.forEachIndexed { i, name ->
                 AREA_GROUP_START[name]?.let { g ->
                     Text(
-                        g.uppercase(), color = Palette.TextMuted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.5.sp,
+                        tr(g).uppercase(I18n.locale), color = Palette.TextMuted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.5.sp,
                         modifier = Modifier.padding(start = 12.dp, top = 14.dp, bottom = 2.dp),
                     )
                 }

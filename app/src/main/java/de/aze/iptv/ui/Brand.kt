@@ -368,7 +368,7 @@ fun SplashScreen(status: String, version: String) {
 @Composable
 fun SectionLabel(text: String, modifier: Modifier = Modifier) {
     Text(
-        text.uppercase(), color = Palette.TextMuted, fontSize = 11.sp, fontWeight = FontWeight.Medium,
+        tr(text).uppercase(I18n.locale), color = Palette.TextMuted, fontSize = 11.sp, fontWeight = FontWeight.Medium,
         letterSpacing = 1.6.sp, modifier = modifier,
     )
 }
