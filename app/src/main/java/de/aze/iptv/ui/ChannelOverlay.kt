@@ -221,7 +221,8 @@ fun ChannelOverlay(
     ) {
         if (showMenu) {
             SideMenu(
-                multi = multi,
+                // Aziz 16.12.: „Playlist: Alle“ weg – die Playlists klappt man jetzt in der Gruppenliste auf und zu
+                multi = false,
                 playlistLabel = app.playlistName(filter),
                 onTv = { showMenu = false },
                 onVod = onVod,
@@ -874,8 +875,8 @@ internal fun SideMenu(
     val screenH = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp
     val count = entries.size + 1 + (if (onQuit != null) 1 else 0)
     val pad = Device.touchPad.value
-    fun need(row: Float, top: Int, head: Int, bottom: Int) = top + 40 + head + bottom + count * (row + pad) + (count + 1) * 4
-    val compact = need(42f, 26, 26, 18) > screenH
+    fun need(row: Float, top: Int, head: Int, bottom: Int) = top + 36 + head + bottom + count * (row + pad) + (count + 1) * 4
+    val compact = need(42f, 18, 16, 18) > screenH
     val short = screenH < 480 || (compact && need(38f, 16, 12, 10) > screenH)
     val tight = compact || short
     val rowH = if (tight) 38.dp else 42.dp
@@ -889,7 +890,7 @@ internal fun SideMenu(
             // Rundlauf (Aziz 12.12.): ▼ auf dem letzten Eintrag → erster, ▲ auf dem ersten → letzter
             .wrapFocus("seitenmenue", { menuScroll.scrollTo(0) }, { menuScroll.scrollTo(menuScroll.maxValue) })
             .then(if (short) Modifier.verticalScroll(menuScroll) else Modifier)
-            .padding(start = 18.dp, end = 14.dp, top = if (tight) 16.dp else 26.dp, bottom = if (tight) 10.dp else 18.dp)
+            .padding(start = 18.dp, end = 14.dp, top = if (tight) 16.dp else 18.dp, bottom = if (tight) 10.dp else 18.dp)
             .onPreviewKeyEvent { e ->
                 if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionRight) { onRight(); true } else false
             },
@@ -899,13 +900,14 @@ internal fun SideMenu(
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = Modifier.padding(start = 10.dp, bottom = if (tight) 12.dp else 26.dp),
+            modifier = Modifier.padding(start = 10.dp, bottom = if (tight) 12.dp else 16.dp),
         ) {
-            AzeLogo(30.dp)
+            // Logo kleiner (Aziz 16.12.), damit alle Einträge in voller Größe auf einen Blick passen
+            AzeLogo(24.dp)
             // wie in den Einstellungen und auf der Startseite: Name, darunter Uhrzeit mit Datum (einheitlich, 02.12.)
             Column {
-                Text("Aze-IPTV", color = Palette.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                AzeClock(12.sp)
+                Text("Aze-IPTV", color = Palette.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                AzeClock(11.sp)
             }
         }
 
