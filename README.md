@@ -1,230 +1,234 @@
 <p align="center">
+  <b>🇬🇧 English</b> · <a href="README.de.md">🇩🇪 Deutsch</a> · <a href="README.tr.md">🇹🇷 Türkçe</a>
+</p>
+
+<p align="center">
   <img src="docs/bilder/logo-banner.png" alt="Aze IPTV" width="440">
 </p>
 
 <p align="center">
-  <b>Live-TV · Filme · Serien · Fußball – ein Player für Fernseher, Fire TV, Tablet und Handy.</b><br>
-  Gemacht für die Fernbedienung, genauso einfach mit dem Finger.
+  <b>Live TV · Movies · Series · Football – one player for TV, Fire TV, tablet and phone.</b><br>
+  Built for the remote control, just as easy with your finger.
 </p>
 
 <p align="center">
-  <a href="https://github.com/Postmen1971/Aze-iptv-Player-/releases/latest"><b>⬇ Neueste Version herunterladen</b></a> ·
-  <b>Downloader-Code: 8774889</b> ·
-  <a href="https://postmen1971.github.io/Aze-iptv-Player-/">📖 Anleitung mit Bildern</a>
+  <a href="https://github.com/Postmen1971/Aze-iptv-Player-/releases/latest"><b>⬇ Download the latest version</b></a> ·
+  <b>Downloader code: 8774889</b> ·
+  <a href="https://postmen1971.github.io/Aze-iptv-Player-/">📖 Illustrated guide (German)</a>
 </p>
 
 <p align="center">
-  <img src="docs/bilder/aze-iptv-uebersicht.jpg" alt="Aze IPTV – Übersicht" width="900">
+  <img src="docs/bilder/aze-iptv-overview.jpg" alt="Aze IPTV – overview" width="900">
 </p>
 
 ---
 
-## Warum Aze IPTV?
+## Why Aze IPTV?
 
-Viele IPTV-Player können „abspielen“. Aze IPTV denkt mit: Er zeigt dir, **wo heute dein Spiel läuft**, findet **Filme zu jedem Thema** in deinen eigenen Listen und schaltet **von selbst auf einen anderen Player um**, wenn ein Sender hakt.
+Many IPTV players just "play". Aze IPTV thinks ahead: it shows you **where today's match is on**, finds **movies about any topic** in your own lists and **switches to another player by itself** when a channel stutters.
 
-| | **Aze IPTV** | **Viele andere IPTV-Player** |
+| | **Aze IPTV** | **Many other IPTV players** |
 |---|---|---|
-| ⚽ **Fußball heute** – alle Spiele des Tages und *deine* Sender, die sie zeigen | ✅ eingebaut, mit TV-Plan und Vorschau | meist nicht dabei |
-| 🔔 **Tor-Einblendung** beim Fernsehen (Liveticker) | ✅ mit Torschützen und Roten Karten | selten |
-| 📺 **SkorText** – Ergebnisse und Tabellen im Videotext-Stil | ✅ | meist nicht dabei |
-| 🔎 **Entdecken** – Filme, Serien und Sendungen zu *jedem* Thema finden | ✅ über alle Playlists, mit Beschreibungen aus dem Internet | meist nur Suche nach dem Titel |
-| 🔁 **Ausweich-Player** – klappt ein Sender nicht, übernimmt VLC automatisch | ✅ je Sender, von selbst | oft nur von Hand umstellbar |
-| 🔢 **Favoriten mit eigenen Nummern** 1, 2, 3 … wie beim Receiver | ✅ der Rest zählt automatisch weiter | selten |
-| 📱 **Playlist mit dem Handy eingeben** – QR-Code scannen, Link einfügen, fertig | ✅ kein Tippen mit der Fernbedienung | oft lange Adressen mit der Fernbedienung tippen |
-| 🎚️ **Ton, Lautstärke, Bildformat und Lippensynchron je Sender** | ✅ merkt sich die App je Sender | meist nur für alle gleich |
-| 🧩 **Schnellmenü selbst anordnen** – lange OK, mit ◀ ▶ verschieben | ✅ | selten |
-| 🔒 **PIN, Kinderschutz, verschlüsselte Zugangsdaten** | ✅ | unterschiedlich |
-| 🆓 **Keine Werbung, kein Konto** | ✅ | oft mit Werbung oder Abo für den Player |
+| ⚽ **Football today** – all of today's matches and *your* channels that show them | ✅ built in, with TV schedule and preview | usually missing |
+| 🔔 **Goal alerts** while you watch (live ticker) | ✅ with scorers and red cards | rare |
+| 📺 **SkorText** – results and tables in teletext style | ✅ | usually missing |
+| 🔎 **Discover** – find movies, series and shows about *any* topic | ✅ across all playlists, with descriptions from the internet | usually title search only |
+| 🔁 **Fallback player** – if a channel fails, VLC takes over automatically | ✅ per channel, by itself | often manual only |
+| 🔢 **Favourites with their own numbers** 1, 2, 3 … like a set-top box | ✅ all other channels continue automatically | rare |
+| 📱 **Enter your playlist on your phone** – scan the QR code, paste the link, done | ✅ no typing with the remote | often long addresses typed with the remote |
+| 🎚️ **Audio track, volume, aspect ratio and lip sync per channel** | ✅ remembered per channel | usually one setting for all |
+| 🧩 **Arrange the quick menu yourself** – long OK, move with ◀ ▶ | ✅ | rare |
+| 🔒 **PIN, parental control, encrypted credentials** | ✅ | varies |
+| 🆓 **No ads, no account** | ✅ | often ads or a paid subscription for the player |
 
 ---
 
-## Alles, was die App kann
+## Everything the app can do
 
-### 📺 Live-TV
-
-<table>
-<tr>
-<td width="50%"><img src="docs/bilder/fernsehen.jpg" alt="Fernsehen mit Infoleiste"></td>
-<td width="50%"><img src="docs/bilder/gruppen.jpg" alt="Senderliste mit Gruppen"></td>
-</tr>
-<tr>
-<td align="center"><i>Infoleiste: Sender, Sendung, danach</i></td>
-<td align="center"><i>Gruppen und Playlists zum Auf- und Zuklappen</i></td>
-</tr>
-</table>
-
-- **Umschalten wie beim Receiver:** ▲ ▼, Zifferntasten für die Direktwahl, OK springt zum letzten Sender.
-- **Senderliste mit Gruppen** (z. B. Deutsch, Sport, Türkisch) – mehrere Playlists stehen zusammen und lassen sich auf- und zuklappen.
-- **Favoriten** bekommen die Nummern 1, 2, 3 …, alle anderen Sender zählen danach weiter. Dazu eine Gruppe **„Zuletzt gesehen“**.
-- **Programmzeitschrift (EPG):** laufende Sendung mit Fortschritt, „Danach“ in Grün, Sendungsinfo mit ▶ lang. Vom Anbieter, aus der Playlist oder eigene XMLTV-Adresse.
-- **Sender suchen** (gelbe Taste): Name oder Nummer – ç, ş, ü, ı und Groß/Klein sind egal. OK schaltet um, die Trefferliste bleibt offen, so kannst du die Treffer durchschalten.
-- **Listen bearbeiten:** Sender und Gruppen ausblenden, sortieren und wieder einblenden.
-- **Multi-View (Beta):** zwei Sender gleichzeitig.
-- **Freie Sender und YouTube-Livekanäle** lassen sich zusätzlich einbinden.
-
-### ⚡ Schnellmenü
-
-<p align="center"><img src="docs/bilder/schnellmenue.jpg" alt="Schnellmenü" width="720"></p>
-
-OK lang (oder die grüne Taste) öffnet die Leiste unten – wahlweise als Seitenleiste rechts.
-
-- **Ton** (Tonspur), **Lautstärke je Sender**, **Bildformat je Sender**
-- **Fußball**, **Spiele heute**, **Liveticker**, **Multi-View**
-- Unter „Mehr …“: **Dolby-Ton umwandeln** (für Geräte ohne Dolby), **Lippensynchron je Sender**, **Puffer**, **Infoleiste**
-- „Wechseln zu“: Sender suchen, Entdecken, Filme, Serien, Einstellungen
-- **Selbst anordnen:** lange OK auf einen Eintrag, mit ◀ ▶ verschieben, OK legt ab. Ganz nach rechts geschoben landet er unter „Mehr …“.
-
-### 🎬 Filme & Serien
+### 📺 Live TV
 
 <table>
 <tr>
-<td width="50%"><img src="docs/bilder/filme.jpg" alt="Filme"></td>
-<td width="50%"><img src="docs/bilder/film-details.jpg" alt="Film-Details"></td>
+<td width="50%"><img src="docs/bilder/fernsehen.jpg" alt="Watching TV with info bar"></td>
+<td width="50%"><img src="docs/bilder/gruppen.jpg" alt="Channel list with groups"></td>
 </tr>
 <tr>
-<td align="center"><i>Kategorien und Cover</i></td>
-<td align="center"><i>Details mit Bewertung, Trailer, Merkliste, Download</i></td>
+<td align="center"><i>Info bar: channel, show, what's next</i></td>
+<td align="center"><i>Groups and playlists that fold open and closed</i></td>
 </tr>
 </table>
 
-- Kategorien, große Cover (fehlende Cover holt die App selbst), **Neu hinzugefügt** und **Zuletzt gesehen**.
-- **Details:** Inhalt, Länge, Bewertung, Auflösung, Regie und Besetzung, **Trailer**.
-- **Weiterschauen** genau dort, wo du aufgehört hast – bei Serien mit Staffeln und Folgen.
-- **Merkliste**, **Herunterladen** (auch ganze Staffeln) zum Anschauen ohne Internet.
-- **Ähnliche Filme** mit denselben Hauptthemen.
-- **Sortieren:** wie beim Anbieter, Neueste zuerst oder Beste Bewertung.
-- **Suche** in Filmen *und* Serien: gibt es Treffer auf der anderen Seite, wechselt ein Druck dorthin.
-- **Kino-Kennzeichnung:** abgefilmte Kino-Versionen (CAM/TS) sind auf dem Cover markiert.
+- **Zapping like a set-top box:** ▲ ▼, number keys for direct entry, OK jumps back to the last channel.
+- **Channel list with groups** (e.g. German, Sports, Turkish) – several playlists appear together and fold open and closed.
+- **Favourites** get the numbers 1, 2, 3 …, all other channels follow after them. Plus a **"Recently watched"** group.
+- **TV guide (EPG):** current show with progress, "next" in green, show info with ▶ long. From your provider, from the playlist or your own XMLTV address.
+- **Channel search** (yellow key): name or number – ç, ş, ü, ı and upper/lower case don't matter. OK switches, the result list stays open so you can flick through the results.
+- **Edit lists:** hide, sort and show channels and groups again.
+- **Multi-View (beta):** two channels at once.
+- **Free channels and YouTube live channels** can be added as well.
 
-### 🔎 Entdecken – AZE Deep Discovery
+### ⚡ Quick menu
 
-<p align="center"><img src="docs/bilder/entdecken.jpg" alt="Entdecken" width="720"></p>
+<p align="center"><img src="docs/bilder/schnellmenue.jpg" alt="Quick menu" width="720"></p>
 
-- Tippe **irgendein Thema** ein – z. B. „Zeitreise“, „Bankraub“ oder „Piraten“. Es gibt keine Vorgaben.
-- Die App sucht in **Titeln, Beschreibungen, der Programmzeitschrift und zusätzlich im Internet**, welche Filme und Serien zum Thema gehören – und zeigt **nur das, was in deinen Listen ist**.
-- Treffer in Reihen: **Dokus, Im Fernsehen, Filme, Serien**, mit Prozent, wie gut es passt. „Weiter ›“ zeigt mehr.
-- Läuft eine passende Sendung gerade, schaltet OK direkt um.
-- **Privat:** kein Suchverlauf, keine Vorschläge. Erwachsenen-Inhalte nur, wenn du sie selbst einschaltest.
+Long OK (or the green key) opens the bar at the bottom – or as a side bar on the right, if you prefer.
 
-### ⚽ Fußball
+- **Audio** (track), **volume per channel**, **aspect ratio per channel**
+- **Football**, **Today's matches**, **Live ticker**, **Multi-View**
+- Under "More …": **convert Dolby audio** (for devices without Dolby), **lip sync per channel**, **buffer**, **info bar**
+- "Go to": channel search, Discover, movies, series, settings
+- **Arrange it yourself:** long OK on an entry, move it with ◀ ▶, OK drops it. Push it past the right end and it moves under "More …".
+
+### 🎬 Movies & series
 
 <table>
 <tr>
-<td width="50%"><img src="docs/bilder/liveticker-tor.jpg" alt="Tor-Einblendung"></td>
-<td width="50%"><img src="docs/bilder/liveticker-spiel.jpg" alt="Spiel-Details"></td>
+<td width="50%"><img src="docs/bilder/filme.jpg" alt="Movies"></td>
+<td width="50%"><img src="docs/bilder/film-details.jpg" alt="Movie details"></td>
 </tr>
 <tr>
-<td align="center"><i>Tor! – kurze Einblendung beim Fernsehen</i></td>
-<td align="center"><i>Stand, Minute, Torschützen, Rote Karten</i></td>
+<td align="center"><i>Categories and covers</i></td>
+<td align="center"><i>Details with rating, trailer, watch list, download</i></td>
 </tr>
 </table>
 
-- **Fußball heute:** alle Spiele des Tages mit Uhrzeit und Liga. OK zeigt die **Sender aus deiner Liste**, die das Spiel übertragen – mit **TV-Plan und Vorschau**.
-- **SkorText:** Ergebnisse und Tabellen im Videotext-Stil.
-- **Liveticker:** Fällt in einem großen Spiel ein Tor, erscheint kurz eine Einblendung. Nur Profi- und Nationalmannschaften – keine Jugendspiele.
-- Jedes davon lässt sich **einzeln ausschalten** – dann verschwindet es auch aus den Menüs.
+- Categories, large covers (missing covers are fetched automatically), **Recently added** and **Recently watched**.
+- **Details:** plot, length, rating, resolution, director and cast, **trailer**.
+- **Continue watching** exactly where you stopped – for series with seasons and episodes.
+- **Watch list**, **download** (whole seasons too) to watch without internet.
+- **Similar movies** with the same main topics.
+- **Sorting:** as the provider lists them, newest first or best rated.
+- **Search** in movies *and* series: if there are hits on the other side, one press takes you there.
+- **Cinema label:** camera recordings from the cinema (CAM/TS) are marked on the cover.
 
-### 🏠 Start und Menü
+### 🔎 Discover – AZE Deep Discovery
+
+<p align="center"><img src="docs/bilder/entdecken.jpg" alt="Discover" width="720"></p>
+
+- Type in **any topic** – e.g. "time travel", "bank robbery" or "pirates". There are no presets.
+- The app searches **titles, descriptions, the TV guide and the internet** for movies and series about that topic – and only shows **what is in your own lists**.
+- Results in rows: **Documentaries, On TV, Movies, Series**, with a percentage showing how well it fits. "More ›" shows more.
+- If a matching show is on right now, OK switches straight to it.
+- **Private:** no search history, no suggestions. Adult content only if you switch it on yourself.
+
+### ⚽ Football
 
 <table>
 <tr>
-<td width="50%"><img src="docs/bilder/menue.jpg" alt="Menü"></td>
-<td width="50%"><img src="docs/bilder/einst-start.jpg" alt="Einstellungen"></td>
+<td width="50%"><img src="docs/bilder/liveticker-tor.jpg" alt="Goal alert"></td>
+<td width="50%"><img src="docs/bilder/liveticker-spiel.jpg" alt="Match details"></td>
 </tr>
 <tr>
-<td align="center"><i>Menü: alles auf einen Blick</i></td>
-<td align="center"><i>Einstellungen – einfach, mit Suche</i></td>
+<td align="center"><i>Goal! – a short alert while you watch</i></td>
+<td align="center"><i>Score, minute, scorers, red cards</i></td>
 </tr>
 </table>
 
-- **Startauswahl** Live-TV · Filme · Serien – oder gleich ins Live-TV mit dem zuletzt gesehenen Sender.
-- **Autostart** beim Einschalten des Fernsehers.
-- **Einstellungen in drei Gruppen** (Inhalte · Bedienung & Anzeige · Sicherheit & System), mit **Suche** („PIN“ eintippen → die App zeigt, wo es steht). Technik erst unter „Erweiterte Einstellungen“.
-- **Aussehen:** mehrere Stile und Farbschemata.
+- **Football today:** all of today's matches with kick-off time and league. OK shows the **channels from your list** that broadcast the match – with **TV schedule and preview**.
+- **SkorText:** results and tables in teletext style.
+- **Live ticker:** when a goal is scored in a big match, a short alert appears. Professional and national teams only – no youth matches.
+- Each of them can be **switched off on its own** – it then disappears from the menus as well.
 
-### 🛠️ Einrichten, Sichern, Hilfe
+### 🏠 Start and menu
 
-<p align="center"><img src="docs/bilder/handy-qr.jpg" alt="Playlist vom Handy eingeben" width="720"></p>
+<table>
+<tr>
+<td width="50%"><img src="docs/bilder/menue.jpg" alt="Menu"></td>
+<td width="50%"><img src="docs/bilder/einst-start.jpg" alt="Settings"></td>
+</tr>
+<tr>
+<td align="center"><i>Menu: everything at a glance</i></td>
+<td align="center"><i>Settings – simple, with search</i></td>
+</tr>
+</table>
 
-- **Playlists:** M3U-Link, **Server + Benutzer + Passwort** (Xtream) oder **Portal + MAC** (Live-TV). Mehrere Playlists, umbenennen, sortieren, neu laden (auch automatisch).
-- **Playlist vom Handy eingeben:** QR-Code am Fernseher scannen, Link am Handy einfügen – fertig. Nur im eigenen WLAN, höchstens 5 Minuten offen.
-- **Sichern & Wiederherstellen:** alle Einstellungen mit einem Code auf ein anderes Gerät holen.
-- **Fernhilfe:** jemand kann dir aus der Ferne helfen – verschlüsselt.
-- **App-Update in der App:** Einstellungen → System & Info → App-Update. Playlists, Favoriten und Einstellungen bleiben erhalten.
-- **Anleitung mit Bildern** und **Erklär-Videos** direkt in der App (QR-Code).
+- **Start screen** Live TV · Movies · Series – or straight into live TV with the last channel.
+- **Autostart** when the TV is switched on.
+- **Settings in three groups** (content · controls & display · security & system), with **search** (type "PIN" → the app shows where it is). Technical options only under "Advanced settings".
+- **Look:** several styles and colour schemes.
 
-### 🎛️ Bild & Ton
+### 🛠️ Setup, backup, help
 
-- Zwei Player: **Media3** und **VLC** – für Sender, die Media3 nicht schafft, wechselt die App **automatisch**.
-- **Selbstheilung:** bei Abbrüchen oder stehendem Bild verbindet die App von selbst neu.
-- **Puffer** Klein / Mittel / Groß, Speichergrenze für schwache Geräte.
-- **Dolby-Ton umwandeln**, **Lippensynchron** (für alle und je Sender), **Untertitel**, Bildwiederholrate passend zum Sender (optional).
+<p align="center"><img src="docs/bilder/handy-qr.jpg" alt="Enter playlist on your phone" width="720"></p>
 
-### 🔒 Sicherheit & Kinderschutz
+- **Playlists:** M3U link, **server + user + password** (Xtream) or **portal + MAC** (live TV). Several playlists, rename, sort, reload (also automatically).
+- **Enter the playlist on your phone:** scan the QR code on the TV, paste the link on your phone – done. Only in your own Wi-Fi, open for at most 5 minutes.
+- **Backup & restore:** bring all settings to another device with one code.
+- **Remote help:** someone can help you from afar – encrypted.
+- **App update inside the app:** Settings → System & Info → App update. Playlists, favourites and settings are kept.
+- **Illustrated guide** and **explainer videos** right in the app (QR code).
 
-<p align="center"><img src="docs/bilder/einst-pin-kinderschutz.jpg" alt="PIN und Kinderschutz" width="720"></p>
+### 🎛️ Picture & sound
 
-- **PIN** für die Einstellungen (Start-PIN 0000, änderbar; gespeichert nur als Prüfsumme).
-- **Sender und Gruppen sperren**, **Erwachsenen-Filter**.
-- Zugangsdaten **verschlüsselt** im Android-Schlüsselspeicher, Adressen nur gekürzt angezeigt, **keine Backups in die Cloud**.
-- **Proxy** (HTTP/SOCKS5) nur für die App, Anzeige, ob ein VPN aktiv ist.
+- Two players: **Media3** and **VLC** – for channels Media3 can't handle, the app switches **automatically**.
+- **Self-healing:** after drop-outs or a frozen picture the app reconnects by itself.
+- **Buffer** small / medium / large, memory limit for weak devices.
+- **Convert Dolby audio**, **lip sync** (for all and per channel), **subtitles**, refresh rate matching the channel (optional).
+
+### 🔒 Security & parental control
+
+<p align="center"><img src="docs/bilder/einst-pin-kinderschutz.jpg" alt="PIN and parental control" width="720"></p>
+
+- **PIN** for the settings (start PIN 0000, changeable; stored only as a checksum).
+- **Lock channels and groups**, **adult filter**.
+- Credentials **encrypted** in the Android keystore, addresses shown only shortened, **no cloud backups**.
+- **Proxy** (HTTP/SOCKS5) for the app only, shows whether a VPN is active.
 
 ---
 
-## 🎮 Bedienung
+## 🎮 Controls
 
-| Taste | Funktion |
+| Key | Function |
 |---|---|
-| ▲ ▼ | Sender wechseln |
-| 0 – 9 | Direktwahl |
-| ◀ | Senderliste – nochmal ◀: Gruppen, nochmal: Menü |
-| OK | zurück zum letzten Sender |
-| OK lang / Grün / Menü-Taste | Schnellmenü |
-| ▶ lang | Was läuft gerade? (Sendungsinfo) |
-| Gelb | Sender suchen |
-| Blau | Einstellungen |
-| Zurück | Fenster schließen – eine Stufe zurück |
+| ▲ ▼ | Change channel |
+| 0 – 9 | Direct entry |
+| ◀ | Channel list – ◀ again: groups, again: menu |
+| OK | Back to the last channel |
+| OK long / Green / Menu key | Quick menu |
+| ▶ long | What's on now? (show info) |
+| Yellow | Channel search |
+| Blue | Settings |
+| Back | Close window – one step back |
 
-Die Farbtasten lassen sich in den Einstellungen selbst belegen.
-**Handy und Tablet:** nach oben oder unten wischen schaltet um, einmal tippen zeigt die Knöpfe. Hoch- und Querformat.
+The colour keys can be assigned in the settings.
+**Phone and tablet:** swipe up or down to change channels, tap once to show the buttons. Portrait and landscape.
 
 ---
 
-## ⬇ Installieren
+## ⬇ Install
 
-**Fire TV / Android TV – am einfachsten mit der App „Downloader“:**
+**Fire TV / Android TV – easiest with the "Downloader" app:**
 
-1. „Downloader“ aus dem Amazon- bzw. Play-Store installieren und „Apps unbekannter Herkunft“ für Downloader erlauben.
-2. In Downloader den Code **`8774889`** eingeben (oder `aftv.news/8774889`).
-3. „Installieren“ – fertig.
+1. Install "Downloader" from the Amazon or Play store and allow "apps from unknown sources" for Downloader.
+2. Enter the code **`8774889`** in Downloader (or `aftv.news/8774889`).
+3. "Install" – done.
 
-Der Code lädt immer die **neueste Version** (passt auf alle Geräte).
+The code always loads the **latest version** (fits all devices).
 
-**Direkt von GitHub:** unter [Releases](https://github.com/Postmen1971/Aze-iptv-Player-/releases/latest) die passende Datei laden:
+**Directly from GitHub:** download the matching file under [Releases](https://github.com/Postmen1971/Aze-iptv-Player-/releases/latest):
 
-| Gerät | Datei |
+| Device | File |
 |---|---|
-| Fire TV Stick, die meisten Fernseher | `Aze-IPTV-Player-armeabi-v7a.apk` |
-| Neuere Handys, Tablets, NVIDIA SHIELD | `Aze-IPTV-Player-arm64-v8a.apk` |
-| Nicht sicher? | `Aze-IPTV-Player-universal.apk` (passt überall) |
+| Fire TV Stick, most TVs | `Aze-IPTV-Player-armeabi-v7a.apk` |
+| Newer phones, tablets, NVIDIA SHIELD | `Aze-IPTV-Player-arm64-v8a.apk` |
+| Not sure? | `Aze-IPTV-Player-universal.apk` (fits everywhere) |
 
-Voraussetzung: **Android 6.0 oder neuer**.
-Spätere Updates gehen direkt in der App: Einstellungen → System & Info → App-Update.
+Requires **Android 6.0 or newer**.
+Later updates work right inside the app: Settings → System & Info → App update.
 
 ---
 
-## ⚖️ Rechtliches
+## ⚖️ Legal
 
-Aze IPTV ist ein reiner Player und **liefert keine Sender oder Inhalte**. Bitte nur Playlists verwenden, für die du die Nutzungsrechte hast.
+Aze IPTV is a pure player and **does not provide any channels or content**. Please only use playlists you have the rights to use.
 
-Film- und Serien-Infos: This product uses the TMDB API but is not endorsed or certified by TMDB.
-Verwendete Bibliotheken: AndroidX Media3, Jetpack Compose, AndroidX, Kotlin Coroutines, Coil (Apache License 2.0), libVLC (LGPL 2.1).
+Movie and series info: This product uses the TMDB API but is not endorsed or certified by TMDB.
+Libraries used: AndroidX Media3, Jetpack Compose, AndroidX, Kotlin Coroutines, Coil (Apache License 2.0), libVLC (LGPL 2.1).
 
 <details>
-<summary>Für Entwickler</summary>
+<summary>For developers</summary>
 
-Jeder Lauf von GitHub Actions („APK bauen“) baut die APKs, testet sie automatisch im Android-Emulator (rund 40 Testabläufe mit Fernbedienung und Touch) und veröffentlicht danach ein Release.
-Für signierte Releases müssen die Secrets `KEYSTORE_BASE64` und `KEYSTORE_PASSWORD` angelegt sein.
+Every GitHub Actions run ("APK bauen") builds the APKs, tests them automatically in the Android emulator (around 40 test flows with remote control and touch) and then publishes a release.
+Signed releases need the secrets `KEYSTORE_BASE64` and `KEYSTORE_PASSWORD`.
 
 </details>
