@@ -85,7 +85,15 @@ object I18n {
                         val first = parts.first()
                         val last = parts.last()
                         if (first.isEmpty() && last.isEmpty() && parts.size <= 2) return@forEach
-                        val rx = Regex(parts.joinToString("(.+?)") { Regex.escape(it) }.let { "^$it$" }, RegexOption.DOT_MATCHES_ALL)
+                        // „{} Sender“, „{} Treffer“ …: vorne steht eine Zahl – sonst würde aus der Gruppe „Viele Sender“
+                        // „Viele channels“ (Emulator-Test 17.12.)
+                        val countFirst = first.isEmpty() && parts.size > 1 && parts[1].startsWith(" ") &&
+                            parts[1].trim().split(' ', '/', ')').firstOrNull()?.trimEnd('.', ',', ':') in COUNT_WORDS
+                        val rx = Regex(
+                            parts.mapIndexed { i, part -> Regex.escape(part) + if (i < parts.size - 1) (if (i == 0 && countFirst) "(\\d[\\d.,]*)" else "(.+?)") else "" }
+                                .joinToString("").let { "^$it$" },
+                            RegexOption.DOT_MATCHES_ALL,
+                        )
                         val tpl = Tpl(rx, to)
                         if (first.length >= 2) head.getOrPut(first.take(2)) { ArrayList() }.add(tpl)
                         else tail.getOrPut(last.takeLast(2)) { ArrayList() }.add(tpl)
@@ -113,8 +121,23 @@ object I18n {
         return r
     }
 
+    /** Wörter nach einer Zahl vorne („{} Sender“) */
+    private val COUNT_WORDS = setOf(
+        "Sender", "Gruppen", "Filme", "Serien", "Treffer", "Kategorien", "Playlists", "Favoriten", "Downloads", "Staffeln",
+        "Folgen", "Inhalte", "Einträge", "Filme/Folgen", "Sekunde", "Sekunden", "Bildlücken", "Wächter-Eingriffe", "Fehler",
+        "nahtlose", "weitere", "KANÄLE", "ausgeblendet", "von", "Tage", "Bilder", "Stimmen", "Einträge",
+    )
+
     private fun translate(s: String): String {
         fromTemplate(s)?.let { return it }
+        // Zeichen vorne („▶  “, „+ “, „★ “): den Rest übersetzen
+        val lead = s.indexOfFirst { it.isLetterOrDigit() || it == '„' || it == '“' || it == '"' }
+        if (lead in 1 until s.length) {
+            val rest = s.substring(lead)
+            val t = exact[rest] ?: fromTemplate(rest) ?: composed(rest)
+            if (t != null && t != rest) return s.substring(0, lead) + t
+        }
+        composed(s)?.let { return it }
         // zusammengesetzt mit „ · “, „ – “ oder Zeilen: Teil für Teil
         for (sep in arrayOf("\n", " · ", " – ")) {
             if (s.contains(sep)) {
@@ -124,6 +147,32 @@ object I18n {
             }
         }
         return s
+    }
+
+    /**
+     * Aus Stücken zusammengesetzte Sätze („Text A“ + wenn … „ Text B“): vorne das längste bekannte Stück (mind. 12 Zeichen)
+     * suchen, den Rest genauso. Teilstücke enden an Leerzeichen oder Satzzeichen.
+     */
+    private fun composed(s: String, depth: Int = 0): String? {
+        if (s.length < 14 || depth > 4) return null
+        var k = s.length - 1
+        while (k >= 12) {
+            val c = s[k]
+            val prev = s[k - 1]
+            if (c == ' ' || c == '.' || c == ',' || c == ';' || prev == ' ' || prev == '.') {
+                val head = s.substring(0, k)
+                val t = exact[head]
+                if (t != null) {
+                    val rest = s.substring(k)
+                    val r = exact[rest] ?: fromTemplate(rest) ?: composed(rest, depth + 1)
+                        ?: rest.trim().let { tr -> exact[tr]?.let { rest.substring(0, rest.indexOf(tr)) + it } }
+                        ?: rest
+                    return t + r
+                }
+            }
+            k--
+        }
+        return null
     }
 
     private fun fromTemplate(s: String): String? {

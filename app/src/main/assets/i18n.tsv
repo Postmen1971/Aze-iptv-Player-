@@ -1364,3 +1364,13 @@ An den Fernseher senden	Send to the TV	TV'ye gönder
 YouTube-Link (Kanal oder Livestream)	YouTube link (channel or live stream)	YouTube linki (kanal ya da canlı yayın)
 In YouTube: Teilen → Link kopieren, hier einfügen	In YouTube: Share → Copy link, paste it here	YouTube'da: Paylaş → Linki kopyala, buraya yapıştır
 z. B. TRT Haber (leer = Kanalname)	e.g. TRT Haber (empty = channel name)	ör. TRT Haber (boş = kanal adı)
+{} Gruppen	{} groups	{} grup
+{} Bildlücken	{} picture gaps	{} görüntü boşluğu
+{} Wächter-Eingriffe	{} watchdog interventions	{} bekçi müdahalesi
+{} Fehler	{} errors	{} hata
+{} nahtlose Neuverbindungen	{} seamless reconnections	{} kesintisiz yeniden bağlantı
+{} (mit Login)	{} (with login)	{} (girişli)
+Sender ({}): {}	Channels ({}): {}	Kanallar ({}): {}
+Gruppen ({}): {}	Groups ({}): {}	Gruplar ({}): {}
+Türkçe	Türkçe	Türkçe
+English	English	English
