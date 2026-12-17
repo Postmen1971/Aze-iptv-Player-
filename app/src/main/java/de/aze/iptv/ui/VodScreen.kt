@@ -264,7 +264,7 @@ fun VodScreen(
                 onOpenSimilar = { list, i -> detailList = list; detailIdx = i },
                 onTrailer = { ids ->
                     // auf Wunsch gleich in der YouTube-App (Einstellung), Zurück kommt hierher; sonst im Player der App
-                    if (app.trailerExternal) app.markVodReturn(de.aze.iptv.data.VodRef.of(src.id, series, dl[idx]))
+                    if (app.trailerExternal) { app.markVodReturn(de.aze.iptv.data.VodRef.of(src.id, series, dl[idx])); freeForOtherApp(vodContext) }
                     if (app.trailerExternal && de.aze.iptv.data.YouTube.openInApp(vodContext, ids.first())) qaLog("TRAILER_YOUTUBE_APP ${ids.first()} direkt")
                     else { app.clearVodReturn(); trailer = ids }
                 },
@@ -2256,6 +2256,7 @@ private fun TrailerView(app: AppController, ids: List<String>, onClose: () -> Un
     // In der offiziellen YouTube-App öffnen – läuft dort auf jedem Gerät mit Bild und Ton; Zurück kommt hierher
     val openApp: () -> Boolean = {
         beforeApp()
+        freeForOtherApp(context)
         val ok = de.aze.iptv.data.YouTube.openInApp(context, id)
         if (!ok) app.clearVodReturn()
         qaLog("TRAILER_YOUTUBE_APP $id ${if (ok) "geöffnet" else "fehlt"}")
@@ -3801,4 +3802,12 @@ private fun VodSearchPage(
             }
         }
     }
+}
+
+
+/** Vor dem Wechsel in eine andere App (YouTube): großen Speicher freigeben, damit das System uns nicht beendet */
+internal fun freeForOtherApp(ctx: android.content.Context) {
+    de.aze.iptv.Discovery.releaseNow("andere App")
+    runCatching { coil.Coil.imageLoader(ctx).memoryCache?.clear() }
+    System.gc()
 }

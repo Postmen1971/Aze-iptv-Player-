@@ -67,6 +67,16 @@ object Discovery {
     fun opened() = handler.removeCallbacks(release)
     fun closed() { handler.removeCallbacks(release); handler.postDelayed(release, 5 * 60_000L) }
 
+    /**
+     * Sofort freigeben (Aziz 17.12.: App beim Wechsel in die YouTube-App vom System beendet, Speicher 501 MB) –
+     * vor dem Öffnen einer anderen App und sobald die App nicht mehr sichtbar ist. Der Index wird bei Bedarf neu gebaut.
+     */
+    fun releaseNow(why: String) {
+        if (cache == null) return
+        cache = null
+        de.aze.iptv.ui.qaLog("DISCOVERY_FREI sofort ($why)")
+    }
+
     /** Index bauen (oder den gemerkten nehmen, solange Senderliste, EPG und Playlists gleich sind) */
     suspend fun index(app: AppController, progress: (String) -> Unit = {}): List<Entry> {
         val key = listOf(app.lineup, app.epg, app.vodSources.map { it.id + it.url }, app.vodHidden, de.aze.iptv.data.TmdbMeta.found / 100)

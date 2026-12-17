@@ -669,8 +669,12 @@ class MainActivity : ComponentActivity() {
         if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
             runCatching { coil.Coil.imageLoader(this).memoryCache?.clear() }
         }
-        // App nicht mehr sichtbar: große Film-/Serienlisten freigeben (liegen als Kopie auf dem Gerät)
+        // App nicht mehr sichtbar: große Film-/Serienlisten freigeben (liegen als Kopie auf dem Gerät), dazu der
+        // Entdecken-Index und die Bilder im Speicher – sonst beendet das System die App im Hintergrund (Aziz 17.12.:
+        // Trailer in der YouTube-App → „vom System beendet“, 501 MB)
         if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
+            Discovery.releaseNow("Hintergrund")
+            runCatching { coil.Coil.imageLoader(this).memoryCache?.clear() }
             val n = runCatching { de.aze.iptv.data.XtreamVod.trimMemory() }.getOrDefault(0)
             if (n > 0) de.aze.iptv.ui.qaLog("SPEICHER_FREI im Hintergrund: $n Film-/Serienlisten freigegeben")
         }
