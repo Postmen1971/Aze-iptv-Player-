@@ -14,7 +14,7 @@
 <p align="center">
   <a href="https://github.com/Postmen1971/Aze-iptv-Player-/releases/latest"><b>⬇ Download the latest version</b></a> ·
   <b>Downloader code: 8774889</b> ·
-  <a href="https://postmen1971.github.io/Aze-iptv-Player-/">📖 Illustrated guide (German)</a>
+  <a href="https://postmen1971.github.io/Aze-iptv-Player-/en.html">📖 Illustrated guide</a>
 </p>
 
 <p align="center">

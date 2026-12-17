@@ -14,7 +14,7 @@
 <p align="center">
   <a href="https://github.com/Postmen1971/Aze-iptv-Player-/releases/latest"><b>⬇ En yeni sürümü indir</b></a> ·
   <b>Downloader kodu: 8774889</b> ·
-  <a href="https://postmen1971.github.io/Aze-iptv-Player-/">📖 Resimli kılavuz (Almanca)</a>
+  <a href="https://postmen1971.github.io/Aze-iptv-Player-/tr.html">📖 Resimli kılavuz</a>
 </p>
 
 <p align="center">
