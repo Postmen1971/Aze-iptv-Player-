@@ -772,7 +772,9 @@ fun PlayerScreen(
     LaunchedEffect(rescueTick) {
         if (rescueTick == 0 || !active || app.pinRequest != null || app.listEditorAt != null) return@LaunchedEffect
         // Sendersuche offen: die holt die Markierung selbst zurück (bleibt beim Umschalten offen, Aziz 16.12.)
-        if (search) return@LaunchedEffect
+        // Entdecken offen: das holt die Markierung selbst zurück – sonst landete sie auf dem Fernsehbild dahinter
+        // und die Tasten schalteten Sender um (Aziz 17.12.: „springt irgendwohin, bewegt sich nicht mehr“)
+        if (search || discover) return@LaunchedEffect
         if (overlay) overlayKick++ else runCatching { focus.requestFocus() }
     }
     // PIN-Abfrage bzw. „Gruppen sortieren“ (aus der Senderliste) liegt darüber: danach die Markierung zurückgeben
@@ -1578,7 +1580,7 @@ fun PlayerScreen(
         // Infoleiste unten beim Umschalten (Einstellung „Infoleiste unten“)
         if (((app.nameDisplay == 3 && zapInfo) || infoForced) && cur != null && !overlay && !quickMenu && !search && !teletext && !football && matchZap == null && tool == 0) {
             val vf = player.videoFormat
-            ZapBar(app, cur, vf?.let { f -> if (f.height > 0) "${f.height}p" else null }, Modifier.align(Alignment.BottomCenter))
+            ZapBar(app, cur, vf?.let { f -> if (f.height > 0) "${f.height}p" else null }, Modifier.align(Alignment.BottomCenter), audio = audioLabel(player.audioFormat))
         }
         if (corner != null) {
             Box(
@@ -1925,7 +1927,7 @@ private fun LiveTip(app: AppController, visible: Boolean, modifier: Modifier) {
 
 /** Infoleiste unten beim Umschalten (Einstellung „Infoleiste unten“, Aurora-Design) */
 @Composable
-internal fun ZapBar(app: AppController, cur: de.aze.iptv.data.NumberedChannel, quality: String?, modifier: Modifier) {
+internal fun ZapBar(app: AppController, cur: de.aze.iptv.data.NumberedChannel, quality: String?, modifier: Modifier, audio: String? = null) {
     val now = System.currentTimeMillis()
     val prog = app.epg.now(cur.channel)
     val next = app.epg.next(cur.channel)
@@ -1964,6 +1966,13 @@ internal fun ZapBar(app: AppController, cur: de.aze.iptv.data.NumberedChannel, q
                     "● LIVE", color = Palette.Live, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
                     modifier = Modifier.background(Palette.Live.copy(alpha = 0.13f), RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 2.dp),
                 )
+                // Tonformat, wie gesendet (Aziz 17.12.: „in der Infoleiste soll auch der Ton stehen“)
+                if (!narrow) audio?.let {
+                    Text(
+                        it, color = Palette.TextMuted, fontSize = 11.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false,
+                        modifier = Modifier.qaPos("INFO_TON").background(Palette.Raised.copy(alpha = 0.55f), RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 2.dp),
+                    )
+                }
                 // Nebensache: Bildqualität klein und gedämpft
                 if (!narrow) quality?.let {
                     Text(
@@ -2008,3 +2017,29 @@ internal fun ZapBar(app: AppController, cur: de.aze.iptv.data.NumberedChannel, q
 
 /** Ein VLC-Bild: [retired] = Sender verlassen, wird im Hintergrund angehalten und danach entfernt */
 internal data class VlcSlot(val uid: String, val id: String, val url: String, val retired: Boolean = false)
+
+
+/** Tonformat für die Infoleiste: „Dolby Digital 5.1“, „AAC Stereo“ … (null = unbekannt, z. B. beim VLC-Player) */
+internal fun audioLabel(f: androidx.media3.common.Format?): String? {
+    f ?: return null
+    val codec = when (f.sampleMimeType) {
+        "audio/ac3" -> "Dolby Digital"
+        "audio/eac3" -> "Dolby Digital+"
+        "audio/eac3-joc" -> "Dolby Atmos"
+        "audio/ac4" -> "Dolby AC-4"
+        "audio/true-hd" -> "Dolby TrueHD"
+        "audio/mp4a-latm" -> "AAC"
+        "audio/mpeg" -> "MP3"
+        "audio/mpeg-L1", "audio/mpeg-L2" -> "MPEG"
+        "audio/opus" -> "Opus"
+        "audio/vnd.dts", "audio/vnd.dts.hd" -> "DTS"
+        "audio/raw" -> "PCM"
+        else -> f.sampleMimeType?.substringAfter('/')?.uppercase()
+    } ?: return null
+    val ch = when (f.channelCount) {
+        1 -> "Mono"; 2 -> "Stereo"; 6 -> "5.1"; 8 -> "7.1"
+        androidx.media3.common.Format.NO_VALUE -> null
+        else -> "${f.channelCount} ch"
+    }
+    return if (ch == null) codec else "$codec $ch"
+}

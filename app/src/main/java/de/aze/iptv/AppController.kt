@@ -1449,6 +1449,10 @@ class AppController(context: Context, outerScope: CoroutineScope) : de.aze.iptv.
         de.aze.iptv.ui.I18n.apply(langContext, eff)
     }
 
+    /** Neuinstallation (noch keine Sprache gewählt, keine Playlist) → Sprachauswahl zuerst; Test-Builds nur auf Wunsch */
+    fun needsLangPick(testWants: Boolean): Boolean =
+        if (de.aze.iptv.BuildConfig.TEST_HOOKS) testWants else !store.hasAppLang && !hasAnySource
+
     fun updateAppLang(v: String) {
         appLang = v
         store.appLang = v

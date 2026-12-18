@@ -669,7 +669,7 @@ private fun InfoBarPreview(app: AppController) {
             }
         }
         val cur = app.current
-        if (cur != null) de.aze.iptv.ui.ZapBar(app, cur, "1080p", Modifier)
+        if (cur != null) de.aze.iptv.ui.ZapBar(app, cur, "1080p", Modifier, audio = "AAC Stereo")
         else Box(
             Modifier.padding(horizontal = 12.dp, vertical = 10.dp).fillMaxWidth().height(56.dp)
                 .background(

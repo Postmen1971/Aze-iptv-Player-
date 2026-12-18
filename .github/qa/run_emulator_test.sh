@@ -2616,6 +2616,15 @@ for i in 1 2 3; do adb shell input keyevent KEYCODE_DPAD_LEFT; sleep 1.5; done; 
 note "Fehlende Übersetzungen (englisch)" "$(qa | grep -o 'I18N_FEHLT .*' | sed 's/^I18N_FEHLT //' | sort -u | head -200)"
 alive || fail "Test 39: App nicht mehr da"
 hang_check "Sprache" "$T39"
+# Neuinstallation: zuerst Sprachauswahl (Aziz 17.12.)
+adb shell am start -S -n $PKG/.MainActivity --es aze_test_device tv --ez aze_test_langpick true >/dev/null; sleep 5
+qhas -F "SPRACHWAHL offen" || fail "Sprachauswahl beim ersten Start fehlt"
+shot "test39-sprachwahl"
+focus_to "Sprache de" KEYCODE_DPAD_RIGHT 4 || fail "Sprachauswahl: Deutsch nicht erreichbar ($(qa | grep -o 'FOCUS .*' | tail -1))"
+adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 3
+qhas -F "SPRACHWAHL de" || fail "Sprachauswahl: OK wählt nicht"
+qhas -F "SPRACHE de" || fail "Sprachauswahl: Sprache nicht gesetzt"
+alive || fail "Sprachauswahl: App nicht mehr da"
 adb shell am start -S -n $PKG/.MainActivity --es aze_test_device tv --es aze_test_lang de >/dev/null; sleep 4
 
 log "== Absturz-Prüfung"

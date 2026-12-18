@@ -358,6 +358,9 @@ class MainActivity : ComponentActivity() {
                     onSurface = Palette.Text,
                 ),
             ) {
+                // Neuinstallation: zuerst die Sprache wählen (Aziz 17.12.)
+                var langPick by remember { mutableStateOf(app.needsLangPick(if (BuildConfig.TEST_HOOKS) intent?.getBooleanExtra("aze_test_langpick", false) == true else false)) }
+                if (langPick) de.aze.iptv.ui.LanguagePickScreen { app.updateAppLang(it); langPick = false } else {
                 // Einstellungen sind mit PIN geschützt (Standard 0000).
                 // Erster Start ohne Playlist: direkt in die Einstellungen (ohne PIN) – die App schließt sich dabei nie von selbst
                 // nach der YouTube-App neu gestartet (Android hatte die App beendet): zurück zum Film statt ins Live-TV
@@ -575,6 +578,7 @@ class MainActivity : ComponentActivity() {
                         kotlinx.coroutines.delay(3_000)
                         de.aze.iptv.selftest.SelfTest.start(app, this@MainActivity, if (m == "lang") de.aze.iptv.selftest.SelfTest.Mode.LANG else if (m == "kurz") de.aze.iptv.selftest.SelfTest.Mode.KURZ else de.aze.iptv.selftest.SelfTest.Mode.EMU)
                     }
+                }
                 }
             }
         }

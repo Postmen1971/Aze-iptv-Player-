@@ -96,7 +96,7 @@ object Discovery {
         val epg = app.epg
         val now = System.currentTimeMillis()
         val until = now + TV_HOURS * 3_600_000L
-        progress("Programmzeitschrift …")
+        progress("Programmzeitschrift … 0 %")
         // je EPG-Kennung nur ein Sender (HD/SD doppelt → der mit der kleinsten Nummer)
         val seen = HashSet<String>()
         val rows = ArrayList<Triple<NumberedChannel, String, de.aze.iptv.data.Programme>>()
@@ -135,18 +135,26 @@ object Discovery {
         val dedupe = HashSet<String>()
         val catFp = HashMap<String, Map<String, Float>>()
         // Stufe 2: Beschreibung/Genres/Schlagwörter von TMDB (soweit schon geholt) – nur für den Aufbau gelesen
-        progress("Beschreibungen …")
+        progress("Beschreibungen … 5 %")
         val metas = withContext(Dispatchers.IO) { de.aze.iptv.data.TmdbMeta.readAll() }
+        val parts = (app.vodSources.size * 2).coerceAtLeast(1)
+        var part = 0
+        // Gesamt-Fortschritt: Fernsehen 0–5 %, Beschreibungen 5–10 %, dann Filme/Serien je Playlist bis 100 %
+        fun pct(frac: Float) = (10 + 90 * (part + frac) / parts).toInt().coerceIn(0, 99)
         for (src in app.vodSources) for (series in listOf(false, true)) {
-            progress(if (series) "Serien aus ${src.name} …" else "Filme aus ${src.name} …")
+            progress((if (series) "Serien aus ${src.name} …" else "Filme aus ${src.name} …") + " ${pct(0f)} %")
             val api = app.vodProvider(src)
             val cats = runCatching { if (series) api.seriesCategories() else api.movieCategories() }
                 .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrDefault(emptyList())
             val catName = cats.associate { it.id to it.name }
             val items = runCatching { api.all(series) }
                 .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrDefault(emptyList())
+            val label = if (series) "Serien aus ${src.name}" else "Filme aus ${src.name}"
             withContext(Dispatchers.Default) {
-                for (v in items) {
+                // Fortschritt in Prozent (Aziz 17.12.: beim ersten Mal sehen, wie weit das Einlesen ist)
+                val step = (items.size / 20).coerceAtLeast(500)
+                for ((vi, v) in items.withIndex()) {
+                    if (vi % step == 0 && items.isNotEmpty()) progress("$label … ${pct(vi.toFloat() / items.size)} %")
                     val c = v.cat
                     if (c != null && app.isVodHidden(src.id, series, c)) continue
                     val cn = c?.let { catName[it] }.orEmpty()
@@ -172,6 +180,7 @@ object Discovery {
                 }
             }
             coroutineContext.ensureActive()
+            part++
         }
         return out
     }

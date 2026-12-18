@@ -83,6 +83,10 @@ fun YouTubeView(url: String, modifier: Modifier, onPlaying: () -> Unit, onError:
         var lastTime = -1.0
         var stuckSince = 0L
         var reloads = 0
+        // Trailer: Ton läuft, Bild steht (Aziz 17.12.) – Bildzähler beobachten
+        var lastFrames = -1L
+        var frozenTicks = 0
+        var unfreezes = 0
         while (true) {
             delay(if (qualityTries < 6) 1_000 else 3_000)
             // Qualität nur in den ersten Sekunden hochsetzen – ständiges Setzen lässt YouTube neu puffern (Hänger)
@@ -125,7 +129,11 @@ fun YouTubeView(url: String, modifier: Modifier, onPlaying: () -> Unit, onError:
                         }
                         var e=document.querySelector('.ytp-error, .ytp-error-content-wrap-reason');
                         if(e && e.offsetParent!==null) return 'err:'+(e.innerText||'').trim().slice(0,80);
-                        if(v && v.currentTime>0) return (v.paused?'pause:':'play:')+v.currentTime;
+                        if(v && v.currentTime>0){
+                          // gezeigte Bilder mitzählen: läuft die Zeit (Ton), aber kein neues Bild → Bild steht
+                          var fr=-1; try{ fr=v.getVideoPlaybackQuality?v.getVideoPlaybackQuality().totalVideoFrames:(v.webkitDecodedFrameCount||-1); }catch(x){}
+                          return (v.paused?'pause:':'play:')+v.currentTime+':'+fr;
+                        }
                         // gesperrt/entfernt (z. B. „in deinem Land nicht verfügbar“): YouTube zeigt eine eigene Fehlerseite
                         try{
                           var pr=p && p.getPlayerResponse && p.getPlayerResponse();
@@ -149,7 +157,33 @@ fun YouTubeView(url: String, modifier: Modifier, onPlaying: () -> Unit, onError:
                 }
                 v.startsWith("play:") -> {
                     if (qualityTries < 6) qualityTries++
-                    val t = v.removePrefix("play:").toDoubleOrNull() ?: 0.0
+                    val parts = v.removePrefix("play:").split(':')
+                    val t = parts.getOrNull(0)?.toDoubleOrNull() ?: 0.0
+                    val fr = parts.getOrNull(1)?.toDoubleOrNull()?.toLong() ?: -1L
+                    if (trailer && fr >= 0 && lastTime >= 0 && t > lastTime) {
+                        if (fr == lastFrames) frozenTicks++ else frozenTicks = 0
+                        if (frozenTicks >= 3 && !reported) {
+                            frozenTicks = 0
+                            unfreezes++
+                            qaLog("TRAILER_BILD_STEHT $unfreezes")
+                            de.aze.iptv.data.HangLog.add("TRAILER_BILD_STEHT $unfreezes")
+                            if (unfreezes <= 2) {
+                                // Bild neu anstoßen: Qualität fest auf 720p, kurz an dieselbe Stelle springen
+                                runCatching {
+                                    web.evaluateJavascript(
+                                        "(function(){try{var p=document.getElementById('movie_player');window.__azeQ=3;" +
+                                            "if(p&&p.setPlaybackQualityRange)p.setPlaybackQualityRange('hd720','hd720');}catch(e){}" +
+                                            "var v=document.querySelector('video');if(v){v.currentTime=Math.max(0,v.currentTime-0.5);}})()",
+                                        null,
+                                    )
+                                }
+                            } else {
+                                reported = true
+                                failed("Bild bleibt stehen")
+                            }
+                        }
+                    }
+                    lastFrames = fr
                     if (t != lastTime) {
                         lastTime = t
                         stuckSince = 0L

@@ -209,7 +209,9 @@ fun DiscoverScreen(app: AppController, onOpenRef: (de.aze.iptv.data.VodRef) -> U
             val g = groups
             Text(
                 when {
-                    entries == null -> progress
+                    // erstes Einlesen (Aziz 17.12.): Hinweis, dass es dauert, und wie weit es ist
+                    entries == null && query.isBlank() -> "Die erste Suche dauert etwas länger: Die App liest einmal alle Inhalte ein. · $progress"
+                    entries == null -> "Einen Moment – Inhalte werden eingelesen: $progress"
                     asked.length < 2 -> "${entries!!.size} Inhalte durchsuchbar. Gib ein Stichwort oder Thema ein."
                     g == null -> "Suche …"
                     g.isEmpty() && online -> "Suche im Internet …"
@@ -229,6 +231,20 @@ fun DiscoverScreen(app: AppController, onOpenRef: (de.aze.iptv.data.VodRef) -> U
             var focusNew by remember(g) { mutableStateOf<Pair<String, Int>?>(null) }
             now.groups = g; now.shown = shown
             LaunchedEffect(g) { lastIdx.clear() }
+            // Treffer ändern sich (z. B. Ergebnisse aus dem Internet kommen dazu) und die markierte Kachel ist weg:
+            // Markierung zurückholen, sonst „hing“ Entdecken (Aziz 17.12.: springt irgendwohin, bewegt sich nicht mehr)
+            LaunchedEffect(FocusRescue.tick) {
+                if (FocusRescue.tick == 0 || fieldFocused) return@LaunchedEffect
+                qaLog("DISCOVERY_FOKUS_RETTUNG")
+                val gi = lastIdx.keys.minOrNull()
+                if (!g.isNullOrEmpty()) moveTo(gi ?: 0, gi?.let { idxFor(it) } ?: 0) else runCatching { field.requestFocus() }
+            }
+            LaunchedEffect(g) {
+                delay(350)
+                if (FocusRescue.anyFocused || fieldFocused) return@LaunchedEffect
+                qaLog("DISCOVERY_FOKUS_WEG")
+                if (!g.isNullOrEmpty()) moveTo(0, 0) else runCatching { field.requestFocus() }
+            }
             // „Suchen“ gedrückt, bevor die Treffer da waren: sobald sie da sind, in die erste Reihe
             LaunchedEffect(g, wantFirst) { if (wantFirst && !g.isNullOrEmpty() && searchedFor[0]?.first == asked) { wantFirst = false; moveTo(0, 0) } }
             if (g != null) LazyColumn(Modifier.weight(1f), state = listState, verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(bottom = 16.dp)) {

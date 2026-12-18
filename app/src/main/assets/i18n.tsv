@@ -1376,3 +1376,10 @@ Türkçe	Türkçe	Türkçe
 English	English	English
 {} Filme	{} movies	{} film
 {} Serien	{} series	{} dizi
+Filme aus {} … {} %	Movies from {} … {} %	{} filmleri … %{}
+Serien aus {} … {} %	Series from {} … {} %	{} dizileri … %{}
+Programmzeitschrift … {} %	TV guide … {} %	Yayın akışı … %{}
+Beschreibungen … {} %	Descriptions … {} %	Açıklamalar … %{}
+Die erste Suche dauert etwas länger: Die App liest einmal alle Inhalte ein. · {}	The first search takes a little longer: the app reads all content once. · {}	İlk arama biraz daha uzun sürer: Uygulama tüm içeriği bir kez okur. · {}
+Einen Moment – Inhalte werden eingelesen: {}	One moment – reading content: {}	Bir dakika – içerik okunuyor: {}
+Bild bleibt stehen	Picture keeps freezing	Görüntü donuyor
