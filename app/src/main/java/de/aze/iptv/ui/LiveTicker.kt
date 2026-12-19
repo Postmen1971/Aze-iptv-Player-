@@ -65,7 +65,7 @@ internal fun LiveTickerLayer(app: AppController, showBar: Boolean, showGoal: Boo
             if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
                 val list = withContext(Dispatchers.IO) { runCatching { Football.today() }.getOrNull() }
                 if (list != null) {
-                    val big = LiveTicker.big(list)
+                    val big = LiveTicker.big(list, app.tickerLeagues)
                     before?.let { b ->
                         LiveTicker.goals(b, big).forEach { g ->
                             goals.add(g)

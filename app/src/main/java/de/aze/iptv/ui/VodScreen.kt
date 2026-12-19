@@ -2244,6 +2244,8 @@ private fun TrailerView(app: AppController, ids: List<String>, onClose: () -> Un
     var playing by remember(id) { mutableStateOf(false) }
     // 12 s ohne Bild: Hinweis auf die YouTube-App (Aziz 26.11.: Trailer schwarz, ohne Ton)
     var slow by remember(id) { mutableStateOf(false) }
+    // Ladekreis (Aziz 19.12.): füllt sich, bis der Trailer läuft
+    var load by remember(id) { mutableStateOf(0f) }
     val next: (String) -> Boolean = { why ->
         if (idx < ids.lastIndex) {
             qaLog("TRAILER_NAECHSTER $id → ${ids[idx + 1]} · $why")
@@ -2290,6 +2292,7 @@ private fun TrailerView(app: AppController, ids: List<String>, onClose: () -> Un
             url = "youtube:video:$id",
             modifier = Modifier.fillMaxSize(),
             trailer = true,
+            onLoad = { f -> if (f > load) load = f },
             onPlaying = {
                 error = null
                 slow = false
@@ -2308,7 +2311,14 @@ private fun TrailerView(app: AppController, ids: List<String>, onClose: () -> Un
         var hint by remember(id) { mutableStateOf(true) }
         LaunchedEffect(id) { delay(5_000); hint = false }
         val ytHint = Device.hint("OK = in der YouTube-App öffnen", "„YouTube-App“ antippen")
-        if (error != null || hint || !playing) {
+        if (!playing && error == null && !slow) {
+            LoadRing(
+                load,
+                if (skipped != null) "Anderer Trailer (${idx + 1} von ${ids.size}) …" else "Trailer lädt …",
+                modifier = Modifier.align(Alignment.Center).qaPos("TRAILER LADEKREIS"),
+            )
+        }
+        if (error != null || slow || (hint && playing)) {
             Text(
                 when {
                     error != null -> (if (ids.size > 1) "Kein Trailer verfügbar – $error" else "$error") + " · $ytHint"

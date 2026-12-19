@@ -394,3 +394,33 @@ fun AzeClock(fontSize: androidx.compose.ui.unit.TextUnit = 13.sp, withDate: Bool
         color = Palette.Highlight, fontSize = fontSize, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
     )
 }
+
+/**
+ * Ladekreis im Aze-Stil (Aziz 19.12.): dünner Ring, der sich mit Himmelblau→Serien-Verlauf füllt,
+ * in der Mitte ein Linien-Symbol, darunter die Prozente. [progress] 0..1
+ */
+@Composable
+fun LoadRing(progress: Float, label: String, icon: LineIcon = LineIcon.TRAILER, size: Dp = 96.dp, modifier: Modifier = Modifier) {
+    val shown by androidx.compose.animation.core.animateFloatAsState(progress.coerceIn(0f, 1f), tween(450), label = "ring")
+    val spin = rememberInfiniteTransition(label = "ringGlow")
+    val glow by spin.animateFloat(0.35f, 0.8f, infiniteRepeatable(tween(1100, easing = LinearEasing), RepeatMode.Reverse), label = "glow")
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Box(Modifier.size(size), contentAlignment = Alignment.Center) {
+            Canvas(Modifier.size(size)) {
+                val w = this.size.width * 0.06f
+                val inset = w / 2 + this.size.width * 0.04f
+                val arcSize = Size(this.size.width - inset * 2, this.size.height - inset * 2)
+                val tl = Offset(inset, inset)
+                drawCircle(Palette.PanelDark.copy(alpha = 0.75f), radius = this.size.width / 2)
+                drawArc(Palette.Raised, 0f, 360f, false, tl, arcSize, style = Stroke(width = w))
+                val brush = androidx.compose.ui.graphics.Brush.sweepGradient(listOf(Tints.Sky, Tints.Series, Tints.Sky))
+                // Schimmer hinter dem gefüllten Teil
+                drawArc(Tints.Sky.copy(alpha = glow * 0.25f), -90f, 360f * shown, false, tl, arcSize, style = Stroke(width = w * 2.6f, cap = StrokeCap.Round))
+                drawArc(brush, -90f, 360f * shown, false, tl, arcSize, style = Stroke(width = w, cap = StrokeCap.Round))
+            }
+            LineIconView(icon, Palette.Text.copy(alpha = 0.6f + glow * 0.4f), size * 0.34f)
+        }
+        Text("${(shown * 100).toInt()} %", color = Palette.Text, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+        Text(label, color = Palette.TextMuted, fontSize = 13.sp)
+    }
+}

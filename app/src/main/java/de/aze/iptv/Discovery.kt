@@ -245,14 +245,16 @@ object Discovery {
                     val p = found.remove(h.e) ?: return@map h
                     Hit(h.e, Topics.Match(maxOf(p, h.m.percent).coerceAtMost(99), h.m.shared, h.m.reason + " · " + why))
                 }
-                Group(g.title, merged.sortedWith(byScore))
+                // Reihenfolge NICHT neu sortieren (Aziz 19.12.: Entdecken sprang hin und her, wenn die Internet-Treffer
+                // kamen) – nur die Prozente werden aktualisiert, neue Treffer kommen hinten dazu
+                Group(g.title, merged)
             }.toMutableList()
             for (kind in listOf(FILM, SERIE)) {
                 val add = found.filterKeys { it.kind == kind }.map { (e, p) -> Hit(e, Topics.Match(p, emptyList(), why)) }
                 if (add.isEmpty()) continue
                 val title = if (kind == FILM) "Filme" else "Serien"
                 val i = out.indexOfFirst { it.title == title }
-                if (i >= 0) out[i] = Group(title, (out[i].hits + add).sortedWith(byScore)) else out.add(Group(title, add.sortedWith(byScore)))
+                if (i >= 0) out[i] = Group(title, out[i].hits + add.sortedWith(byScore)) else out.add(Group(title, add.sortedWith(byScore)))
             }
             out
         }

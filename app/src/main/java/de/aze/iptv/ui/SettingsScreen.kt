@@ -2980,6 +2980,7 @@ private val SETTINGS_INDEX = listOf(
     Triple("Lippensynchron (Ton-Bild)", "ton bild synchron lippen verzögerung versatz audio", "Bild & Ton"),
     Triple("Bild-im-Bild", "bild im bild pip kleines fenster handy tablet verlassen", "Bild & Ton"),
     Triple("Untertitel übersetzen", "untertitel übersetzen deutsch sprache englisch türkisch arabisch russisch japanisch chinesisch", "Filme & Serien"),
+    Triple("Liveticker: Ligen wählen", "liga ligen liveticker europa belgien schottland österreich schweiz griechenland polen", "Fußball"),
     Triple("Fußball & Liveticker ausblenden", "fußball fussball liveticker ticker tor skortext spiele heute ausblenden einblenden", "Fußball"),
     Triple("Zappen in der Gruppe", "zappen umschalten gruppe hoch runter", "Fernbedienung"),
     Triple("Infoleiste beim Umschalten", "infoleiste info leiste sendername anzeigen dauer sekunden", "Fernbedienung"),
@@ -3142,5 +3143,16 @@ private fun FootballSettingsSection(app: AppController) {
             "Tore als kurze Einblendung – aus = fragt nichts ab und steht nicht im Schnellmenü",
             app.tickerMode != de.aze.iptv.data.LiveTicker.OFF,
         ) { app.updateTickerMode(de.aze.iptv.data.LiveTicker.next(app.tickerMode)) }
+    }
+    // Ligen für den Liveticker wählen (Aziz 19.12.)
+    if (app.tickerMode != de.aze.iptv.data.LiveTicker.OFF) Section("Liveticker: Ligen") {
+        Text(
+            "Von welchen Ligen sollen Tore eingeblendet werden? Ab Werk nur die großen Ligen.",
+            color = Palette.TextMuted, fontSize = 13.sp,
+        )
+        for (name in de.aze.iptv.data.Football.leagueNames) {
+            TvSwitch(name, null, name in app.tickerLeagues) { app.toggleTickerLeague(name) }
+        }
+        TvButton("Nur die großen Ligen", onClick = { app.resetTickerLeagues() })
     }
 }

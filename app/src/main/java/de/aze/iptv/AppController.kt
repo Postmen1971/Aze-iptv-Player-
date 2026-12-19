@@ -1677,6 +1677,21 @@ class AppController(context: Context, outerScope: CoroutineScope) : de.aze.iptv.
         store.vodSort = vodSort
         de.aze.iptv.ui.qaLog("VOD_SORT ${de.aze.iptv.data.Similar.sortLabel(vodSort)}")
     }
+    /** gewählte Ligen für den Liveticker (Aziz 19.12.: alle europäischen Ligen wählbar) */
+    var tickerLeagues by mutableStateOf(store.tickerLeagues ?: de.aze.iptv.data.LiveTicker.BIG)
+        private set
+
+    fun toggleTickerLeague(name: String) {
+        tickerLeagues = if (name in tickerLeagues) tickerLeagues - name else tickerLeagues + name
+        store.tickerLeagues = tickerLeagues
+        de.aze.iptv.ui.qaLog("TICKER_LIGA $name ${if (name in tickerLeagues) "an" else "aus"}")
+    }
+
+    fun resetTickerLeagues() {
+        tickerLeagues = de.aze.iptv.data.LiveTicker.BIG
+        store.tickerLeagues = null
+    }
+
     var tickerMode by mutableStateOf(store.tickerMode.coerceIn(0, 2))
         private set
 

@@ -31,10 +31,11 @@ private val ORIGIN = "https://${BuildConfig.APPLICATION_ID}"
  */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-fun YouTubeView(url: String, modifier: Modifier, onPlaying: () -> Unit, onError: (String) -> Unit, trailer: Boolean = false) {
+fun YouTubeView(url: String, modifier: Modifier, onPlaying: () -> Unit, onError: (String) -> Unit, trailer: Boolean = false, onLoad: (Float) -> Unit = {}) {
     val context = LocalContext.current
     val playing by rememberUpdatedState(onPlaying)
     val failed by rememberUpdatedState(onError)
+    val loading by rememberUpdatedState(onLoad)
     // Absturz der Web-Anzeige (kommt bei wenig Speicher vor): neue WebView anlegen statt die App zu beenden
     var generation by remember { mutableIntStateOf(0) }
     // EINE WebView für alle YouTube-Sender: beim Umschalten wird nur die Adresse gewechselt
@@ -63,7 +64,10 @@ fun YouTubeView(url: String, modifier: Modifier, onPlaying: () -> Unit, onError:
                     return true
                 }
             }
-            webChromeClient = WebChromeClient()
+            // Ladefortschritt der Seite (0–60 % des Kreises beim Trailer, Aziz 19.12.)
+            webChromeClient = object : WebChromeClient() {
+                override fun onProgressChanged(view: WebView?, newProgress: Int) { loading(newProgress / 100f * 0.6f) }
+            }
         }
     }
     if (web == null) {
@@ -87,6 +91,7 @@ fun YouTubeView(url: String, modifier: Modifier, onPlaying: () -> Unit, onError:
         var lastFrames = -1L
         var frozenTicks = 0
         var unfreezes = 0
+        var startKicks = 0
         while (true) {
             delay(if (qualityTries < 6) 1_000 else 3_000)
             // Qualität nur in den ersten Sekunden hochsetzen – ständiges Setzen lässt YouTube neu puffern (Hänger)
@@ -112,7 +117,7 @@ fun YouTubeView(url: String, modifier: Modifier, onPlaying: () -> Unit, onError:
                           try{
                             var p2=document.getElementById('movie_player');
                             // ohne Untertitel (Aziz 11.12.: kamen immer mit) – die ersten Sekunden mehrmals abschalten
-                            if(p2 && (window.__azeCC||0)<12){ window.__azeCC=(window.__azeCC||0)+1;
+                            if(p2 && v && v.currentTime>0 && (window.__azeCC||0)<3){ window.__azeCC=(window.__azeCC||0)+1;
                               if(p2.unloadModule) p2.unloadModule('captions');
                               if(p2.setOption) p2.setOption('captions','track',{});
                             }
@@ -122,8 +127,9 @@ fun YouTubeView(url: String, modifier: Modifier, onPlaying: () -> Unit, onError:
                               var q2=p2.getAvailableQualityLevels().filter(function(x){return ['hd1080','hd720','large','medium','small','tiny'].indexOf(x)>=0;});
                               var top2=q2.length?q2[0]:null;
                               var low=q2.indexOf('hd720')>=0?'hd720':top2;
-                              if(low && !window.__azeQ){ window.__azeQ=1; p2.setPlaybackQualityRange(low, low); }
-                              if(top2 && window.__azeQ===1 && v && v.currentTime>6){ window.__azeQ=2; p2.setPlaybackQualityRange(low, top2); }
+                              // Aziz 19.12.: Trailer hing oft am Anfang – kein Umschalten der Qualität mehr während des Anlaufens
+                              // (vq=hd720 in der Adresse genügt); erst nach 20 s ruhigen Laufs bis 1080p erlauben
+                              if(top2 && !window.__azeQ && v && v.currentTime>20 && !v.paused){ window.__azeQ=2; p2.setPlaybackQualityRange(low, top2); }
                             }
                           }catch(x){}
                         }
@@ -141,6 +147,13 @@ fun YouTubeView(url: String, modifier: Modifier, onPlaying: () -> Unit, onError:
                           if(ps && ps.status && ps.status!=='OK' && ps.status!=='LIVE_STREAM_OFFLINE') return 'err:'+((ps.reason||ps.status)+'').slice(0,90);
                         }catch(x){}
                         var t=(document.body && document.body.innerText)||'';
+                        if(v) { var be=0; try{ if(v.buffered.length) be=v.buffered.end(0); }catch(x){}
+                          // genug geladen, aber steht noch am Anfang (Hänger beim Start): anstoßen
+                          if($trailer && v.readyState>=3 && v.paused){ window.__azeKick=(window.__azeKick||0)+1; if(window.__azeKick>=2){ try{ v.play(); }catch(x){} } }
+                          var pre='load:'+(v.readyState||0)+':'+be;
+                          var m0=t.match(/[^\n]*(nicht verfügbar|nicht zur Verfügung|unavailable|not available|kullanılamıyor|kullanılabilir değil)[^\n]*/i);
+                          if(m0) return 'err:'+m0[0].trim().slice(0,90);
+                          return pre; }
                         var m=t.match(/[^\n]*(nicht verfügbar|nicht zur Verfügung|unavailable|not available|kullanılamıyor|kullanılabilir değil)[^\n]*/i);
                         if(m) return 'err:'+m[0].trim().slice(0,90);
                         return '';
@@ -154,6 +167,14 @@ fun YouTubeView(url: String, modifier: Modifier, onPlaying: () -> Unit, onError:
                     reported = true
                     val txt = v.removePrefix("err:")
                     failed(if (txt.isBlank()) "YouTube: kann nicht abgespielt werden" else "YouTube: $txt")
+                }
+                v.startsWith("load:") -> {
+                    // Video lädt: Bereitschaft (0–4) und gepufferte Sekunden → 60–98 % des Kreises
+                    val q = v.removePrefix("load:").split(':')
+                    val rs = q.getOrNull(0)?.toIntOrNull() ?: 0
+                    val be = q.getOrNull(1)?.toDoubleOrNull() ?: 0.0
+                    loading((0.6f + rs * 0.07f + (be / 4.0).coerceAtMost(1.0).toFloat() * 0.1f).coerceAtMost(0.98f))
+                    if (stuckSince == 0L) stuckSince = now
                 }
                 v.startsWith("play:") -> {
                     if (qualityTries < 6) qualityTries++
@@ -190,6 +211,14 @@ fun YouTubeView(url: String, modifier: Modifier, onPlaying: () -> Unit, onError:
                         reloads = 0
                         playing()
                     } else if (stuckSince == 0L) stuckSince = now
+                    else if (trailer && now - stuckSince > 4_000 && startKicks < 2) {
+                        // Trailer steht (meist gleich am Anfang): ein Stück weiter springen und weiterspielen
+                        startKicks++
+                        stuckSince = now
+                        qaLog("TRAILER_ANSTOSS $startKicks bei $t s")
+                        de.aze.iptv.data.HangLog.add("TRAILER_ANSTOSS $startKicks")
+                        runCatching { web.evaluateJavascript("(function(){var v=document.querySelector('video');if(v){v.currentTime=v.currentTime+0.3;v.play();}})()", null) }
+                    }
                 }
                 else -> if (stuckSince == 0L) stuckSince = now
             }

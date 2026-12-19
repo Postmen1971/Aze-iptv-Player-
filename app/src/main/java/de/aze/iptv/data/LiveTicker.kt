@@ -20,7 +20,8 @@ object LiveTicker {
         "Champions League", "Europa League", "Conference League", "Länderspiel",
     )
 
-    fun big(now: List<TodayMatch>) = now.filter { it.league in BIG && !youthClub(it) }
+    /** [leagues] = in den Einstellungen gewählte Ligen (ab Werk [BIG]) */
+    fun big(now: List<TodayMatch>, leagues: Set<String> = BIG) = now.filter { it.league in leagues && !youthClub(it) }
 
     /**
      * Aziz 14.12.: keine U21-/U19-/Reserve-Spiele von VEREINEN; bei Nationalmannschaften (auch U21) schon.

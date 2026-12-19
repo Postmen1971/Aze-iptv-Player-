@@ -567,6 +567,11 @@ class Store(context: Context) {
         set(v) = prefs.edit().putInt("infoTransparency", v).apply()
 
     /** Liveticker: 0 aus, 1 nur Tore, 2 an (Aziz 12.12.) */
+    /** Ligen für den Liveticker (Zeilen); null = ab Werk die großen Ligen */
+    var tickerLeagues: Set<String>?
+        get() = prefs.getString("tickerLeagues", null)?.split('\n')?.filter { it.isNotBlank() }?.toSet()
+        set(v) = prefs.edit().apply { if (v == null) remove("tickerLeagues") else putString("tickerLeagues", v.joinToString("\n")) }.apply()
+
     var tickerMode: Int
         // ab Werk an (Aziz 14.12.); im Test-Build aus, damit keine Tor-Einblendungen die Tests stören
         get() = prefs.getInt("tickerMode", if (de.aze.iptv.BuildConfig.TEST_HOOKS) 0 else 1)

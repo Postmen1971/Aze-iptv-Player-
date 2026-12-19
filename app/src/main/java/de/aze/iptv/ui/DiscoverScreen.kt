@@ -227,10 +227,11 @@ fun DiscoverScreen(app: AppController, onOpenRef: (de.aze.iptv.data.VodRef) -> U
                 color = Palette.TextMuted, fontSize = 12.sp,
             )
             // je Reihe: wie viele Treffer gezeigt werden; nach „Weiter“ der Fokus auf den ersten neuen
-            val shown = remember(g) { mutableStateMapOf<String, Int>().apply { if (saved != null && g === saved.groups) putAll(saved.shown) } }
+            // bleibt erhalten, wenn nur Internet-Treffer dazukommen (gleiche Suche) – sonst klappte „Weiter“ wieder zu
+            val shown = remember(searchedFor[0] ?: (asked to adult)) { mutableStateMapOf<String, Int>().apply { if (saved != null && g === saved.groups) putAll(saved.shown) } }
             var focusNew by remember(g) { mutableStateOf<Pair<String, Int>?>(null) }
             now.groups = g; now.shown = shown
-            LaunchedEffect(g) { lastIdx.clear() }
+            LaunchedEffect(searchedFor[0]) { lastIdx.clear() }
             // Treffer ändern sich (z. B. Ergebnisse aus dem Internet kommen dazu) und die markierte Kachel ist weg:
             // Markierung zurückholen, sonst „hing“ Entdecken (Aziz 17.12.: springt irgendwohin, bewegt sich nicht mehr)
             LaunchedEffect(FocusRescue.tick) {

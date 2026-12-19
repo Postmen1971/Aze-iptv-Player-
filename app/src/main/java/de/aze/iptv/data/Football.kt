@@ -68,11 +68,42 @@ object Football {
         Triple("conference-league", "", "Conference League"),
         Triple("holland", "eredivisie", "Eredivisie"),
         Triple("portugal", "primeira-liga", "Liga Portugal"),
+        // weitere europäische Ligen (Aziz 19.12.: im Liveticker wählbar) – Codes mit „|“ = mehrere Schreibweisen bei LiveScore
+        Triple("belgium", "jupiler-pro-league|first-division-a|pro-league", "Pro League (Belgien)"),
+        Triple("scotland", "premiership", "Premiership (Schottland)"),
+        Triple("austria", "bundesliga", "Bundesliga (Österreich)"),
+        Triple("switzerland", "super-league", "Super League (Schweiz)"),
+        Triple("greece", "super-league", "Super League (Griechenland)"),
+        Triple("denmark", "superliga", "Superliga (Dänemark)"),
+        Triple("norway", "eliteserien", "Eliteserien (Norwegen)"),
+        Triple("sweden", "allsvenskan", "Allsvenskan (Schweden)"),
+        Triple("poland", "ekstraklasa", "Ekstraklasa (Polen)"),
+        Triple("czech-republic|czechia", "first-league|1-liga|czech-liga|chance-liga", "1. Liga (Tschechien)"),
+        Triple("croatia", "hnl|1-hnl|supersport-hnl|prva-hnl", "HNL (Kroatien)"),
+        Triple("serbia", "super-liga|superliga", "Superliga (Serbien)"),
+        Triple("romania", "liga-i|liga-1|superliga", "Superliga (Rumänien)"),
+        Triple("ukraine", "premier-league", "Premier Liha (Ukraine)"),
+        Triple("hungary", "nb-i|otp-bank-liga", "NB I (Ungarn)"),
+        Triple("cyprus", "first-division|1-division", "1. Division (Zypern)"),
+        Triple("israel", "ligat-ha-al|premier-league", "Ligat ha'Al (Israel)"),
+        Triple("bulgaria", "first-league|parva-liga|1-liga", "Parva Liga (Bulgarien)"),
+        Triple("slovakia", "super-liga|nike-liga|1-liga", "Niké Liga (Slowakei)"),
+        Triple("slovenia", "prvaliga|1-snl|prva-liga", "PrvaLiga (Slowenien)"),
+        Triple("azerbaijan", "premier-league", "Premyer Liqa (Aserbaidschan)"),
+        Triple("england", "championship", "Championship (England)"),
+        Triple("spain", "laliga2|segunda", "LaLiga 2"),
+        Triple("italy", "serie-b", "Serie B"),
+        Triple("france", "ligue-2", "Ligue 2"),
     )
+
+    /** alle Ligen (Anzeigenamen) – für die Auswahl im Liveticker */
+    val leagueNames: List<String> get() = leagues.map { it.third } + "Länderspiel"
 
     private fun leagueOf(ccd: String, scd: String): String? {
         if (scd.contains("women")) return null
-        return leagues.firstOrNull { (c, s, _) -> c == ccd && (s.isEmpty() || scd.startsWith(s)) }?.third
+        return leagues.firstOrNull { (c, s, _) ->
+            c.split('|').any { it == ccd } && (s.isEmpty() || s.split('|').any { scd.startsWith(it) })
+        }?.third
             ?: if (ccd.contains("nations-league") || (ccd.contains("qualification") && ccd.contains("uefa"))) "Länderspiel" else null
     }
 
@@ -224,6 +255,16 @@ object Football {
         "Conference League" to listOf("conference league"),
         "Eredivisie" to listOf("eredivisie"),
         "Liga Portugal" to listOf("liga portugal", "primeira liga"),
+        // weitere Ligen: gleiche Wörter wie bei großen Ligen dürfen das Spiel nicht ausschließen
+        "Bundesliga (Österreich)" to listOf("bundesliga", "admiral bundesliga"),
+        "Premiership (Schottland)" to listOf("premiership", "scottish"),
+        "Super League (Schweiz)" to listOf("super league"),
+        "Super League (Griechenland)" to listOf("super league"),
+        "Premier Liha (Ukraine)" to listOf("premier league", "premier liha"),
+        "Premyer Liqa (Aserbaidschan)" to listOf("premier league", "premyer liqa"),
+        "Ligat ha'Al (Israel)" to listOf("premier league", "ligat"),
+        "Championship (England)" to listOf("championship"),
+        "Pro League (Belgien)" to listOf("pro league", "jupiler"),
     )
 
     /**
