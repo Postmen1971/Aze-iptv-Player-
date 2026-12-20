@@ -206,7 +206,12 @@ fresh_app() {
   adb shell am force-stop $PKG; sleep 1
   local n; n=$(count "FIRST_FRAME")
   adb shell am start -W -n $PKG/.MainActivity --es aze_test_playlist "http://10.0.2.2:8090/list.m3u" >/dev/null
-  local i; for i in $(seq 1 60); do [ "$(count "FIRST_FRAME")" -gt "$n" ] && { log "App frisch gestartet, Bild nach ${i}s"; sleep 1; return 0; }; sleep 1; done
+  # Touch-Modus verlassen wie nach den vorigen Tests (sonst schaltet der erste Tastendruck nur die Markierung ein
+  # und alles danach ist um einen Schritt verschoben) – F12 macht in der App nichts
+  adb shell input keyevent KEYCODE_F12
+  local i; for i in $(seq 1 60); do [ "$(count "FIRST_FRAME")" -gt "$n" ] && { log "App frisch gestartet, Bild nach ${i}s"; adb shell input keyevent KEYCODE_F12
+    # 7 s schauen: zählt dann als „Zuletzt gesehen“ (ab 5 s) – so wie im großen Lauf, wo vorher schon Sender liefen
+    sleep 7; return 0; }; sleep 1; done
   log "App frisch gestartet (kein Bild nach 60 s)"; return 0
 }
 
