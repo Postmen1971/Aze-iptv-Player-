@@ -24,8 +24,26 @@ tail = next(i for i, l in enumerate(lines) if l.startswith('log "== Absturz-Prü
 pre = lines[: starts[0]]
 
 
+LETTERS = "abcdefghijklmnopqrstuvwxyz"
+
+
+def group(tid: str) -> str:
+    return tid.rstrip(LETTERS)
+
+
+# „10c“ baut auf Test 10 auf (Anbieter, Filme offen): Teiltests laufen immer mit ihrer ganzen Gruppe davor
+want_groups = {group(w) for w in want}
+
+
 def wanted(tid: str) -> bool:
-    return tid in want or tid.rstrip("abcdefghijklmnopqrstuvwxyz") in want
+    g = group(tid)
+    if g not in want_groups:
+        return False
+    # ganze Gruppe gewünscht („10“) → alle; sonst die Gruppe bis einschließlich des gewünschten Teiltests
+    if g in want:
+        return True
+    last = max((w for w in want if group(w) == g), key=lambda w: (len(w), w))
+    return (len(tid), tid) <= (len(last), last)
 
 
 def keep_defs(block):
@@ -66,11 +84,13 @@ for n, s in enumerate(starts):
         continue
     if wanted(tid):
         found.append(tid)
-        out.append("fresh_app")
+        # frisch nur am Anfang einer Gruppe – „10c“ macht dort weiter, wo „10“ aufgehört hat
+        if tid == group(tid):
+            out.append("fresh_app")
         out += block
     else:
         out += keep_defs(block)
-missing = want - {f for f in found} - {f.rstrip("abcdefghijklmnopqrstuvwxyz") for f in found}
+missing = want - set(found) - {group(f) for f in found}
 if missing:
     sys.stderr.write("Kurztest: diese Tests gibt es nicht: " + " ".join(sorted(missing)) + "\n")
     sys.exit(2)
