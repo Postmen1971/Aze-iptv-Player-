@@ -710,7 +710,8 @@ if wait_for "FOCUS Abspielen" 1 15 >/dev/null; then
     nt=$(count "TRAILER "); nl=$(count "TRAILER_LAEUFT")
     adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 3
     [ "$(count "TRAILER ")" -gt "$nt" ] || fail "Trailer: OK auf „Trailer“ öffnet nichts"
-    pos_visible "TRAILER HINWEIS" || fail "Trailer: Trailer-Bildschirm kam nicht"
+    # beim Laden zeigt er seit 19.12. den Ladekreis statt des Hinweises
+    pos_visible "TRAILER HINWEIS" || pos_visible "TRAILER LADEKREIS" || fail "Trailer: Trailer-Bildschirm kam nicht"
     # läuft das Video? (braucht YouTube im Emulator – fehlt das, nur ein Hinweis)
     # (wait_for zählt ein Ausbleiben als Fehler – hier soll es nur ein Hinweis sein)
     for i in $(seq 1 16); do [ "$(count "TRAILER_LAEUFT")" -gt "$nl" ] && break; sleep 1; done
