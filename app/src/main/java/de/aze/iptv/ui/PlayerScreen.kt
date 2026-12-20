@@ -1759,10 +1759,11 @@ fun PlayerScreen(
                     teletext = true
                     skorLoading = teletextWeb == null
                 } else null,
-                // Liveticker eigener Schalter (Aziz 14.12.): ist er aus, steht er auch nicht im Schnellmenü
-                if (app.tickerMode != de.aze.iptv.data.LiveTicker.OFF) QuickItem("Liveticker", de.aze.iptv.data.LiveTicker.label(app.tickerMode), LineIcon.FOOTBALL, QuickGroup.WATCH) {
+                // Liveticker (Aziz 20.12.): bleibt immer im Schnellmenü und schaltet nur an/aus –
+                // vorher verschwand der Knopf beim Ausschalten und ging nur über die Einstellungen wieder an
+                QuickItem("Liveticker", de.aze.iptv.data.LiveTicker.label(app.tickerMode), LineIcon.FOOTBALL, QuickGroup.WATCH) {
                     app.updateTickerMode(de.aze.iptv.data.LiveTicker.next(app.tickerMode))
-                } else null,
+                },
                 if (app.footballShown) QuickItem("Spiele", "heute", LineIcon.CALENDAR, QuickGroup.WATCH) {
                     quickMenu = false
                     football = true

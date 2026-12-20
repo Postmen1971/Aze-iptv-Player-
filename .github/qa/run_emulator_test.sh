@@ -2286,15 +2286,14 @@ if focus_to "QM Liveticker" KEYCODE_DPAD_RIGHT 8; then
   adb shell input keyevent KEYCODE_BACK; sleep 1   # Menü schließt sich sonst nach 6 s selbst
   ab=$(count "TICKER_ABFRAGE"); sleep 10
   [ "$(count "TICKER_ABFRAGE")" -eq "$ab" ] || fail "Liveticker: fragt nach dem Ausschalten weiter ab"
-  # Aziz 14.12.: ist der Liveticker aus, steht er NICHT mehr im Schnellmenü (wieder an nur in den Einstellungen)
+  # Aziz 20.12.: ausgeschaltet bleibt „Liveticker“ im Schnellmenü und lässt sich dort wieder einschalten
   adb shell input keyevent KEYCODE_BACK; sleep 1
   adb shell input keyevent --longpress KEYCODE_DPAD_CENTER; sleep 2.5
-  qhas -F "POS QM Ton|" || note "Liveticker" "Schnellmenü beim zweiten Öffnen nicht gesehen"
-  # nur Meldungen NACH dem Öffnen zählen (vorher stand er ja noch drin)
-  nq=$(count "POS QM Liveticker|")
-  for _ in 1 2 3 4 5 6; do adb shell input keyevent KEYCODE_DPAD_RIGHT; sleep 0.4; done
-  sleep 1
-  [ "$(count "POS QM Liveticker|")" -gt "$nq" ] && fail "Liveticker: steht ausgeschaltet noch im Schnellmenü"
+  if focus_to "QM Liveticker" KEYCODE_DPAD_RIGHT 8; then
+    adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 1.5
+    [ "$(count "TICKER an")" -gt "$n2" ] || fail "Liveticker: lässt sich im Schnellmenü nicht wieder einschalten"
+    adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 1   # wieder aus wie vorher (weitere Tests ohne Ticker)
+  else fail "Liveticker: verschwindet ausgeschaltet aus dem Schnellmenü"; fi
   adb shell input keyevent KEYCODE_BACK; sleep 1
 else fail "Liveticker: „Liveticker“ im Schnellmenü nicht erreichbar ($(qa | grep -o 'FOCUS .*' | tail -1))"; fi
 adb shell wm size reset; adb shell wm density reset
