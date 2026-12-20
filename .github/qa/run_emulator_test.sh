@@ -1025,6 +1025,14 @@ sleep 2
 bar
 if tap "⚽ Heute"; then sleep 8
   if qhas "POS F 0"; then tap "F 0"; sleep 3; shot "test13-spiel"; adb shell input keyevent KEYCODE_BACK; sleep 2; fi
+  # Aziz 20.12.: nach Zurück wieder beim Spiel, aus dem man kam (nicht ganz oben) – nur wenn heute genug Spiele da sind
+  if qhas "POS F 3"; then
+    nz=$(count "FUSSBALL_ZURUECK 3")
+    tap "F 3"; sleep 3; adb shell input keyevent KEYCODE_BACK
+    for i in $(seq 1 10); do [ "$(count "FUSSBALL_ZURUECK 3")" -gt "$nz" ] && break; sleep 0.5; done
+    [ "$(count "FUSSBALL_ZURUECK 3")" -gt "$nz" ] || fail "Fußball heute: nach Zurück nicht wieder beim Spiel ($(qa | grep FUSSBALL_ZURUECK | tail -1))"
+    sleep 1
+  else note "Fußball heute" "zu wenige Spiele heute – Zurück-Stelle nicht geprüft"; fi
   adb shell input keyevent KEYCODE_BACK; sleep 2
 fi
 alive || fail "Touch: App nach Fußball weg"

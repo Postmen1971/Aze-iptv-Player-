@@ -143,10 +143,21 @@ fun FootballGuide(
 
     val first = remember { FocusRequester() }
     var selected by remember { mutableIntStateOf(0) }
+    // Liste behält ihre Stelle, auch während der TV-Plan offen ist (Aziz 20.12.: nach Zurück landete man ganz oben
+    // bei 11:30 statt beim 20-Uhr-Spiel, und es hing kurz – die Zeile war gar nicht da und bekam keine Markierung)
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     LaunchedEffect(data, popup, zap) {
         if (data != null && popup == null && zap == null) {
             withFrameNanos { }
-            runCatching { first.requestFocus() }
+            val shown = listState.layoutInfo.visibleItemsInfo.any { it.index == selected }
+            if (!shown) runCatching { listState.scrollToItem((selected - 2).coerceAtLeast(0)) }
+            withFrameNanos { }
+            if (runCatching { first.requestFocus() }.isFailure) {
+                // zur Not nochmal nach einem weiteren Bild
+                withFrameNanos { }
+                runCatching { first.requestFocus() }
+            }
+            qaLog("FUSSBALL_ZURUECK $selected")
         }
     }
     val time = remember { SimpleDateFormat("HH:mm", Locale.GERMANY) }
@@ -202,7 +213,7 @@ fun FootballGuide(
                         if (d.error != null) reload++ else onClose()
                     })
                 }
-                else -> LazyColumn(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                else -> LazyColumn(state = listState, verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     itemsIndexed(d.matches, key = { _, m -> m.id + m.kickoff }) { i, m ->
                         val newLeague = i == 0 || d.matches[i - 1].league != m.league
                         if (newLeague) {
@@ -218,9 +229,10 @@ fun FootballGuide(
                             // Fokus-Anker auf der zuletzt gewählten Zeile – nach dem Schließen des Fensters geht es dort weiter
                             modifier = Modifier.fillMaxWidth().then(if (i == selected) Modifier.focusRequester(first) else Modifier),
                             // OK: gleich den TV-Plan mit Vorschau öffnen (wenn liveonsat Sender kennt), sonst die Übersicht
-                            onClick = { if (planned > 0) zap = m else popup = m },
+                            // (selected auch beim Antippen merken – Touch setzt keine Markierung)
+                            onClick = { selected = i; if (planned > 0) zap = m else popup = m },
                             // OK lang: die Übersicht (Sender aus Programmzeitschrift und TV-Plan)
-                            onLongClick = { popup = m },
+                            onLongClick = { selected = i; popup = m },
                             onFocus = { selected = i },
                         ) { focused ->
                             val fg = if (focused) Palette.OnFocus else Palette.Text
