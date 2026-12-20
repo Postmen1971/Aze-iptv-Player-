@@ -42,7 +42,8 @@ def keep_defs(block):
                     if block[i] == "}":
                         break
                     i += 1
-        elif var_re.match(l):
+        elif var_re.match(l) and not any(x in l for x in (";", "||", "&&", "adb", "tap ", "fail")):
+            # nur reine Zuweisungen – nie Zeilen, die nebenbei etwas tun (z. B. „N=…; tap …“)
             out.append(l)
         i += 1
     return out
