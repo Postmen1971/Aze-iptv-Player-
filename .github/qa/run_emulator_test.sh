@@ -2287,7 +2287,7 @@ if focus_to "QM Liveticker" KEYCODE_DPAD_RIGHT 8; then
   ab=$(count "TICKER_ABFRAGE"); sleep 10
   [ "$(count "TICKER_ABFRAGE")" -eq "$ab" ] || fail "Liveticker: fragt nach dem Ausschalten weiter ab"
   # Aziz 20.12.: ausgeschaltet bleibt „Liveticker“ im Schnellmenü und lässt sich dort wieder einschalten
-  adb shell input keyevent KEYCODE_BACK; sleep 1
+  # (Menü ist schon zu – ein weiteres Zurück würde die Senderliste öffnen)
   adb shell input keyevent --longpress KEYCODE_DPAD_CENTER; sleep 2.5
   if focus_to "QM Liveticker" KEYCODE_DPAD_RIGHT 8; then
     adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 1.5
