@@ -10,7 +10,17 @@ mkdir -p "$OUT"
 FAILS=0
 STEP=0
 
-log() { echo "[$(date +%H:%M:%S)] $*"; }
+log() {
+  echo "[$(date +%H:%M:%S)] $*"
+  # Aziz 20.12.: ist im vorigen Test etwas schiefgegangen, startet der nächste mit frischer App –
+  # ein Fehler zieht so nicht die folgenden Tests mit
+  case "$*" in "== Test "*)
+    if [ "${FAILS:-0}" -gt "${LAST_FAILS:-0}" ] && type fresh_app >/dev/null 2>&1; then
+      echo "[$(date +%H:%M:%S)] (voriger Test mit Fehler → App frisch starten)"; fresh_app
+    fi
+    LAST_FAILS=${FAILS:-0} ;;
+  esac
+}
 # „adb shell input …“ (Tastendruck/Tippen) kann im Emulator selten hängen bleiben – 1.0.369: 21 min bei Test 19,
 # die App lief dabei normal weiter, der ganze Lauf brach nach 60 min ab. Darum nach 15 s abbrechen und weitermachen.
 adb() { if [ "${1:-}" = shell ] && [ "${2:-}" = input ]; then timeout 15 adb "$@" || true; else command adb "$@"; fi; }
@@ -186,6 +196,19 @@ bar() {
   adb shell input tap $((W/2)) $((H*2/3)); sleep 2
 }
 last_is() { [ "$(qa | grep -E "$1" | tail -1 | sed 's/.*AzeQA[^:]*: //')" = "$2" ]; }
+
+# App frisch starten wie nach der Einrichtung: Fernseher-Bildschirm, hochkant, Test-Playlist, Bild läuft.
+# Wartet auf das erste Bild statt einer festen Zeit (Kurztest vor jedem Test, im großen Lauf nach einem Fehler)
+fresh_app() {
+  adb shell wm size 1920x1080 >/dev/null 2>&1 || true
+  adb shell wm density 320 >/dev/null 2>&1 || true
+  adb shell settings put system user_rotation 0 >/dev/null 2>&1 || true
+  adb shell am force-stop $PKG; sleep 1
+  local n; n=$(count "FIRST_FRAME")
+  adb shell am start -W -n $PKG/.MainActivity --es aze_test_playlist "http://10.0.2.2:8090/list.m3u" >/dev/null
+  local i; for i in $(seq 1 60); do [ "$(count "FIRST_FRAME")" -gt "$n" ] && { log "App frisch gestartet, Bild nach ${i}s"; sleep 1; return 0; }; sleep 1; done
+  log "App frisch gestartet (kein Bild nach 60 s)"; return 0
+}
 
 channel() {  # Sender per Zifferntaste wählen
   adb shell input keyevent "KEYCODE_$1"; sleep 0.3; adb shell input keyevent KEYCODE_DPAD_CENTER

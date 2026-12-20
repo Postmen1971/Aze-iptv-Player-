@@ -19,6 +19,10 @@ on:
         description: "Erklär-Videos neu aufnehmen (Release „hilfe“)"
         type: boolean
         default: false
+      first_tests:
+        description: "Kurztest zuerst: nur diese Tests (z. B. \"31 38\"), großer Lauf nur wenn sie bestehen"
+        type: string
+        default: ""
 
 permissions:
   contents: write
@@ -163,8 +167,9 @@ jobs:
     if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.skip_test) }}
     # feste Ubuntu-Version: auf dem neuen Abbild hing die ffmpeg-Installation (Lauf brach nach 40 min ab)
     runs-on: ubuntu-24.04
-    # 80 statt 60: seit 02.12. zusätzlich der Durcheinander-Test (Fernbedienung + Monkey auf Handy und Tablet)
-    timeout-minutes: 80
+    # 80 statt 60: seit 02.12. zusätzlich der Durcheinander-Test (Fernbedienung + Monkey auf Handy und Tablet);
+    # 100 seit 20.12.: Kurztest (betroffene Tests) läuft vor dem großen Lauf
+    timeout-minutes: 100
     steps:
       - uses: actions/checkout@v4
 
@@ -228,7 +233,7 @@ jobs:
           ram-size: 2048M
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
-          script: bash .github/qa/run_emulator_test.sh qa/aze-qa-x86_64.apk qa-out && bash .github/qa/update_test.sh alt/alt.apk neu/Aze-IPTV-Player-x86_64.apk qa-out
+          script: bash .github/qa/run_quick.sh "${{ inputs.first_tests }}" qa/aze-qa-x86_64.apk qa-out/kurztest && bash .github/qa/run_emulator_test.sh qa/aze-qa-x86_64.apk qa-out && bash .github/qa/update_test.sh alt/alt.apk neu/Aze-IPTV-Player-x86_64.apk qa-out
 
       - name: Test-Bilder in Release „qa-bilder“ (zum Ansehen ohne Anmeldung)
         if: always()

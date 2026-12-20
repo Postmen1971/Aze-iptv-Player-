@@ -105,6 +105,14 @@
 - Hänger-Protokoll auf dem Gerät (`data/HangLog.kt`, Datei `haenger.log`): jede Bildlücke (LUECKE n s + Zustand zu Beginn), Wächter-Eingriff mit Messwerten, Fehler, nahtlose Neuverbindungen (REJOIN/TRANSITION), Multi-View-Ereignisse. Nur Sendernamen, keine Adressen. Einstellungen → „Hänger-Protokoll“ → Anzeigen / Hochladen (paste.rs, Link an Claude schicken – Claude kann den Link lesen, wenn Aziz ihn im Chat schickt) / Leeren.
 - Test-Server realistisch: drop.ts 3× schneller als Echtzeit (großer Vorrat wie echter Anbieter), neuer Sender „Test 6 Limit“ (1 Verbindung, 403 bis 2 s nach Freigabe, trennt alle 20 s). Emulator misst „längste Lücke ohne Bild“ (≤ 2 s), Dauerlauf 3 min.
 
+## Testablauf ab 20.12. (immer so)
+- **Kurztest zuerst:** beim Start des Workflows `first_tests` angeben (z. B. „31 38“ = die von der Änderung betroffenen Tests).
+  `.github/qa/quick.py` zieht diese Tests aus `run_emulator_test.sh`, vor jedem startet die App frisch (`fresh_app`).
+  Nur wenn der Kurztest (~10 min) besteht, läuft der große Lauf (~75 min). „10“ wählt auch 10b/10c …
+- **Fehler ziehen nichts mit:** im großen Lauf startet nach einem Test mit Fehler der nächste mit frischer App (in `log()`).
+- **Warten statt fester Zeiten:** `fresh_app` wartet auf das erste Bild; neue Tests mit `wait_for` statt `sleep` schreiben.
+- Dispatch: `gh api -X POST …/workflows/build.yml/dispatches -f ref=main -f 'inputs[first_tests]=31 38'`
+
 ## Fußball: TV-Plan mit Vorschau (1.0.124)
 - Im Spiel-Fenster „📺 TV-Plan durchgehen – mit Vorschau“: links Sender laut liveonsat, daneben ähnliche eigene Sender (matchByNameLoose). Verweilen 0,7 s / OK = Sender läuft klein oben rechts (normaler Player wird verkleinert, keine 2. Verbindung). OK auf laufendem Sender = Vollbild + MatchZapPanel rechts, Zuordnung wird gemerkt (Store `losLearned`, verschlüsselt; ★). Gemerkte Zuordnung hat bei der automatischen Erkennung Vorrang.
 
