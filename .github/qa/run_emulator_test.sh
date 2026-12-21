@@ -568,15 +568,25 @@ note "Filme" "$(qa | grep -E "VOD_|COVER" | head -20)"
 [ "$(count "VOD_CAT_ERROR")" -eq 0 ] || fail "Filme: Kategorie konnte nicht geladen werden"
 # durch die Kategorien und das Raster blättern
 for i in 1 2 3 4 5; do adb shell input keyevent KEYCODE_DPAD_DOWN; sleep 1; done
-adb shell input keyevent KEYCODE_DPAD_RIGHT; sleep 1
-for i in $(seq 1 15); do adb shell input keyevent KEYCODE_DPAD_DOWN; done
+# Kategorie mit Filmen? Sonst eine weiter (frisch gestartet ist „Zuletzt gesehen“ leer) – dann ▶ ins Raster
+for i in 1 2 3; do
+  adb shell input keyevent KEYCODE_DPAD_RIGHT; sleep 1.5
+  qa | grep -o "FOCUS .*" | tail -1 | grep -q "^FOCUS V " && break
+  adb shell input keyevent KEYCODE_DPAD_LEFT; sleep 0.8; adb shell input keyevent KEYCODE_DPAD_DOWN; sleep 1
+done
+for i in $(seq 1 15); do adb shell input keyevent KEYCODE_DPAD_DOWN; sleep 0.15; done
 sleep 3
 alive || fail "Filme: App nach dem Blättern nicht mehr da"
 hang_check "Filme blättern" "$T10"
 # Eigene Suche nur in Filmen: ◀ zurück in die Kategorien, ▲ bis ganz oben zur Suchzeile, OK, tippen, Enter
 nf=$(count "FOCUS VOD_SUCHE"); ns=$(count "VOD_SEARCH")
 adb shell input keyevent KEYCODE_DPAD_LEFT; sleep 1
-for i in $(seq 1 12); do [ "$(count "FOCUS VOD_SUCHE")" -gt "$nf" ] && break; adb shell input keyevent KEYCODE_DPAD_UP; sleep 0.7; done
+for i in $(seq 1 14); do
+  [ "$(count "FOCUS VOD_SUCHE")" -gt "$nf" ] && break
+  # im Menü gelandet (◀ zu weit): ▶ zurück in die Kategorien
+  if qa | grep -o "FOCUS .*" | tail -1 | grep -q "^FOCUS M "; then adb shell input keyevent KEYCODE_DPAD_RIGHT; sleep 1; continue; fi
+  adb shell input keyevent KEYCODE_DPAD_UP; sleep 0.7
+done
 if [ "$(count "FOCUS VOD_SUCHE")" -gt "$nf" ]; then
   adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 2
   nv=$(count "VOD_VORSCHLAG")
