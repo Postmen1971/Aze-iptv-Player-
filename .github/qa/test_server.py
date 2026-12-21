@@ -388,7 +388,7 @@ class Handler(BaseHTTPRequestHandler):
                              # Bildgröße wie bei echten Anbietern (ffprobe) – die App zeigt „1080p · Full HD“, bis sie selbst gemessen hat
                              "video": {"index": 0, "codec_name": "h264", "width": 1920, "height": 800}}, "movie_data": {}}
         elif action == "get_series_info":
-            data = {"info": {"plot": "Eine Test-Serie für die Anleitung.", "genre": "Familie", "rating": "8.0", "releaseDate": "2023-01-01"},
+            data = {"info": {"plot": ("Eine Familie zieht ans Meer und erlebt jede Woche ein neues Abenteuer." if SHOWCASE else "Eine Test-Serie für die Anleitung."), "genre": "Familie", "rating": "8.0", "releaseDate": "2023-01-01"},
                     # zwei Staffeln: ▼ auf der letzten Folge von Staffel 1 springt in Staffel 2 (Emulator-Test 20)
                     "episodes": {"1": [{"id": "9%02d" % e, "title": "Folge %d" % e, "container_extension": "mp4", "info": {"duration": "00:45:00", "video": {"width": 1280, "height": 720}}} for e in range(1, 7)],
                                  "2": [{"id": "92%02d" % e, "title": "Folge %d" % e, "season": 2, "episode_num": e, "container_extension": "mp4", "info": {"duration": "00:45:00"}} for e in range(1, 4)]}}

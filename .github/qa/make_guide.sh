@@ -38,15 +38,6 @@ CODE=$(qa | grep -o "PHONE_CODE [0-9]*" | tail -1 | awk '{print $2}')
 [ "$L" = de ] && google-chrome --headless=new --disable-gpu --hide-scrollbars --window-size=390,780 --screenshot=/tmp/phone.png "http://127.0.0.1:8080/?c=$CODE" >/dev/null 2>&1 \
   && ffmpeg -loglevel error -y -i /tmp/phone.png -q:v 4 "$OUT/handy-seite.jpg"
 k KEYCODE_BACK 2
-# Playlist hinzufügen: M3U-Link, Server + Login (Xtream), Portal + MAC (Stalker) – je das ganze Formular zeigen
-for m in "M3U-Link:playlist-m3u" "Server + Login:playlist-xtream" "Portal + MAC:playlist-stalker"; do
-  if fto "${m%%:*}" KEYCODE_DPAD_DOWN 14 || fto "${m%%:*}" KEYCODE_DPAD_UP 14 || fto "${m%%:*}" KEYCODE_DPAD_RIGHT 3; then
-    k KEYCODE_DPAD_CENTER 1.5
-    fto "Speichern und laden" KEYCODE_DPAD_DOWN 6 >/dev/null; sleep 1
-    shot "${m##*:}"
-    fto "M3U-Link" KEYCODE_DPAD_UP 8 >/dev/null
-  fi
-done
 
 # ── Fernsehen: Bild mit Infoleiste, Senderliste, Gruppen, Menü
 start
@@ -69,6 +60,20 @@ i=0
 # Reihenfolge wie in der App seit 16.12. (Gruppen: Inhalte · Bedienung & Anzeige · Sicherheit & System; Downloads nur mit Downloads)
 for n in suchen playlists listen live-tv filme-serien fussball startbereich fernbedienung bild-ton aussehen pin-kinderschutz sichern system; do
   k KEYCODE_DPAD_DOWN 1.8; shot "einst-$n"
+done
+k KEYCODE_BACK 2
+
+# ── Playlist hinzufügen: M3U-Link, Server + Login (Xtream), Portal + MAC (Stalker) – über Einstellungen → Playlists
+start
+k KEYCODE_PROG_BLUE 2; for d in 0 0 0 0; do k KEYCODE_$d 0.5; done; sleep 2
+k KEYCODE_DPAD_DOWN 1.5; k KEYCODE_DPAD_DOWN 1.5; k KEYCODE_DPAD_RIGHT 2
+for m in "M3U-Link:playlist-m3u" "Server + Login:playlist-xtream" "Portal + MAC:playlist-stalker"; do
+  if fto "${m%%:*}" KEYCODE_DPAD_DOWN 16 || fto "${m%%:*}" KEYCODE_DPAD_RIGHT 3 || fto "${m%%:*}" KEYCODE_DPAD_UP 16; then
+    k KEYCODE_DPAD_CENTER 1.5
+    fto "Speichern und laden" KEYCODE_DPAD_DOWN 6 >/dev/null; sleep 1
+    shot "${m##*:}"
+    fto "M3U-Link" KEYCODE_DPAD_UP 8 >/dev/null
+  else log "Playlist-Formular: ${m%%:*} nicht erreicht ($(qa | grep -o 'FOCUS .*' | tail -1))"; fi
 done
 k KEYCODE_BACK 2
 
