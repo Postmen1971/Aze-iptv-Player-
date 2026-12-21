@@ -313,7 +313,7 @@ jobs:
           fi
           ffmpeg -hide_banner -version | head -1
           [ "${{ steps.media.outputs.cache-hit }}" = "true" ] || bash .github/qa/make_media.sh
-          nohup python3 .github/qa/test_server.py 8090 > qa-server.log 2>&1 &
+          SHOWCASE=1 nohup python3 .github/qa/test_server.py 8090 > qa-server.log 2>&1 &
           sleep 2; curl -sf http://127.0.0.1:8090/demo.m3u | head -3
       - name: Videos aufnehmen
         uses: reactivecircus/android-emulator-runner@v2

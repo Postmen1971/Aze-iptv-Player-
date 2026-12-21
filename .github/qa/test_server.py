@@ -11,14 +11,29 @@
   /reject.ts  Anbieter sperrt den Sender: ab der ersten Anfrage 20 s lang HTTP 403, danach normal (Aziz 22.11.: RTL,
               PROSIEBEN MAXX je ~30 s)
 """
-import os, sys, time, threading, json
+import os, re, sys, time, threading, json
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 MEDIA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "media")
 # fest im Projekt liegende Test-Dateien (ohne ffmpeg im Test-Lauf), z. B. der Dolby-Sender (AC3-Ton)
 FIXED = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixed")
 PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8090
-DURATION = {"ok.ts": 240.0, "vstop.ts": 150.0, "jump.ts": 135.0, "dolby.ts": 120.0}
+DURATION = {"ok.ts": 240.0, "vstop.ts": 150.0, "jump.ts": 135.0, "dolby.ts": 120.0, "schau.ts": 240.0}
+# Schaubild-Modus (Aziz 21.12.): für Anleitung, Erklär-Videos und README eigenes Bild statt Testbalken,
+# eigene Cover und echt klingende (erfundene) Filmtitel. Start: SHOWCASE=1 python3 test_server.py 8090
+SHOWCASE = os.environ.get("SHOWCASE") == "1"
+SCHAU = os.path.join(os.path.dirname(os.path.abspath(__file__)), "schau")
+SHOW_TITLES = ["Nordlicht", "Stadt der Lichter", "Der stille Wald", "Sternenfahrer", "Wüstenwind", "Wellenreiter", "Mondstraße",
+               "Gipfelsturm", "Der letzte Hafen", "Neonnacht", "Tiefer Grund", "Kometenjagd", "Goldene Dünen", "Blaue Bucht",
+               "Die lange Fahrt", "Eisgipfel"]
+SHOW_SERIES = ["Küstenwache Nord", "Die Nachbarn", "Großstadtrevier Ost", "Sternenhafen", "Bergdoktorin", "Familie Sonnenschein",
+               "Nachtschicht", "Abenteuer Ozean", "Die Inselklinik", "Spurensuche", "Wüstenfunk", "Kometenkinder", "Hafenlichter",
+               "Blaue Stunde", "Fernweh", "Gipfelglück"]
+
+
+def show_idx(i: int) -> int:
+    """Film i → Cover/Titel; benachbarte Filme einer Kategorie (i, i+6, …) bekommen verschiedene Cover"""
+    return (i // 6) % 16
 
 PLAYLIST = """#EXTM3U
 #EXTINF:-1 group-title="QA",Test 1 Normal
@@ -201,12 +216,20 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_body(json.dumps(body).encode(), "application/json")
         # Filme und Folgen des Test-Anbieters: ganze Datei mit Länge und Sprüngen (Range) wie echte Anbieter
         if path.startswith("movie/") or path.startswith("series/"):
+            if SHOWCASE and path.startswith("movie/") and os.path.exists(os.path.join(MEDIA, "schau_film.ts")):
+                return self.send_file("schau_film.ts")
             return self.send_file("film.ts" if path.startswith("movie/") else "folge.ts")
         if path == "get.php":  # Live-Liste des Test-Anbieters: leer (die Sender kommen aus list.m3u)
             return self.send_body(b"#EXTM3U\n", "audio/x-mpegurl")
         if path.startswith("poster/"):
             time.sleep(0.05)
-            with open(os.path.join(MEDIA, "poster.jpg"), "rb") as fh:
+            pf = os.path.join(MEDIA, "poster.jpg")
+            if SHOWCASE:
+                m = re.match(r"poster/([ms])(\d+)", path)
+                if m:
+                    k = show_idx(int(m.group(2))) + (5 if m.group(1) == "s" else 0)
+                    pf = os.path.join(SCHAU, "poster%02d.jpg" % (k % 16))
+            with open(pf, "rb") as fh:
                 return self.send_body(fh.read(), "image/jpeg")
         if path == "dolby.m3u":  # ein Sender mit Dolby-Ton (AC3)
             return self.send_body('#EXTM3U\n#EXTINF:-1 group-title="QA",Test D Dolby\nhttp://10.0.2.2:{p}/dolby.ts\n'.format(p=PORT).encode(), "audio/x-mpegurl")
@@ -237,6 +260,9 @@ class Handler(BaseHTTPRequestHandler):
                 "vstop.ts": ("vstop.ts", None), "drop.ts": ("ok.ts", "drop"), "jump.ts": ("jump.ts", None),
                 "one.ts": ("ok.ts", "one"), "ok2.ts": ("ok.ts", None), "dolby.ts": ("dolby.ts", None),
                 "slow.ts": ("ok.ts", "slow"), "reject.ts": ("ok.ts", "reject")}.get(path)
+        # Schaubild-Modus: normale Sender zeigen das eigene Bild statt der Testbalken
+        if mode is not None and SHOWCASE and mode[0] == "ok.ts" and os.path.exists(os.path.join(MEDIA, "schau.ts")):
+            mode = ("schau.ts", mode[1])
         if mode is None:
             self.send_error(404)
             return
@@ -341,18 +367,21 @@ class Handler(BaseHTTPRequestHandler):
             # „added“: Film 1 ist der neueste (für „Neu hinzugefügt“), dann stündlich älter
             import time as _t
             now = int(_t.time())
-            data = [{"stream_id": i, "name": special.get(i, "Testfilm %d (2024)" % i), "stream_icon": base + "/poster/m%d.jpg" % i,
+            def fname(i):
+                if SHOWCASE: return "%s (%d)" % (SHOW_TITLES[show_idx(i)], 2008 + (i * 7) % 17)
+                return "Testfilm %d (2024)" % i
+            data = [{"stream_id": i, "name": special.get(i, fname(i)), "stream_icon": base + "/poster/m%d.jpg" % i,
                      "rating": "7.1", "container_extension": "mp4", "category_id": str(i % 6 + 1),
                      "added": str(now - i * 3600)} for i in range(1, 3001)]
             if cat: data = [d for d in data if d["category_id"] == cat]
         elif action == "get_series":
             import time as _t
             now = int(_t.time())
-            data = [{"series_id": i, "name": "Testserie %d" % i, "cover": base + "/poster/s%d.jpg" % i,
+            data = [{"series_id": i, "name": (SHOW_SERIES[(show_idx(i) + 5) % 16] if SHOWCASE else "Testserie %d" % i), "cover": base + "/poster/s%d.jpg" % i,
                      "rating": "8.0", "category_id": str(i % 6 + 1), "last_modified": str(now - i * 7200)} for i in range(1, 601)]
             if cat: data = [d for d in data if d["category_id"] == cat]
         elif action == "get_vod_info":
-            data = {"info": {"plot": "Ein Test-Film für die Anleitung: Zwei Freunde suchen einen verlorenen Schatz und erleben dabei ein großes Abenteuer.",
+            data = {"info": {"plot": "Zwei Freunde suchen einen verlorenen Schatz und erleben dabei ein großes Abenteuer.",
                              "genre": "Abenteuer, Familie", "cast": "Anna Beispiel, Max Muster", "director": "Erika Test",
                              "duration": "01:42:00", "releasedate": "2024-05-01", "rating": "7.1",
                              "youtube_trailer": "aqz-KE-bpKQ",
