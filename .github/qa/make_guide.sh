@@ -67,14 +67,16 @@ k KEYCODE_BACK 2
 start
 k KEYCODE_PROG_BLUE 2; for d in 0 0 0 0; do k KEYCODE_$d 0.5; done; sleep 2
 k KEYCODE_DPAD_DOWN 1.5; k KEYCODE_DPAD_DOWN 1.5; k KEYCODE_DPAD_RIGHT 2
-for m in "M3U-Link:playlist-m3u" "Server + Login:playlist-xtream" "Portal + MAC:playlist-stalker"; do
-  if fto "${m%%:*}" KEYCODE_DPAD_DOWN 16 || fto "${m%%:*}" KEYCODE_DPAD_RIGHT 3 || fto "${m%%:*}" KEYCODE_DPAD_UP 16; then
-    k KEYCODE_DPAD_CENTER 1.5
-    fto "Speichern und laden" KEYCODE_DPAD_DOWN 6 >/dev/null; sleep 1
-    shot "${m##*:}"
-    fto "M3U-Link" KEYCODE_DPAD_UP 8 >/dev/null
-  else log "Playlist-Formular: ${m%%:*} nicht erreicht ($(qa | grep -o 'FOCUS .*' | tail -1))"; fi
-done
+# „Portal + MAC“ wurde zuverlässig erreicht – von dort mit ◀ zu den anderen beiden Knöpfen
+# erst irgendeinen der drei Knöpfe erreichen, dann mit ▶ ganz nach rechts zu „Portal + MAC“
+onrow() { qa | grep -o "FOCUS .*" | tail -1 | grep -qE "FOCUS (M3U-Link|Server \+ Login|Portal \+ MAC)"; }
+for i in $(seq 1 18); do onrow && break; k KEYCODE_DPAD_DOWN 0.8; done
+onrow || log "Playlist-Knöpfe nicht erreicht ($(qa | grep -o 'FOCUS .*' | tail -1))"
+if onrow && fto "Portal + MAC" KEYCODE_DPAD_RIGHT 3; then
+  k KEYCODE_DPAD_CENTER 1.5; shot playlist-stalker
+  k KEYCODE_DPAD_LEFT 1; fto "Server + Login" KEYCODE_DPAD_LEFT 1 && { k KEYCODE_DPAD_CENTER 1.5; shot playlist-xtream; }
+  k KEYCODE_DPAD_LEFT 1; fto "M3U-Link" KEYCODE_DPAD_LEFT 1 && { k KEYCODE_DPAD_CENTER 1.5; shot playlist-m3u; }
+else log "Playlist-Formular nicht erreicht ($(qa | grep -o 'FOCUS .*' | tail -1))"; fi
 k KEYCODE_BACK 2
 
 # ── Entdecken (Themensuche) über das Schnellmenü
