@@ -165,6 +165,11 @@ CHAPTERS = [
             "OK, solange das Tor eingeblendet ist: Stand, Minute, Torschützen und Rote Karten – jeweils auf der Seite der Mannschaft.",
             "„Schließen“ oder Zurück, und es geht weiter mit deinem Sender.",
         ]),
+        ("skortext", "SkorText – Fußball wie früher im Videotext", [
+            "Wofür? Alle Ergebnisse, Tabellen und Spielpläne auf einen Blick – schlicht und schnell wie die alten Videotext-Seiten im Fernsehen.",
+            "Öffnen: im Menü „SkorText“ oder im Schnellmenü „Fußball“.",
+            "Er liegt als Videotext-Seite über dem laufenden Programm. Mit den Pfeiltasten und OK wählst du Ligen und Seiten, die Farbtasten springen wie im Videotext, Zurück schließt.",
+        ]),
         ("einst-fussball", "Ligen wählen und einstellen", [
             "Einstellungen → Fußball: „Spiele heute“, „SkorText“ und „Liveticker“ – jedes für sich.",
             "„Liveticker: Ligen“: hier wählst du, aus welchen Ligen Tore kommen – ab Werk die großen Ligen, dazu viele weitere europäische Ligen zum Einschalten.",
@@ -366,6 +371,11 @@ CHAPTERS_EN = [
             "OK while the goal is shown: score, minute, scorers and red cards – each on the team's side.",
             "“Close” or Back, and your channel continues.",
         ]),
+        ("skortext", "SkorText – football like the old teletext", [
+            "What for? All results, tables and fixtures at a glance – plain and fast like the old teletext pages on TV.",
+            "Open: “SkorText” in the menu or “Football” in the quick menu.",
+            "It lies as a teletext page over the running programme. Arrow keys and OK pick leagues and pages, the colour keys jump like in teletext, Back closes.",
+        ]),
         ("einst-fussball", "Choosing leagues and settings", [
             "Settings → Football: “Matches today”, “SkorText” and “Live ticker” – each on its own.",
             "“Live ticker: leagues”: choose which leagues send goals – by default the big leagues, plus many more European leagues to switch on.",
@@ -564,6 +574,11 @@ CHAPTERS_TR = [
         ("liveticker-spiel", "Maç ayrıntıları", [
             "Gol gösterilirken OK: skor, dakika, golcüler ve kırmızı kartlar – her biri kendi takımının tarafında.",
             "„Kapat“ veya Geri, ve kanalın devam eder.",
+        ]),
+        ("skortext", "SkorText – eski teletekst gibi futbol", [
+            "Ne işe yarar? Tüm sonuçlar, puan durumları ve fikstürler tek bakışta – eskiden TV'deki teletekst sayfaları gibi sade ve hızlı.",
+            "Açmak için: menüde „SkorText“ veya hızlı menüde „Futbol“.",
+            "Çalışan programın üzerinde teletekst sayfası olarak durur. Ok tuşları ve OK ile lig ve sayfa seçilir, renkli tuşlar teletekstteki gibi atlar, Geri kapatır.",
         ]),
         ("einst-fussball", "Lig seçimi ve ayarlar", [
             "Ayarlar → Futbol: „Bugünkü maçlar“, „SkorText“ ve „Canlı skor“ – her biri ayrı.",

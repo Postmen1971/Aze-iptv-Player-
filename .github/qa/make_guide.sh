@@ -102,6 +102,11 @@ sleep 6; shot fussball
 k KEYCODE_DPAD_DOWN; k KEYCODE_DPAD_DOWN; k KEYCODE_DPAD_CENTER 4; shot fussball-sender
 k KEYCODE_BACK 2; k KEYCODE_BACK 2
 
+# ── SkorText (Fußball-Videotext über dem Programm)
+start --ez aze_test_skortext true
+sleep 8; shot skortext
+k KEYCODE_BACK 2
+
 # ── Multi-View
 start --ez aze_test_multiview true
 sleep 6; shot multiview
