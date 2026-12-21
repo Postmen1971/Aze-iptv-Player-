@@ -401,13 +401,19 @@ CHAPTERS_TR = [
     ]),
 ]
 
+# ausführliche Schritt-für-Schritt-Texte (Aziz 21.12.) – ersetzen die kurzen Kapitel oben
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from guide_texts import CHAPTERS, CHAPTERS_EN, CHAPTERS_TR  # noqa: E402
+
+TOC_WORD = {"de": ("Inhalt", "nach oben"), "en": ("Contents", "back to top"), "tr": ("İçindekiler", "yukarı")}
+
 # Seiten je Sprache: Datei, Titel, Untertitel, Tasten, Kapitel, Fußzeile
 LANGS = [
-    ("de", "index.html", "Aze-IPTV – Anleitung", "Kurz und einfach erklärt, mit Bildern aus der echten App. Das Fernsehbild ist ein Test-Bild.",
+    ("de", "index.html", "Aze-IPTV – Anleitung", "Schritt für Schritt erklärt, mit Bildern aus der echten App. Tippe im Inhalt auf ein Thema.",
      "Die wichtigsten Tasten", "Tasten", KEYS, CHAPTERS, "Fragen? In der App unter Einstellungen → Hilfe gibt es auch Erklär-Videos."),
-    ("en", "en.html", "Aze IPTV – Guide", "Short and simple, with pictures from the real app. The TV picture is a test picture.",
+    ("en", "en.html", "Aze IPTV – Guide", "Explained step by step, with pictures from the real app. Tap a topic in the contents.",
      "The most important keys", "Keys", KEYS_EN, CHAPTERS_EN, "Questions? In the app under Settings → System & Info there are also explainer videos."),
-    ("tr", "tr.html", "Aze IPTV – Kılavuz", "Kısa ve basit, gerçek uygulamadan resimlerle. TV görüntüsü bir test görüntüsüdür.",
+    ("tr", "tr.html", "Aze IPTV – Kılavuz", "Adım adım anlatım, gerçek uygulamadan resimlerle. İçindekilerde bir konuya dokun.",
      "En önemli tuşlar", "Tuşlar", KEYS_TR, CHAPTERS_TR, "Sorular mı var? Uygulamada Ayarlar → Sistem ve Bilgi altında açıklama videoları da var."),
 ]
 SWITCH = '<div class="langs"><a href="index.html"{de}>Deutsch</a><a href="en.html"{en}>English</a><a href="tr.html"{tr}>Türkçe</a></div>'
@@ -416,30 +422,43 @@ def page(lang, fname, title, sub, keys_h, keys_nav, keys, chapters, tip):
     sw = SWITCH.format(**{l: (' class="on"' if l == lang else '') for l in ("de", "en", "tr")})
     out = [f'<!doctype html><html lang="{lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">',
            f'<title>{html.escape(title)}</title><style>' + CSS + LANG_CSS + '</style></head><body>',
-           f'<header>{sw}<h1>{html.escape(title)}</h1><p>{html.escape(sub)}</p></header><nav>',
-           f'<a href="#tasten">{html.escape(keys_nav)}</a>']
-    for i, (chap, _) in enumerate(chapters):
-        out.append(f'<a href="#k{i}">{html.escape(chap)}</a>')
-    out.append('</nav><main>')
+           f'<header id="oben">{sw}<h1>{html.escape(title)}</h1><p>{html.escape(sub)}</p></header>']
+    toc_h, up = TOC_WORD[lang]
+    # Inhaltsverzeichnis: jedes Kapitel mit seinen Schritten, alles zum Antippen
+    out.append(f'<nav class="toc"><h2>{html.escape(toc_h)}</h2><p class="keylink"><a href="#tasten">⌨ {html.escape(keys_h)}</a></p><ol class="chap">')
+    for i, (chap, steps) in enumerate(chapters):
+        out.append(f'<li><a href="#k{i}">{html.escape(chap)}</a><ol>' +
+                   ''.join(f'<li><a href="#s{i}-{j}">{html.escape(st)}</a></li>' for j, (_, st, _) in enumerate(steps)) + '</ol></li>')
+    out.append('</ol></nav><main>')
     out.append(f'<h2 id="tasten">{html.escape(keys_h)}</h2><table class="keys">' +
                ''.join(f'<tr><td>{html.escape(k)}</td><td>{html.escape(v)}</td></tr>' for k, v in keys) + '</table>')
     for i, (chap, steps) in enumerate(chapters):
-        out.append(f'<h2 id="k{i}">{html.escape(chap)}</h2>')
-        for img, stitle, items in steps:
+        out.append(f'<h2 id="k{i}"><span class="no">{i + 1}</span> {html.escape(chap)}</h2>')
+        for j, (img, stitle, items) in enumerate(steps):
             # Bilder in der Sprache der Seite (img/en/…), sonst die deutschen
             f = f"img/{lang}/{img}.jpg" if lang != "de" and os.path.exists(os.path.join(ROOT, f"img/{lang}/{img}.jpg")) else f"img/{img}.jpg"
             has = os.path.exists(os.path.join(ROOT, f))
-            out.append('<section class="step">')
+            out.append(f'<section class="step" id="s{i}-{j}">')
             if has:
                 cls = ' class="phone"' if img == "handy-seite" else ''
                 out.append(f'<img{cls} src="{f}" alt="{html.escape(stitle)}" loading="lazy">')
-            out.append(f'<div><h3>{html.escape(stitle)}</h3><ol>' + ''.join(f'<li>{html.escape(x)}</li>' for x in items) + '</ol></div></section>')
+            out.append(f'<div><h3><span class="no">{i + 1}.{j + 1}</span> {html.escape(stitle)}</h3><ol>' +
+                       ''.join(f'<li>{html.escape(x)}</li>' for x in items) + f'</ol><a class="up" href="#oben">↑ {html.escape(up)}</a></div></section>')
     out.append(f'<p class="tip">{html.escape(tip)}</p></main></body></html>')
     with open(os.path.join(ROOT, fname), "w", encoding="utf-8") as fh:
         fh.write("\n".join(out))
     print("Anleitung gebaut:", os.path.join(ROOT, fname))
 
 LANG_CSS = """
+.toc{max-width:980px;margin:12px auto;padding:0 16px}.toc h2{margin:10px 0}
+.toc ol.chap{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px 18px 14px 40px;margin:0}
+.toc ol.chap>li{margin:8px 0;font-weight:700}.toc ol ol{font-weight:400;padding-left:20px;margin:4px 0 10px}
+.toc a{color:var(--text);text-decoration:none;background:none;border:0;padding:0;border-radius:0;font-size:inherit;font-weight:inherit}
+.toc{display:block}.keylink{margin:0 0 10px}.keylink a{font-weight:700}.toc a:hover,.toc a:focus{color:var(--accent);text-decoration:underline}
+.toc ol ol li{margin:3px 0}.toc ol ol a{color:var(--muted)}
+.no{color:var(--accent);font-weight:800;margin-right:4px}
+.up{display:inline-block;margin-top:10px;color:var(--muted);font-size:14px;text-decoration:none}
+html{scroll-behavior:smooth}section.step,h2{scroll-margin-top:12px}
 .langs{display:flex;gap:8px;justify-content:flex-end;margin-bottom:6px}
 .langs a{color:var(--muted);text-decoration:none;border:1px solid var(--line);padding:4px 12px;border-radius:999px;font-size:14px;font-weight:600}
 .langs a.on{color:var(--text);background:var(--card);border-color:var(--accent)}

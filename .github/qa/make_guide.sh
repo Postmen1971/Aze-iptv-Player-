@@ -23,6 +23,10 @@ adb install -r "$APK" >/dev/null 2>&1 || true
 adb forward tcp:8080 tcp:8080
 
 shoot_all() {
+# ── Neuinstallation: zuerst die Sprachauswahl (Aziz 21.12.: ausführliche Anleitung)
+adb shell pm clear $PKG >/dev/null; adb logcat -c
+adb shell am start -W -n $PKG/.MainActivity --ez aze_test_langpick true >/dev/null; sleep 5
+shot sprache
 # ── Erster Start: Einstellungen „Playlists“, Handy-Eingabe
 adb shell pm clear $PKG >/dev/null; adb logcat -c
 adb shell am start -W -n $PKG/.MainActivity --es aze_test_lang "$L" >/dev/null; sleep 6
@@ -34,6 +38,15 @@ CODE=$(qa | grep -o "PHONE_CODE [0-9]*" | tail -1 | awk '{print $2}')
 [ "$L" = de ] && google-chrome --headless=new --disable-gpu --hide-scrollbars --window-size=390,780 --screenshot=/tmp/phone.png "http://127.0.0.1:8080/?c=$CODE" >/dev/null 2>&1 \
   && ffmpeg -loglevel error -y -i /tmp/phone.png -q:v 4 "$OUT/handy-seite.jpg"
 k KEYCODE_BACK 2
+# Playlist hinzufügen: M3U-Link, Server + Login (Xtream), Portal + MAC (Stalker) – je das ganze Formular zeigen
+for m in "M3U-Link:playlist-m3u" "Server + Login:playlist-xtream" "Portal + MAC:playlist-stalker"; do
+  if fto "${m%%:*}" KEYCODE_DPAD_DOWN 14 || fto "${m%%:*}" KEYCODE_DPAD_UP 14 || fto "${m%%:*}" KEYCODE_DPAD_RIGHT 3; then
+    k KEYCODE_DPAD_CENTER 1.5
+    fto "Speichern und laden" KEYCODE_DPAD_DOWN 6 >/dev/null; sleep 1
+    shot "${m##*:}"
+    fto "M3U-Link" KEYCODE_DPAD_UP 8 >/dev/null
+  fi
+done
 
 # ── Fernsehen: Bild mit Infoleiste, Senderliste, Gruppen, Menü
 start
@@ -98,6 +111,19 @@ k KEYCODE_BACK 2
 adb shell am start -S -n $PKG/.MainActivity --es aze_test_lang "$L" --es aze_test_xtream "http://10.0.2.2:8090" --ez aze_test_vod true >/dev/null
 sleep 14; shot filme
 k KEYCODE_DPAD_RIGHT 1.5; k KEYCODE_DPAD_CENTER 3; shot film-details
+k KEYCODE_BACK 2
+# Filme suchen: links ganz oben „Filme suchen“
+k KEYCODE_DPAD_LEFT 1.5
+if fto "VOD_SUCHE" KEYCODE_DPAD_UP 14; then
+  k KEYCODE_DPAD_CENTER 2.5
+  adb shell input text "Nord"; sleep 2; k KEYCODE_ENTER 3
+  shot film-suche
+  k KEYCODE_BACK 2
+fi
+# ── Serien: Liste und eine Serie mit Staffeln und Folgen
+adb shell am start -S -n $PKG/.MainActivity --es aze_test_lang "$L" --es aze_test_xtream "http://10.0.2.2:8090" --ez aze_test_vod true --ez aze_test_series true >/dev/null
+sleep 14; shot serien
+k KEYCODE_DPAD_RIGHT 1.5; k KEYCODE_DPAD_CENTER 4; shot serie-details
 k KEYCODE_BACK 2
 
 }
