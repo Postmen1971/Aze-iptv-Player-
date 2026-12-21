@@ -1752,9 +1752,16 @@ class AppController(context: Context, outerScope: CoroutineScope) : de.aze.iptv.
     // (höchstens 30 Minuten danach, nur einmal).
     private val returnPrefs = context.getSharedPreferences("aze_return", Context.MODE_PRIVATE)
 
-    fun markVodReturn(ref: de.aze.iptv.data.VodRef) {
-        returnPrefs.edit().putString("ref", ref.toJson().toString()).putLong("at", System.currentTimeMillis()).apply()
+    /** [search]/[searchIdx]: kam der Film aus der Filmsuche, kommt man nach dem Neustart auch wieder in diese Suche
+     *  beim selben Film (Aziz 21.12.: „startete die Suche neu“) – bleibt nur auf dem Gerät, höchstens 30 Minuten */
+    fun markVodReturn(ref: de.aze.iptv.data.VodRef, search: String? = null, searchIdx: Int = -1) {
+        returnPrefs.edit().putString("ref", ref.toJson().toString()).putLong("at", System.currentTimeMillis())
+            .apply { if (!search.isNullOrBlank()) putString("search", search).putInt("searchIdx", searchIdx) else remove("search").remove("searchIdx") }
+            .apply()
     }
+
+    /** für VodScreen: beim Neustart wieder diese Filmsuche (Text, geöffneter Treffer) */
+    var pendingVodSearch: Pair<String, Int>? = null
 
     fun clearVodReturn() { if (returnPrefs.contains("ref")) returnPrefs.edit().clear().apply() }
 
@@ -1762,7 +1769,9 @@ class AppController(context: Context, outerScope: CoroutineScope) : de.aze.iptv.
     fun takeVodReturn(): de.aze.iptv.data.VodRef? {
         val s = returnPrefs.getString("ref", null) ?: return null
         val at = returnPrefs.getLong("at", 0)
+        pendingVodSearch = returnPrefs.getString("search", null)?.let { it to returnPrefs.getInt("searchIdx", -1) }
         clearVodReturn()
+        if (System.currentTimeMillis() - at > 30 * 60_000L) pendingVodSearch = null
         if (System.currentTimeMillis() - at > 30 * 60_000L) return null
         return runCatching { de.aze.iptv.data.VodRef.fromJson(org.json.JSONObject(s)) }.getOrNull()
     }

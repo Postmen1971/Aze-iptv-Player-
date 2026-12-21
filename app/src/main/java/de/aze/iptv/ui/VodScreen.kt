@@ -184,7 +184,21 @@ fun VodScreen(
     var trailer by remember { mutableStateOf<List<String>?>(null) }
     val vodContext = LocalContext.current
     // Stelle im Katalog merken: nach Details oder Film zurück wieder in derselben Kategorie beim selben Eintrag landen
-    val browseMem = remember { BrowseMemory() }
+    val browseMem = remember {
+        BrowseMemory().also { m ->
+            // nach dem Neustart (YouTube-App): war der Film aus der Filmsuche, gleich wieder in diese Suche beim selben Film
+            val ps = app.pendingVodSearch.also { app.pendingVodSearch = null }
+            val b = back
+            if (ps != null && b != null) {
+                m.srcId = b.sourceId; m.series = b.series
+                m.searching = true; m.searchText = ps.first; m.searchIdx = ps.second
+                qaLog("VOD_SUCHE_WIEDER nach Neustart")
+            }
+        }
+    }
+    /** Film aus der Suche geöffnet → beim Verlassen der App (YouTube) die Suche mit merken */
+    fun markReturn(ref: de.aze.iptv.data.VodRef) =
+        if (browseMem.searching) app.markVodReturn(ref, browseMem.searchText, browseMem.searchIdx) else app.markVodReturn(ref)
 
     if (vodSources.isEmpty()) {
         BackHandler(onBack = onBackOut)
@@ -237,7 +251,7 @@ fun VodScreen(
     val t = trailer
     if (t != null) {
         TrailerView(app, t, onClose = { trailer = null }, beforeApp = {
-            detailList?.getOrNull(detailIdx)?.let { app.markVodReturn(de.aze.iptv.data.VodRef.of(src.id, series, it)) }
+            detailList?.getOrNull(detailIdx)?.let { markReturn(de.aze.iptv.data.VodRef.of(src.id, series, it)) }
         })
         return
     }
@@ -264,7 +278,7 @@ fun VodScreen(
                 onOpenSimilar = { list, i -> detailList = list; detailIdx = i },
                 onTrailer = { ids ->
                     // auf Wunsch gleich in der YouTube-App (Einstellung), Zurück kommt hierher; sonst im Player der App
-                    if (app.trailerExternal) { app.markVodReturn(de.aze.iptv.data.VodRef.of(src.id, series, dl[idx])); freeForOtherApp(vodContext) }
+                    if (app.trailerExternal) { markReturn(de.aze.iptv.data.VodRef.of(src.id, series, dl[idx])); freeForOtherApp(vodContext) }
                     if (app.trailerExternal && de.aze.iptv.data.YouTube.openInApp(vodContext, ids.first())) qaLog("TRAILER_YOUTUBE_APP ${ids.first()} direkt")
                     else { app.clearVodReturn(); trailer = ids }
                 },

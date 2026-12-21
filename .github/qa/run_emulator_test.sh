@@ -607,6 +607,17 @@ if [ "$(count "FOCUS VOD_SUCHE")" -gt "$nf" ]; then
     qa | grep -o "FOCUS .*" | tail -1 | grep -q "^FOCUS V 1$" || fail "Suche: nach Zurück aus den Details nicht auf dem Treffer ($(qa | grep -o 'FOCUS .*' | tail -1))"
     shot "test10-suche-zurueck"
   else fail "Suche: Zurück aus den Details landet nicht wieder in der Suche ($(qa | grep -E 'VOD_SUCHSEITE|FOCUS ' | tail -3 | tr '\n' ' '))"; fi
+  # Aziz 21.12.: Film aus der Suche ansehen (Abspielen) und zurück – wieder in der Suche auf demselben Film
+  nw=$(count "VOD_SUCHSEITE wieder"); nf=$(count "FIRST_FRAME")
+  adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 3          # Details
+  adb shell input keyevent KEYCODE_DPAD_CENTER                   # Abspielen
+  for i in $(seq 1 15); do [ "$(count "FIRST_FRAME")" -gt "$nf" ] && break; sleep 1; done
+  [ "$(count "FIRST_FRAME")" -gt "$nf" ] || note "Suche" "Film aus der Suche: kein Bild (Abspielen nicht markiert?)"
+  sleep 2
+  for i in 1 2 3; do [ "$(count "VOD_SUCHSEITE wieder")" -gt "$nw" ] && break; adb shell input keyevent KEYCODE_BACK; sleep 3; done
+  if [ "$(count "VOD_SUCHSEITE wieder")" -gt "$nw" ]; then
+    qa | grep -o "FOCUS .*" | tail -1 | grep -q "^FOCUS V 1$" || fail "Suche: nach dem Film nicht auf dem Treffer ($(qa | grep -o 'FOCUS .*' | tail -1))"
+  else fail "Suche: nach dem Film aus der Suche nicht wieder in der Suche ($(qa | grep -E 'VOD_SUCHSEITE|FOCUS ' | tail -3 | tr '\n' ' '))"; fi
   nz=$(count "VOD_SUCHSEITE zu")
   adb shell input keyevent KEYCODE_BACK; sleep 2   # Suche beenden
   [ "$(count "VOD_SUCHSEITE zu")" -gt "$nz" ] || fail "Suche: zweites Zurück beendet die Suche nicht"
