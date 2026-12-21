@@ -74,6 +74,9 @@ def keep_defs(block):
 out = list(pre)
 out += [
     'log "== Kurztest: nur Tests ' + " ".join(sorted(want)) + '"',
+    # Hänger-Prüfung vergleicht mit dem Zappen aus Test 1 (Emulator ruckelt selbst) – im Kurztest fehlt Test 1,
+    # darum ein üblicher Emulator-Wert statt 0 (sonst zählt schon ein Grafik-Ruckler des Emulators als Hänger)
+    'BASE_GAP=${BASE_GAP:-1.2}',
     "# Einrichtung statt Test 0: frisch, Test-Playlist, dann normal starten",
     "adb shell pm clear $PKG >/dev/null 2>&1 || true",
     'adb shell am start -W -n $PKG/.MainActivity --ez aze_test_fresh true --es aze_test_playlist "http://10.0.2.2:8090/list.m3u" >/dev/null',
