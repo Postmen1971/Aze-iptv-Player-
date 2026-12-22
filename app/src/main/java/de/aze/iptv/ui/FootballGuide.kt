@@ -196,15 +196,16 @@ fun FootballGuide(
         )
         return
     }
+    val low = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 480
     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f))) {
         Column(
             Modifier
                 .glideIn()
                 .fillMaxHeight()
                 .fillMaxWidth(0.64f)
-                .padding(10.dp)
+                .padding(if (low) 5.dp else 10.dp)
                 .floatPanel(Tints.Green, alpha = 0.97f)
-                .padding(horizontal = 16.dp, vertical = 14.dp),
+                .padding(horizontal = if (low) 12.dp else 16.dp, vertical = if (low) 8.dp else 14.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -215,7 +216,8 @@ fun FootballGuide(
                     if (live > 0) CountPill("$live live")
                 }
             }
-            Text(Device.hint("OK = TV-Plan mit Vorschau · OK lang = Übersicht · Zurück schließt", "Spiel antippen = TV-Plan mit Vorschau · lange tippen = Übersicht · Zurück schließt"), color = Palette.TextMuted, fontSize = 13.sp)
+            // flacher Bildschirm (Handy quer): Platz für die Spiele statt für die Bedienhilfe
+            if (!low) Text(Device.hint("OK = TV-Plan mit Vorschau · OK lang = Übersicht · Zurück schließt", "Spiel antippen = TV-Plan mit Vorschau · lange tippen = Übersicht · Zurück schließt"), color = Palette.TextMuted, fontSize = 13.sp)
             if (epg.channelCount == 0) {
                 Text(
                     "Hinweis: Noch keine Programmzeitschrift geladen – ohne sie können keine Sender gefunden werden.",

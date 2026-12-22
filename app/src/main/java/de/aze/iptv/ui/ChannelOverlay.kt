@@ -405,7 +405,7 @@ fun ChannelOverlay(
                         TouchHeadButton("☰") { showGroups = true }
                         TouchHeadButton("◀") { switchGroup(-1) }
                     } else GlyphText("◀", color = Palette.TextMuted, fontSize = 12.sp)
-                    Column(modifier = Modifier.weight(1f, fill = false).padding(horizontal = 8.dp)) {
+                    Column(modifier = Modifier.weight(1f, fill = false).padding(horizontal = if (Device.isTouch) 0.dp else 8.dp)) {
                         GlyphText(
                             groupLabel(group),
                             color = Palette.Text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
@@ -419,7 +419,8 @@ fun ChannelOverlay(
                     else GlyphText("▶", color = Palette.TextMuted, fontSize = 12.sp)
                     }
                     // eigener kleiner Baustein: beim Blättern wird nur diese Zahl neu gezeichnet, nicht der ganze Kopf
-                    if (group.channels.isNotEmpty()) ListPos({ listPos }, group.channels.size)
+                    // (Handy hochkant: kein Platz – dort blieb vom Gruppennamen nur „Vi…“)
+                    if (group.channels.isNotEmpty() && !portraitList && !(Device.isTouch && olCfg.screenWidthDp < 600)) ListPos({ listPos }, group.channels.size)
                 }
             }
             Spacer(Modifier.height(4.dp))

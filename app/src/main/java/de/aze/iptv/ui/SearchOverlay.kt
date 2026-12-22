@@ -173,13 +173,13 @@ fun SearchOverlay(app: AppController, onClose: () -> Unit) {
                                 Text(
                                     nc.channel.name,
                                     color = if (focused) Palette.OnFocus else Palette.Text,
-                                    fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                                    fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold,
                                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                                 )
                                 Text(
                                     nc.channel.group,
                                     color = if (focused) Palette.OnFocus else Palette.TextMuted,
-                                    fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                    fontSize = 12.sp, lineHeight = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                                 )
                             }
                             // läuft gerade: deutlich zeigen (man bleibt ja in der Liste)

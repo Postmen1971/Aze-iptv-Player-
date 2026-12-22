@@ -1021,7 +1021,8 @@ if tap "QM Multi-View"; then
   tap "MV Bild 2" || fail "Touch: Multi-View – Bild 2 nicht antippbar"
   sleep 2; G=$(qa | grep -o "POS MV [^|]*" | grep -v "MV Bild" | head -1 | sed 's/POS //')
   if [ -n "$G" ] && tap "$G"; then
-    sleep 2; C=$(qa | grep -oE "POS MV [^|]*\|[-0-9]*\|[-0-9]*\|[0-9]+" | grep -v "MV Bild" | tail -8 | awk -F'|' '$4>=40' | head -2 | tail -1 | cut -d'|' -f1 | sed 's/POS //')
+    sleep 2; # nur Zeilen nach dem Öffnen der Gruppe („‹ Gruppen“) – die Zahl sichtbarer Zeilen hängt von der Zeilenhöhe ab
+    C=$(qa | grep -oE "POS MV [^|]*\|[-0-9]*\|[-0-9]*\|[0-9]+" | grep -v "MV Bild" | awk -F'|' '/‹ Gruppen/{n=0;next} $4>=40{z[++n]=$1} END{print z[(n>1)?2:1]}' | sed 's/POS //')
     [ -n "$C" ] && tap "$C"
   fi
   sleep 3; seen_log "MV_PICK 2" "$N" || fail "Touch: Multi-View – für Bild 2 ließ sich kein Sender wählen"
@@ -1062,11 +1063,11 @@ bar
 if tap "⚽ Heute"; then sleep 8
   if qhas "POS F 0"; then tap "F 0"; sleep 3; shot "test13-spiel"; adb shell input keyevent KEYCODE_BACK; sleep 2; fi
   # Aziz 20.12.: nach Zurück wieder beim Spiel, aus dem man kam (nicht ganz oben) – nur wenn heute genug Spiele da sind
-  if qhas "POS F 2"; then
-    nz=$(count "FUSSBALL_ZURUECK 2")
-    tap "F 2"; sleep 3; adb shell input keyevent KEYCODE_BACK
-    for i in $(seq 1 10); do [ "$(count "FUSSBALL_ZURUECK 2")" -gt "$nz" ] && break; sleep 0.5; done
-    [ "$(count "FUSSBALL_ZURUECK 2")" -gt "$nz" ] || fail "Fußball heute: nach Zurück nicht wieder beim Spiel ($(qa | grep FUSSBALL_ZURUECK | tail -1))"
+  if qhas "POS F 1"; then
+    nz=$(count "FUSSBALL_ZURUECK 1")
+    tap "F 1"; sleep 3; adb shell input keyevent KEYCODE_BACK
+    for i in $(seq 1 10); do [ "$(count "FUSSBALL_ZURUECK 1")" -gt "$nz" ] && break; sleep 0.5; done
+    [ "$(count "FUSSBALL_ZURUECK 1")" -gt "$nz" ] || fail "Fußball heute: nach Zurück nicht wieder beim Spiel ($(qa | grep FUSSBALL_ZURUECK | tail -1))"
     sleep 1
   else note "Fußball heute" "zu wenige Spiele heute – Zurück-Stelle nicht geprüft"; fi
   adb shell input keyevent KEYCODE_BACK; sleep 2
@@ -1601,6 +1602,8 @@ adb shell am start -S -n $PKG/.MainActivity --ez aze_test_listeditor true >/dev/
 if wait_for "SORT_OPEN" $((so+1)) 30 >/dev/null; then
   sleep 2
   for i in 1 2 3; do qa | grep -o "FOCUS .*" | tail -1 | grep -q "^FOCUS Alle abwählen$" && break; adb shell input keyevent KEYCODE_DPAD_UP; sleep 1; done
+  # nach einem Touch-Test war noch nichts markiert: ▲ landet dann auf „Sortieren“ – der Knopf liegt darunter
+  focus_to "Alle abwählen" KEYCODE_DPAD_DOWN 4 || true
   if qa | grep -o "FOCUS .*" | tail -1 | grep -q "^FOCUS Alle abwählen$"; then
     adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 2
     [ "$(count "SORT_ALLE_AUS")" -gt "$na" ] || fail "Alle abwählen: Knopf wirkt nicht"

@@ -223,9 +223,9 @@ fun ListEditor(
         // Kategorien-Spalte passt sich der Breite an (schmale Geräte/Hochformat: sonst blieb für die Sender kein Platz)
         val screenW = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp
         val groupW = (screenW * 0.42f).coerceIn(160.dp, 380.dp)
-        Row(Modifier.fillMaxSize().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        Row(Modifier.fillMaxSize().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(if (narrow) 8.dp else 16.dp)) {
             // ---- Kategorien ----
-            Column(Modifier.width(groupW).fillMaxHeight().floatPanel(radius = 20.dp).padding(10.dp)) {
+            Column(Modifier.width(groupW).fillMaxHeight().floatPanel(radius = 20.dp).padding(if (narrow) 5.dp else 10.dp)) {
                 Text("Kategorien (${groups.count { !it.hidden }}/${groups.size} sichtbar)", color = Palette.TextSoft, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(6.dp))
                 // Alle Kategorien auf einmal ab-/anwählen (Aziz 01.12.: wie „Alle auswählen“ bei Filmen & Serien) –
                 // z. B. alles abwählen und dann nur die gewünschten wieder anhaken. ▲ aus der ersten Kategorie.
@@ -276,7 +276,7 @@ fun ListEditor(
             Column(
                 Modifier.weight(1f).fillMaxHeight()
                     .onGloballyPositioned { c -> panelInfo = "Bildschirm ${screenW.value.toInt()} dp · Kategorien ${groupW.value.toInt()} dp · Sender-Spalte ${c.size.width} px × ${c.size.height} px" }
-                    .floatPanel(radius = 20.dp).padding(10.dp),
+                    .floatPanel(radius = 20.dp).padding(if (narrow) 5.dp else 10.dp),
             ) {
                 val g = selected
                 if (g != null) {
@@ -386,6 +386,8 @@ private fun ManageRow(
             qaName = "ROW $title",
         ) { focused ->
             val shape = RoundedCornerShape(14.dp)
+            // Handy hochkant: die Spalten sind schmal – kleiner Schalter, weniger Rand, damit der Name lesbar bleibt
+            val tiny = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 600
             Row(
                 Modifier
                     .fillMaxWidth()
@@ -397,14 +399,14 @@ private fun ManageRow(
                             else -> Modifier
                         },
                     )
-                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                    .padding(horizontal = if (tiny) 5.dp else 10.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(if (tiny) 6.dp else 10.dp),
             ) {
                 val fg = if (focused && !moving) Palette.OnFocus else if (visible) Palette.Text else Palette.TextMuted
                 // Schalter statt Häkchen (Aziz 22.12., wie in den Einstellungen)
                 if (moving) Text("⇅", color = Palette.Highlight, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
-                else MiniSwitch(visible, focused)
+                else MiniSwitch(visible, focused, small = tiny)
                 Column(Modifier.weight(1f)) {
                     Text(title, color = fg, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (subtitle.isNotEmpty()) Text(subtitle, color = if (focused && !moving) Palette.OnFocus else Palette.TextMuted, fontSize = 11.sp, maxLines = 1)

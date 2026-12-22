@@ -128,11 +128,11 @@ internal fun GroupTile(name: String, favorites: Boolean, recent: Boolean, focuse
 
 /** Schalter an/aus (statt Häkchen) */
 @Composable
-internal fun MiniSwitch(on: Boolean, focused: Boolean, modifier: Modifier = Modifier) {
+internal fun MiniSwitch(on: Boolean, focused: Boolean, modifier: Modifier = Modifier, small: Boolean = false) {
     val p by animateFloatAsState(if (on) 1f else 0f, tween(140), label = "schalter")
     val track = if (on) Palette.Highlight else Palette.Line
     val rim = focused
-    Canvas(modifier.size(36.dp, 20.dp)) {
+    Canvas(if (small) modifier.size(24.dp, 14.dp) else modifier.size(36.dp, 20.dp)) {
         val r = size.height / 2
         drawRoundRect(track.copy(alpha = if (on) 0.85f else 0.7f), cornerRadius = CornerRadius(r))
         if (rim) drawRoundRect(Color.White.copy(alpha = 0.6f), cornerRadius = CornerRadius(r), style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
