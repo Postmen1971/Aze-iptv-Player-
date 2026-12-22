@@ -25,6 +25,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
@@ -389,6 +390,8 @@ fun TvButton(
     danger: Boolean = false,
     /** Linien-Symbol vor der Aufschrift (Film-Details: Abspielen, Trailer, Vormerken …) */
     icon: LineIcon? = null,
+    /** wichtigster Knopf der Seite (Abspielen): markiert bzw. auf dem Handy immer weiß, sonst kräftig blau */
+    primary: Boolean = false,
     onClick: () -> Unit,
 ) {
     // in einem Fenster (Aziz 08.12.): Karte mit Farbschimmer + Symbol im Farbkreis, wie Schnellmenü/Startauswahl
@@ -399,7 +402,9 @@ fun TvButton(
     }
     Focusable(modifier = modifier, onClick = onClick, qaName = label.trim()) { focused ->
         val shape = RoundedCornerShape(Palette.radius + 2.dp)
+        val white = primary && (focused || Device.isTouch)
         val fg = when {
+            white -> Color(0xFF07101F)
             focused -> Palette.OnFocus
             danger -> Palette.Error
             else -> Palette.Text
@@ -409,6 +414,8 @@ fun TvButton(
                 .heightIn(min = 38.dp + Device.touchPad)
                 .then(
                     when {
+                        white -> Modifier.shadow(if (focused) 14.dp else 0.dp, shape, ambientColor = Tints.Film, spotColor = Tints.Film).background(Color.White, shape)
+                        primary -> Modifier.background(Tints.Film.copy(alpha = 0.32f), shape).border(1.5.dp, Tints.Film.copy(alpha = 0.8f), shape)
                         focused -> Modifier.focusGlow(shape)
                         selected -> Modifier
                             .background(Palette.Highlight.copy(alpha = 0.20f), shape)
@@ -423,7 +430,7 @@ fun TvButton(
         ) {
             if (icon == null) GlyphText(label, color = fg, fontSize = 14.sp, fontWeight = if (focused || selected) FontWeight.SemiBold else FontWeight.Medium)
             else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                LineIconView(icon, if (focused) fg else if (danger) Palette.Error else Palette.Accent, size = 18.dp, weight = 1.9f)
+                LineIconView(icon, if (focused || white) fg else if (danger) Palette.Error else Palette.Accent, size = 18.dp, weight = 1.9f)
                 GlyphText(label, color = fg, fontSize = 14.sp, fontWeight = if (focused || selected) FontWeight.SemiBold else FontWeight.Medium)
             }
         }

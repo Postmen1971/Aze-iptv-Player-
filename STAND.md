@@ -608,3 +608,8 @@ Wünsche: Themensuche statt Titelsuche (Beschreibung, Genre, Schlagwörter, Syno
 - Spiel-Übersicht (OK lang oder Spiel ohne TV-Plan) scrollte selbst und enthielt eine LazyColumn → Absturz. Jetzt scrollt das Fenster nur noch, wenn nur Text darin steht.
 - Regel: nie `verticalScroll` um eine `LazyColumn` ohne feste Höhe. Alle anderen Fenster geprüft: in Ordnung.
 - Test 40 prüft die Übersicht mit Sendern, ähnliche Sender und ohne Sender (feste Spiele vom Test-Server).
+
+## 22.12. nachmittags – Optik beim Laden, Suche, Details (Aziz hat die Entwürfe mit „Ja“ freigegeben)
+- `ui/Covers.kt`: `CoverImage` für alle Kacheln (Filme, Serien, Suche, Entdecken, Ähnliche): Lichtstreifen beim Laden, 260 ms Einblenden, aus dem Speicher sofort; ohne Cover `CoverArt` (Farbe nach Titel). `CoverGlow`: Cover in 6×9 Punkten groß gezogen als Farbhintergrund der Details ohne Szenenbild (keine Unschärfe nötig).
+- `Polish.kt`: `LoadingHint` = einheitlicher Kreis mit App-Zeichen, `SearchField`/`searchGlow` = rundes, leuchtendes Suchfeld mit Trefferzahl und laufender Linie, Platzhalter in Kachelform.
+- Filmsuche: Bereich und anderer Bereich als zwei Knöpfe (`VOD_SUCHE_ANDERE`). Details: `TvButton(primary)` für Abspielen, Bewertung golden, Dauer „1 h 42 min“, größere „Ähnliche Filme“.

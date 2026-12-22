@@ -18,10 +18,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -35,7 +31,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -125,20 +120,12 @@ fun SearchOverlay(app: AppController, onClose: () -> Unit) {
                 Text("Sender suchen", color = Palette.Text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                 WindowLook(Tints.Sky) { TvButton("Schließen", onClick = onClose) }
             }
-            OutlinedTextField(
+            SearchField(
                 value = query,
                 onValueChange = { query = it },
-                singleLine = true,
-                placeholder = { Text("Name oder Nummer, z. B. trt oder 12", color = Palette.TextMuted) },
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { focusManager.moveFocus(FocusDirection.Down) }),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedTextColor = Palette.Text,
-                    unfocusedTextColor = Palette.Text,
-                    focusedBorderColor = Palette.Accent,
-                    unfocusedBorderColor = Palette.Line,
-                    cursorColor = Palette.Accent,
-                ),
+                placeholder = "Name oder Nummer, z. B. trt oder 12",
+                tint = Tints.Sky,
+                onSubmit = { focusManager.moveFocus(FocusDirection.Down) },
                 modifier = Modifier.fillMaxWidth().focusRequester(field),
             )
             Text(

@@ -228,7 +228,7 @@ internal fun MatchDetailDialog(app: AppController, start: de.aze.iptv.data.Today
         }
         val ev = events
         when {
-            ev == null && !failed -> Text("Lade Spielverlauf …", color = Palette.TextMuted, fontSize = 14.sp)
+            ev == null && !failed -> LoadingHint("Lade Spielverlauf …")
             ev == null -> Text("Spielverlauf gerade nicht abrufbar.", color = Palette.TextMuted, fontSize = 14.sp)
             ev.isEmpty() -> Text("Noch keine Tore oder Platzverweise.", color = Palette.TextMuted, fontSize = 14.sp)
             else -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {

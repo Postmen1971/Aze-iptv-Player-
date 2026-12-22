@@ -1500,7 +1500,7 @@ fun PlayerScreen(
 
         if (app.lineup.all.isEmpty()) {
             if (app.loading) {
-                Text("Senderliste wird geladen …", color = Palette.TextMuted, fontSize = 20.sp, modifier = Modifier.align(Alignment.Center).padding(32.dp))
+                LoadingHint("Senderliste wird geladen …", Modifier.align(Alignment.Center))
             } else if (active) {
                 // Noch keine Playlist: klare Knöpfe statt Sackgasse
                 val btn = remember { FocusRequester() }

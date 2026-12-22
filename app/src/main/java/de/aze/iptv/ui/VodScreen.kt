@@ -1733,15 +1733,7 @@ private fun PosterCard(
                     .then(if (focused) Modifier.border(2.5.dp, Color.White.copy(alpha = 0.95f), shape) else Modifier.border(1.dp, Color.White.copy(alpha = 0.08f), shape)),
             ) {
                 Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f), contentAlignment = Alignment.Center) {
-                    Text(item.name, color = Palette.TextMuted, fontSize = 12.sp, maxLines = 4, modifier = Modifier.padding(8.dp))
-                    if (item.poster != null || de.aze.iptv.data.Tmdb.enabled) {
-                        AsyncImage(
-                            model = posterRequest(LocalContext.current, item.poster, item.name, series),
-                            contentDescription = item.name,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                    }
+                    CoverImage(item.poster, item.name, series, Modifier.fillMaxSize())
                     ratingDe(item.rating)?.let { r ->
                         // Aziz 22.12.: oben rechts auf dunklem Schild – unten links verdeckte es den Titel auf dem Cover
                         GlyphText(
@@ -1807,15 +1799,7 @@ private fun PosterCard(
                     ),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(item.name, color = Palette.TextMuted, fontSize = 12.sp, maxLines = 4, modifier = Modifier.padding(8.dp))
-                if (item.poster != null || de.aze.iptv.data.Tmdb.enabled) {
-                    AsyncImage(
-                        model = posterRequest(LocalContext.current, item.poster, item.name, series),
-                        contentDescription = item.name,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                }
+                CoverImage(item.poster, item.name, series, Modifier.fillMaxSize())
                 // Laufende Nummer oben links
                 Text(
                     "$number",
@@ -2034,14 +2018,19 @@ private fun DetailView(
                 modifier = Modifier.align(Alignment.TopEnd).fillMaxWidth(if (narrow) 1f else 0.68f).fillMaxHeight(if (series) 0.68f else 0.75f),
             )
         }
+        // kein Szenenbild (Aziz 22.12.): statt Schwarz die Farben des Covers
+        val glow = i?.backdrop == null && (i != null || failed)
+        if (glow) CoverGlow(item.poster, item.name, series, Modifier.fillMaxSize().graphicsLayer { alpha = 0.62f })
         Box(
             Modifier.fillMaxSize().background(
-                Brush.horizontalGradient(0f to Palette.Ground, 0.3f to Palette.Ground, 0.5f to Palette.Ground.copy(alpha = 0.86f), 1f to Palette.Ground.copy(alpha = 0.5f)),
+                if (glow) Brush.horizontalGradient(0f to Palette.Ground.copy(alpha = 0.62f), 0.55f to Palette.Ground.copy(alpha = 0.55f), 1f to Palette.Ground.copy(alpha = 0.25f))
+                else Brush.horizontalGradient(0f to Palette.Ground, 0.3f to Palette.Ground, 0.5f to Palette.Ground.copy(alpha = 0.86f), 1f to Palette.Ground.copy(alpha = 0.5f)),
             ),
         )
         Box(
             Modifier.fillMaxSize().background(
-                Brush.verticalGradient(0f to Color.Transparent, (if (series) 0.3f else 0.42f) to Color.Transparent, (if (series) 0.62f else 0.74f) to Palette.Ground),
+                if (glow) Brush.verticalGradient(0f to Color.Transparent, 0.4f to Color.Transparent, 1f to Palette.Ground.copy(alpha = 0.92f))
+                else Brush.verticalGradient(0f to Color.Transparent, (if (series) 0.3f else 0.42f) to Color.Transparent, (if (series) 0.62f else 0.74f) to Palette.Ground),
             ),
         )
         Column(Modifier.fillMaxSize()) {
@@ -2083,7 +2072,13 @@ private fun DetailView(
                         else -> 220.dp
                     }
                     Column(Modifier.width(posterW), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                        Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(12.dp)).background(Palette.Raised)) {
+                        Box(
+                            Modifier.fillMaxWidth().aspectRatio(2f / 3f)
+                                .graphicsLayer { shadowElevation = 20.dp.toPx(); shape = RoundedCornerShape(16.dp); clip = true }
+                                .background(Palette.Raised).border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(16.dp)),
+                        ) {
+                            // das kleine Cover aus der Übersicht steht sofort da, das große legt sich darüber
+                            CoverImage(item.poster, item.name, series, Modifier.fillMaxSize())
                             if (item.poster != null) AsyncImage(model = CoverUrls.small(item.poster, 400, 600), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                         }
                         // Serie: Besetzung unter dem Cover – rechts braucht die Folgenliste den Platz
@@ -2099,12 +2094,12 @@ private fun DetailView(
                 val colMod = if (!series || compact) Modifier.weight(1f).verticalScroll(rememberScrollState()) else Modifier.weight(1f)
                 Column(colMod, verticalArrangement = Arrangement.spacedBy(if (compact) 7.dp else 10.dp)) {
                     Text(
-                        item.name, color = Palette.Text, fontSize = if (compact) 20.sp else if (series) 28.sp else 30.sp,
+                        item.name, color = Palette.Text, fontSize = if (compact) 20.sp else if (series) 30.sp else 34.sp,
                         fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                        lineHeight = if (compact) 24.sp else if (series) 32.sp else 34.sp,
+                        lineHeight = if (compact) 24.sp else if (series) 34.sp else 38.sp,
                     )
                     // Bewertungen (IMDb falls Schlüssel, die des Anbieters – meist TMDB) und Eckdaten in einer Zeile
-                    val meta = listOfNotNull(i?.year ?: item.year, i?.duration, i?.genre).filter { it.isNotBlank() }.joinToString("  ·  ")
+                    val meta = listOfNotNull(i?.year ?: item.year, i?.duration?.let { shortDuration(it) }, i?.genre).filter { it.isNotBlank() }.joinToString("  ·  ")
                     // Auflösung (Aziz 08.12.): Film – gemessen beim letzten Abspielen, sonst Anbieter, sonst Titel;
                     // Serie – die erste Folge, zu der es eine Angabe gibt
                     val res = if (!series) VideoRes.best(app.measuredRes("m:$sourceId:${item.id}"), i?.video, item.name)
@@ -2124,8 +2119,10 @@ private fun DetailView(
                             }
                         }
                         (i?.rating ?: item.rating)?.toDoubleOrNull()?.takeIf { it > 0 }?.let { r ->
-                            Box(Modifier.height(26.dp).background(Palette.Raised, RoundedCornerShape(6.dp)).padding(horizontal = 9.dp), contentAlignment = Alignment.Center) {
-                                GlyphText("★ ${String.format(java.util.Locale.GERMANY, "%.1f", r)}/10", color = Palette.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                            // Gold = Bewertung (steht IMDb schon golden daneben, bleibt diese ruhig)
+                            val gold = imdb == null
+                            Box(Modifier.height(26.dp).background(if (gold) Palette.Rating else Palette.Raised, RoundedCornerShape(8.dp)).padding(horizontal = 9.dp), contentAlignment = Alignment.Center) {
+                                GlyphText("★ ${String.format(java.util.Locale.GERMANY, "%.1f", r)}", color = if (gold) Palette.OnRating else Palette.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                             }
                         }
                         res?.let { ResBadge(it.badge, qa = "DETAIL_RES ${it.badge}") }
@@ -2143,12 +2140,12 @@ private fun DetailView(
                             modifier = Modifier.padding(top = 8.dp),
                         ) {
                             if (resume > 0) {
-                                TvButton("Weiterschauen ab ${fmtTime(resume)}", icon = LineIcon.PLAY, modifier = Modifier.focusRequester(playButton), onClick = {
+                                TvButton("Weiterschauen ab ${fmtTime(resume)}", icon = LineIcon.PLAY, primary = true, modifier = Modifier.focusRequester(playButton), onClick = {
                                     onPlay(moviePlaying(resume))
                                 })
                                 TvButton("Von vorn", onClick = { onPlay(moviePlaying(0)) })
                             } else {
-                                TvButton("Abspielen", icon = LineIcon.PLAY, modifier = Modifier.focusRequester(playButton), onClick = {
+                                TvButton("Abspielen", icon = LineIcon.PLAY, primary = true, modifier = Modifier.focusRequester(playButton), onClick = {
                                     onPlay(moviePlaying(0))
                                 })
                             }
@@ -2299,13 +2296,19 @@ private fun DetailView(
     }
 }
 
+/** „01:42:00“ → „1 h 42 min“ (in jeder Sprache gleich); alles andere bleibt, wie der Anbieter es schreibt */
+internal fun shortDuration(d: String): String {
+    val m = Regex("""(\d{1,2}):(\d{2}):\d{2}""").matchEntire(d.trim()) ?: return d
+    val h = m.groupValues[1].toInt(); val min = m.groupValues[2].toInt()
+    return when { h > 0 && min > 0 -> "$h h $min min"; h > 0 -> "$h h"; min > 0 -> "$min min"; else -> d }
+}
+
 /** „Ähnliche Filme“: kleine Cover in einer Reihe, OK öffnet die Details (Aziz 13.12.) */
 @Composable
 private fun SimilarRow(list: List<VodItem>, series: Boolean, compact: Boolean, back: String?, backFocus: FocusRequester, onOpen: (Int) -> Unit) {
-    val ctx = LocalContext.current
-    val w = if (compact) 64.dp else 76.dp
+    val w = if (compact) 72.dp else 96.dp
     Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(if (series) "Ähnliche Serien" else "Ähnliche Filme", color = Palette.TextMuted, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+        Text(if (series) "Ähnliche Serien" else "Ähnliche Filme", color = Palette.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
         val row = remember(list) { androidx.compose.foundation.lazy.LazyListState((list.indexOfFirst { it.id == back } - 1).coerceAtLeast(0)) }
         androidx.compose.foundation.lazy.LazyRow(state = row, horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 4.dp, horizontal = 2.dp)) {
             itemsIndexed(list, key = { _, v -> v.id }) { idx, v ->
@@ -2313,13 +2316,10 @@ private fun SimilarRow(list: List<VodItem>, series: Boolean, compact: Boolean, b
                     Column(Modifier.width(w), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Box(
                             Modifier.width(w).height(w * 1.5f)
-                                .then(if (focused) Modifier.focusGlow(RoundedCornerShape(8.dp), Tints.Film) else Modifier)
-                                .clip(RoundedCornerShape(8.dp)).background(Palette.Raised),
+                                .then(if (focused) Modifier.focusGlow(RoundedCornerShape(10.dp), Tints.Film).padding(2.dp) else Modifier)
+                                .clip(RoundedCornerShape(10.dp)).background(Palette.Raised),
                         ) {
-                            if (v.poster != null) coil.compose.AsyncImage(
-                                model = posterRequest(ctx, v.poster, v.name, series), contentDescription = v.name,
-                                contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize(),
-                            ) else Text(v.name, color = Palette.TextSoft, fontSize = 11.sp, maxLines = 4, modifier = Modifier.padding(4.dp))
+                            CoverImage(v.poster, v.name, series, Modifier.fillMaxSize(), small = true)
                         }
                         Text(v.name, color = if (focused) Palette.Text else Palette.TextSoft, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
@@ -3767,6 +3767,7 @@ private fun VodSearchPage(
     var otherAll by remember { mutableStateOf<List<VodItem>?>(null) }
     var otherCount by remember { mutableIntStateOf(0) }
     var all by remember { mutableStateOf<List<VodItem>?>(null) }
+    var busy by remember { mutableStateOf(false) }
     var hits by remember { mutableStateOf<List<VodItem>?>(if (mem.searchText.isBlank()) emptyList() else null) }
     val field = remember { FocusRequester() }
     val firstHit = remember { FocusRequester() }
@@ -3785,11 +3786,13 @@ private fun VodSearchPage(
         mem.searchText = text
         val a = all ?: return@LaunchedEffect
         val q = text.trim()
-        if (q.isEmpty()) { hits = emptyList(); return@LaunchedEffect }
+        if (q.isEmpty()) { hits = emptyList(); busy = false; return@LaunchedEffect }
+        busy = true   // die alten Treffer bleiben stehen, bis die neuen da sind
         kotlinx.coroutines.delay(120)   // beim schnellen Tippen nicht jeden Buchstaben einzeln rechnen
         val t0 = System.currentTimeMillis()
         val r = withContext(kotlinx.coroutines.Dispatchers.Default) { de.aze.iptv.data.VodSearch.search(a, q, { it.name }, allowed) }
         hits = r
+        busy = false
         if (loadOther != null) {
             if (otherAll == null) otherAll = runCatching { loadOther() }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrDefault(emptyList())
             val o = otherAll.orEmpty()
@@ -3825,53 +3828,52 @@ private fun VodSearchPage(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            IconDisc(LineIcon.SEARCH, tint, 40.dp)
-            androidx.compose.material3.OutlinedTextField(
+            val h = hits
+            SearchField(
                 value = text,
                 onValueChange = { text = it },
-                singleLine = true,
-                placeholder = { Text("$kind suchen – Titel eintippen", color = Palette.TextMuted) },
-                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = KeyboardType.Text, imeAction = androidx.compose.ui.text.input.ImeAction.Search),
-                keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { submit() }, onDone = { submit() }),
-                colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
-                    focusedTextColor = Palette.Text, unfocusedTextColor = Palette.Text,
-                    focusedBorderColor = tint, unfocusedBorderColor = Palette.Line, cursorColor = tint,
-                ),
+                placeholder = "$kind suchen – Titel eintippen",
+                tint = tint,
+                searching = (all == null || busy) && text.isNotBlank(),
+                count = when {
+                    text.isBlank() -> ""
+                    all == null || h == null -> "sucht …"
+                    h.isEmpty() -> "keine Treffer"
+                    h.size == 1 -> "1 Treffer"
+                    else -> "${"%,d".format(java.util.Locale.GERMANY, h.size)} Treffer"
+                },
+                onSubmit = { submit() },
                 modifier = Modifier.weight(1f).focusRequester(field).qaPos("VOD_SUCHFELD").onPreviewKeyEvent { e ->
                     val enter = e.key == Key.Enter || e.key == Key.NumPadEnter
                     if (enter && e.type == KeyEventType.KeyUp) submit()
                     enter
                 },
             )
-            val h = hits
-            Text(
-                when {
-                    all == null || (h == null && text.isNotBlank()) -> "sucht …"
-                    text.isBlank() -> ""
-                    h.isNullOrEmpty() -> "keine Treffer"
-                    h.size == 1 -> "1 Treffer"
-                    else -> "${"%,d".format(java.util.Locale.GERMANY, h.size)} Treffer"
-                },
-                color = Palette.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
-            )
         }
-        GlyphText(
+        if (text.isBlank()) GlyphText(
             Device.hint("▼ zu den Covern · OK = Details · Zurück = Suche beenden", "Cover antippen = Details · Zurück = Suche beenden"),
-            color = Palette.TextMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp, bottom = 8.dp, start = 52.dp),
-        )
-        if (otherCount > 0 && text.isNotBlank()) {
-            Focusable(modifier = Modifier.padding(start = 52.dp, bottom = 8.dp), qaName = "VOD_SUCHE_ANDERE", onClick = { onOther(text.trim()) }) { focused ->
-                Row(
-                    Modifier
-                        .then(if (focused) Modifier.focusGlow(RoundedCornerShape(20.dp), Tints.Series) else Modifier.background(Palette.Highlight.copy(alpha = 0.08f), RoundedCornerShape(20.dp)))
-                        .padding(horizontal = 14.dp, vertical = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    LineIconView(if (otherKind == "Serien") LineIcon.SERIES else LineIcon.MOVIE, if (focused) Palette.OnFocus else Tints.Series, size = 15.dp, modifier = Modifier.padding(end = 8.dp))
-                    Text(
-                        "Auch in $otherKind: ${"%,d".format(java.util.Locale.GERMANY, otherCount)} Treffer  ›",
-                        color = if (focused) Palette.OnFocus else Palette.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
-                    )
+            color = Palette.TextMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp, bottom = 8.dp, start = 22.dp),
+        ) else Row(Modifier.padding(top = 8.dp, bottom = 8.dp, start = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            // wo gesucht wird: dieser Bereich (farbig) und daneben der andere mit seinen Treffern – OK wechselt
+            Row(Modifier.background(tint, RoundedCornerShape(20.dp)).padding(horizontal = 16.dp, vertical = 7.dp), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                Text(kind, color = Palette.Ground, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Text("%,d".format(java.util.Locale.GERMANY, hits?.size ?: 0), color = Palette.Ground, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            }
+            if (otherCount > 0) {
+                val otherTint = if (series) Tints.Blue else Tints.Series
+                Focusable(qaName = "VOD_SUCHE_ANDERE", onClick = { onOther(text.trim()) }) { focused ->
+                    Row(
+                        Modifier
+                            .then(
+                                if (focused) Modifier.focusGlow(RoundedCornerShape(20.dp), otherTint)
+                                else Modifier.background(otherTint.copy(alpha = 0.18f), RoundedCornerShape(20.dp)).border(1.dp, otherTint.copy(alpha = 0.4f), RoundedCornerShape(20.dp)),
+                            )
+                            .padding(horizontal = 16.dp, vertical = 7.dp),
+                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                    ) {
+                        Text(otherKind, color = Palette.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                        Text("${"%,d".format(java.util.Locale.GERMANY, otherCount)}  ›", color = Palette.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    }
                 }
             }
         }

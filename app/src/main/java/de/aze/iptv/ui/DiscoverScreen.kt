@@ -199,9 +199,10 @@ fun DiscoverScreen(app: AppController, onOpenRef: (de.aze.iptv.data.VodRef) -> U
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedTextColor = Palette.Text, unfocusedTextColor = Palette.Text,
                         focusedBorderColor = Palette.Accent, unfocusedBorderColor = Palette.Line, cursorColor = Palette.Accent,
+                        focusedContainerColor = Palette.PanelDark, unfocusedContainerColor = Palette.PanelDark,
                     ),
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.weight(1f).focusRequester(field)
+                    shape = RoundedCornerShape(28.dp),
+                    modifier = Modifier.weight(1f).searchGlow(fieldFocused, Palette.Accent).focusRequester(field)
                         .onFocusChanged { fieldFocused = it.isFocused; if (it.isFocused) qaLog("DISCOVERY_FELD fokus") }
                         // ▼ aus dem Suchfeld: in die erste Reihe (nicht irgendwohin nach Lage)
                         .onPreviewKeyEvent { ev ->
@@ -426,7 +427,6 @@ private fun MoreCard(rest: Int, modifier: Modifier = Modifier, onFocused: () -> 
 @Composable
 private fun HitCard(h: Discovery.Hit, modifier: Modifier = Modifier, onFocused: () -> Unit = {}, onClick: () -> Unit) {
     val e = h.e
-    val ctx = LocalContext.current
     val shape = RoundedCornerShape(12.dp)
     val tint = when (e.kind) { Discovery.TV -> Tints.Live; Discovery.FILM -> Tints.Film; else -> Tints.Series }
     Focusable(modifier = modifier, onClick = onClick, onFocus = onFocused, qaName = if (de.aze.iptv.BuildConfig.TEST_HOOKS) "DH ${e.title}" else null) { focused ->
@@ -456,11 +456,7 @@ private fun HitCard(h: Discovery.Hit, modifier: Modifier = Modifier, onFocused: 
                 contentAlignment = Alignment.Center,
             ) {
                 Box(Modifier.fillMaxSize().padding(if (focused) 2.dp else 0.dp).clip(shape).background(Palette.Raised), contentAlignment = Alignment.Center) {
-                    LineIconView(LineIcon.MOVIE, Palette.TextMuted, size = 26.dp)
-                    if (e.cover != null || de.aze.iptv.data.Tmdb.enabled) coil.compose.AsyncImage(
-                        model = posterRequest(ctx, e.cover, e.title, e.kind == Discovery.SERIE), contentDescription = e.title,
-                        contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(),
-                    )
+                    CoverImage(e.cover, e.title, e.kind == Discovery.SERIE, Modifier.fillMaxSize())
                 }
                 PercentBadge(h.m.percent, Modifier.align(Alignment.TopEnd).padding(7.dp))
             }

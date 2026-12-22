@@ -193,7 +193,7 @@ fun EpgMapDialog(app: AppController, channel: Channel, onClose: () -> Unit) {
             }
             when {
                 catalog == null || (loading && catalog.isNullOrEmpty()) ->
-                    Text("EPG-Sender werden geladen …", color = Palette.TextMuted, fontSize = 14.sp)
+                    LoadingHint("EPG-Sender werden geladen …")
                 catalog.isNullOrEmpty() ->
                     Text("Keine EPG-Quelle geladen. Unter Einstellungen → Live-TV (mit „Erweiterte Einstellungen“) eine Quelle hinzufügen.", color = Palette.TextMuted, fontSize = 14.sp)
                 shown.isEmpty() ->

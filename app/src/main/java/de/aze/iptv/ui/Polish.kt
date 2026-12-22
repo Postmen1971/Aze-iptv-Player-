@@ -8,6 +8,8 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -125,26 +127,98 @@ internal fun PlaylistHeadRow(
     }
 }
 
-/** Ruhige Ladeanzeige: drei sanft pulsierende Punkte und ein kurzer Text (statt nur „Lade …“). */
+/**
+ * Ladeanzeige, überall gleich (Aziz 22.12., passend zum Kreis beim Trailer): umlaufender Bogen, in der Mitte das
+ * Zeichen der App, darunter der Text – waagrecht mittig. Der Kreis kommt erst nach 0,2 s (kein Aufblitzen).
+ */
 @Composable
 internal fun LoadingHint(text: String, modifier: Modifier = Modifier) {
     val t = rememberInfiniteTransition(label = "laden")
-    Row(
-        modifier.padding(vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    val turn = t.animateFloat(0f, 360f, infiniteRepeatable(tween(1300, easing = androidx.compose.animation.core.LinearEasing)), label = "bogen")
+    val a = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { a.animateTo(1f, tween(220, delayMillis = 200)) }
+    Column(
+        modifier.fillMaxWidth().padding(vertical = 14.dp).graphicsLayer { alpha = a.value },
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            repeat(3) { i ->
-                val a = t.animateFloat(
-                    0.25f, 1f,
-                    infiniteRepeatable(tween(520), RepeatMode.Reverse, initialStartOffset = StartOffset(i * 170)),
-                    label = "p$i",
-                )
-                Box(Modifier.size(6.dp).graphicsLayer { alpha = a.value }.background(Palette.Highlight, CircleShape))
+        Box(Modifier.size(60.dp), contentAlignment = Alignment.Center) {
+            androidx.compose.foundation.Canvas(Modifier.size(60.dp)) {
+                val w = 3.5.dp.toPx(); val inset = w * 1.6f
+                val tl = androidx.compose.ui.geometry.Offset(inset, inset)
+                val s = androidx.compose.ui.geometry.Size(size.width - inset * 2, size.height - inset * 2)
+                val round = androidx.compose.ui.graphics.drawscope.Stroke(width = w, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                drawCircle(Palette.PanelDark.copy(alpha = 0.75f))
+                drawArc(Palette.Raised, 0f, 360f, false, tl, s, style = androidx.compose.ui.graphics.drawscope.Stroke(width = w))
+                drawArc(Tints.Series.copy(alpha = 0.55f), turn.value - 150f, 70f, false, tl, s, style = round)
+                drawArc(Tints.Sky, turn.value - 90f, 70f, false, tl, s, style = round)
             }
+            AzeLogo(26.dp)
         }
-        Text(text, color = Palette.TextMuted, fontSize = 14.sp)
+        Text(text, color = Palette.TextSoft, fontSize = 14.sp, textAlign = TextAlign.Center)
+    }
+}
+
+/** Leuchten um ein Suchfeld, solange man darin schreibt (die Fläche des Felds muss deckend sein) */
+@Composable
+internal fun Modifier.searchGlow(on: Boolean, tint: Color): Modifier {
+    val g by androidx.compose.animation.core.animateFloatAsState(if (on) 1f else 0f, tween(180), label = "suchglow")
+    return this.graphicsLayer {
+        shadowElevation = 16.dp.toPx() * g; shape = RoundedCornerShape(28.dp); clip = false
+        ambientShadowColor = tint; spotShadowColor = tint
+    }
+}
+
+/**
+ * Suchfeld im Aze-Look (Entwurf „2-Suche“, Aziz 22.12.): rund, leuchtet beim Schreiben, Lupe links, Trefferzahl rechts,
+ * unten läuft eine feine Linie, solange gesucht wird (erscheint weich – bei schnellen Suchen sieht man sie kaum).
+ */
+@Composable
+internal fun SearchField(
+    value: String, onValueChange: (String) -> Unit, placeholder: String, tint: Color, onSubmit: () -> Unit,
+    modifier: Modifier = Modifier, searching: Boolean = false, count: String = "",
+) {
+    var focused by remember { mutableStateOf(false) }
+    Box(modifier.onFocusChanged { focused = it.hasFocus }) {
+        androidx.compose.material3.OutlinedTextField(
+            value = value, onValueChange = onValueChange, singleLine = true,
+            textStyle = androidx.compose.ui.text.TextStyle(fontSize = 18.sp, color = Palette.Text),
+            placeholder = { Text(placeholder, color = Palette.TextMuted, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            leadingIcon = { LineIconView(LineIcon.SEARCH, if (focused) tint else Palette.TextMuted, size = 22.dp, weight = 2f, modifier = Modifier.padding(start = 6.dp)) },
+            trailingIcon = if (count.isEmpty()) null else ({
+                Text(
+                    count, color = Palette.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                    modifier = Modifier.padding(horizontal = 10.dp).background(tint.copy(alpha = 0.2f), RoundedCornerShape(16.dp)).padding(horizontal = 12.dp, vertical = 6.dp),
+                )
+            }),
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search),
+            keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { onSubmit() }, onDone = { onSubmit() }),
+            colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+                focusedTextColor = Palette.Text, unfocusedTextColor = Palette.Text,
+                focusedBorderColor = tint, unfocusedBorderColor = Palette.Line, cursorColor = tint,
+                focusedContainerColor = Palette.PanelDark, unfocusedContainerColor = Palette.PanelDark,
+            ),
+            shape = RoundedCornerShape(28.dp),
+            modifier = Modifier.fillMaxWidth().searchGlow(focused, tint),
+        )
+        SearchLine(searching, tint, Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 30.dp).height(2.dp))
+    }
+}
+
+/** feine Linie, die beim Suchen hin und her läuft */
+@Composable
+private fun SearchLine(on: Boolean, tint: Color, modifier: Modifier) {
+    val a by androidx.compose.animation.core.animateFloatAsState(if (on) 1f else 0f, tween(if (on) 350 else 150), label = "suchlinie")
+    if (a <= 0f) return
+    val t = rememberInfiniteTransition(label = "suche")
+    val x = t.animateFloat(0f, 1f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "x")
+    androidx.compose.foundation.Canvas(modifier) {
+        val w = size.width * 0.35f
+        val left = (size.width - w) * x.value
+        drawRect(
+            androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Color.Transparent, tint, Color.Transparent), startX = left, endX = left + w),
+            topLeft = androidx.compose.ui.geometry.Offset(left, 0f), size = androidx.compose.ui.geometry.Size(w, size.height), alpha = a,
+        )
     }
 }
 
@@ -176,9 +250,8 @@ internal fun EmptyHint(
 /** Platzhalter in Covergröße, solange eine Kategorie lädt – sie füllen sich danach mit den Bildern. */
 @Composable
 internal fun PosterPlaceholders(cellWidth: Dp?, tvLook: Boolean, modifier: Modifier = Modifier) {
-    val t = rememberInfiniteTransition(label = "platz")
-    val a = t.animateFloat(0.45f, 0.85f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "a")
-    val shape = RoundedCornerShape(Palette.radius)
+    // dieselbe Form wie die Kacheln, darüber zieht ein Lichtstreifen (Entwurf „1-Laden“, Aziz 22.12.)
+    val shape = RoundedCornerShape(12.dp)
     LazyVerticalGrid(
         columns = if (cellWidth != null) GridCells.FixedSize(cellWidth) else GridCells.Adaptive(100.dp),
         horizontalArrangement = Arrangement.spacedBy(if (tvLook) 12.dp else 8.dp),
@@ -186,13 +259,14 @@ internal fun PosterPlaceholders(cellWidth: Dp?, tvLook: Boolean, modifier: Modif
         contentPadding = if (tvLook) androidx.compose.foundation.layout.PaddingValues(top = 6.dp, start = 4.dp, end = 4.dp)
             else androidx.compose.foundation.layout.PaddingValues(0.dp),
         userScrollEnabled = false,
-        modifier = modifier.graphicsLayer { alpha = a.value },
+        modifier = modifier,
     ) {
-        items(14) {
-            Column {
-                Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).background(Palette.Panel, shape))
-                Spacer(Modifier.height(6.dp))
-                Box(Modifier.fillMaxWidth(0.7f).height(9.dp).background(Palette.Panel, RoundedCornerShape(4.dp)))
+        items(27) {
+            Column(Modifier.clip(shape).background(Palette.Panel).lightSweep().border(1.dp, Color.White.copy(alpha = 0.06f), shape)) {
+                Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).background(Palette.Raised.copy(alpha = 0.55f)))
+                Box(Modifier.fillMaxWidth().height(28.dp).padding(horizontal = 8.dp), contentAlignment = Alignment.CenterStart) {
+                    Box(Modifier.fillMaxWidth(0.7f).height(8.dp).background(Palette.Raised, RoundedCornerShape(4.dp)))
+                }
             }
         }
     }
