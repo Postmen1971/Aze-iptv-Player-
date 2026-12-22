@@ -73,6 +73,8 @@ fun DiscoverScreen(app: AppController, onOpenRef: (de.aze.iptv.data.VodRef) -> U
     // wofür die angezeigten Treffer gelten – nach dem Zurückkommen nicht neu suchen, auch nicht, wenn das Verzeichnis
     // neu eingelesen wird (z. B. Programmzeitschrift aktualisiert, Emulator-Test 16.12.)
     val searchedFor = remember { arrayOf<Pair<String, Boolean>?>(saved?.let { it.query to app.discoverAdult }) }
+    /** Internet-Suche zu den angezeigten Treffern fertig? (beim Öffnen eines Films abgebrochen → danach weitersuchen) */
+    val onlineDone = remember { booleanArrayOf(saved?.onlineDone ?: true) }
     val listState = remember { androidx.compose.foundation.lazy.LazyListState(saved?.listIndex ?: 0, saved?.listOffset ?: 0) }
     val rowStates = remember { HashMap<String, androidx.compose.foundation.lazy.LazyListState>() }
     fun rowState(title: String) = rowStates.getOrPut(title) {
@@ -147,19 +149,23 @@ fun DiscoverScreen(app: AppController, onOpenRef: (de.aze.iptv.data.VodRef) -> U
     LaunchedEffect(asked, entries, adult) {
         val e = entries ?: return@LaunchedEffect
         if (asked.length < 2) { groups = null; return@LaunchedEffect }
-        if (searchedFor[0] == (asked to adult) && groups != null) return@LaunchedEffect
+        val same = searchedFor[0] == (asked to adult) && groups != null
+        if (same && onlineDone[0]) return@LaunchedEffect
+        val g = if (same) groups!! else Discovery.search(e, asked, adult)
         searchedFor[0] = asked to adult
-        val g = Discovery.search(e, asked, adult)
+        onlineDone[0] = false
         groups = g
         dLog("DISCOVERY_SUCHE „$asked“: " + g.joinToString(" | ") { it.title + " " + it.hits.size })
         // dazu live im Internet (TMDB-Schlagwörter) – wie die HTML-Themensuche; im Test-Build nicht (kein Netz verlassen)
         if (de.aze.iptv.data.Tmdb.enabled && !de.aze.iptv.BuildConfig.TEST_HOOKS) {
             online = true
-            val live = runCatching { de.aze.iptv.data.TmdbTopics.find(asked, adult) }
-                .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull()
+            val live = runCatching {
+                de.aze.iptv.data.TmdbTopics.find(asked, adult) { first -> groups = Discovery.withLive(groups ?: g, e, first, adult) }
+            }.onFailure { online = false; if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull()
             online = false
-            if (live != null) { groups = Discovery.withLive(g, e, live, adult); qaLog("DISCOVERY_INTERNET ${live.titles.size}") }
+            if (live != null) { groups = Discovery.withLive(groups ?: g, e, live, adult); qaLog("DISCOVERY_INTERNET ${live.titles.size}") }
         }
+        onlineDone[0] = true
     }
 
     // Zurück schließt mit EINEM Druck (Aziz 16.12.) – sonst nahm Compose den ersten Druck nur zum Verlassen der Markierung
@@ -267,7 +273,7 @@ fun DiscoverScreen(app: AppController, onOpenRef: (de.aze.iptv.data.VodRef) -> U
                                     if (h.e.ref != null) Discovery.saved = Discovery.Saved(
                                         query, g, shown.toMap(), listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset,
                                         rowStates.mapValues { (_, st) -> st.firstVisibleItemIndex to st.firstVisibleItemScrollOffset },
-                                        grp.title, Discovery.hitKey(h),
+                                        grp.title, Discovery.hitKey(h), onlineDone[0],
                                     )
                                     open(app, h, onOpenRef, close)
                                 }

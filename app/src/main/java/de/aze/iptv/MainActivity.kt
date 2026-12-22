@@ -383,9 +383,18 @@ class MainActivity : ComponentActivity() {
                 var base by remember { mutableStateOf(if (screen == Screen.HOME || (screen == Screen.SETTINGS && app.startScreen == 1)) Screen.HOME else Screen.PLAYER) }
                 // Selbsttest-App: während der Zufallstasten keine Einstellungen, kein Filme/Serien, kein App-Ende
                 val blocked = { BuildConfig.SELFTEST && de.aze.iptv.selftest.SelfTest.blockNav }
+                /** Einstellungen → Downloads → „Ansehen“: Zurück aus den Details führt wieder in „Downloads“ */
+                var vodFromDownloads by remember { mutableStateOf(false) }
+                var settingsArea by remember { mutableStateOf<String?>(null) }
+                val toBase = {
+                    settingsArea = null
+                    if (base == Screen.VOD) { de.aze.iptv.ui.VodKeep.returning = true; vodSeries = de.aze.iptv.ui.VodKeep.series }
+                    screen = base
+                }
                 val openSettings = {
                     if (!blocked()) {
-                        if (screen == Screen.HOME || screen == Screen.PLAYER) base = screen
+                        // auch aus Filme & Serien: Zurück führt wieder dorthin (Aziz 22.12.)
+                        if (screen == Screen.HOME || screen == Screen.PLAYER || screen == Screen.VOD) base = screen
                         screen = if (app.pinEnabled) Screen.PIN else Screen.SETTINGS
                     }
                 }
@@ -452,6 +461,7 @@ class MainActivity : ComponentActivity() {
                             onOpenSettings = openSettings,
                             onOpenVod = { series ->
                                 if (!blocked()) {
+                                    vodFromDownloads = false
                                     vodSeries = series
                                     screen = Screen.VOD
                                 }
@@ -465,16 +475,17 @@ class MainActivity : ComponentActivity() {
                         Screen.HOME -> StartChooser(
                             app,
                             onLive = { base = Screen.PLAYER; screen = Screen.PLAYER },
-                            onVod = { series -> if (!blocked()) { vodSeries = series; screen = Screen.VOD } },
+                            onVod = { series -> if (!blocked()) { vodFromDownloads = false; vodSeries = series; screen = Screen.VOD } },
                             onSettings = openSettings,
                             onQuit = { finish() },
                         )
                         Screen.VOD -> VodScreen(
                             app, startWithSeries = vodSeries, onExit = { base = Screen.PLAYER; screen = Screen.PLAYER }, onOpenSettings = openSettings,
-                            onFootball = { app.pendingFootball = true; base = Screen.PLAYER; screen = Screen.PLAYER },
-                            onSkorText = { app.pendingSkor = true; base = Screen.PLAYER; screen = Screen.PLAYER },
+                            onFootball = { app.backToVod = true; app.pendingFootball = true; base = Screen.PLAYER; screen = Screen.PLAYER },
+                            onSkorText = { app.backToVod = true; app.pendingSkor = true; base = Screen.PLAYER; screen = Screen.PLAYER },
                             onQuit = { finish() },
                             onBackOut = goHome ?: { screen = Screen.PLAYER },
+                            onFirstBack = if (vodFromDownloads) ({ vodFromDownloads = false; settingsArea = "Downloads"; screen = Screen.SETTINGS }) else null,
                         )
                         Screen.PIN -> CoverLayer {
                             PinScreen(
@@ -485,14 +496,16 @@ class MainActivity : ComponentActivity() {
                                     if (ok) screen = Screen.SETTINGS
                                     ok
                                 },
-                                onCancel = { screen = base },
+                                onCancel = toBase,
                             )
                         }
                         Screen.SETTINGS -> CoverLayer {
                             SettingsScreen(
-                                app, onClose = { screen = base },
+                                app, onClose = toBase, startArea = settingsArea,
+                                // „Fernsehen“ meint das Fernsehen, auch wenn man aus Filme & Serien kam
+                                onTv = { if (base == Screen.VOD) { base = Screen.PLAYER; screen = Screen.PLAYER } else toBase() },
                                 // Einstellungen → Downloads → „Ansehen“: Details des Films bzw. der Serie öffnen
-                                onOpenVod = { ref -> app.pendingVodReturn = ref; vodSeries = ref.series; screen = Screen.VOD },
+                                onOpenVod = { ref -> vodFromDownloads = true; app.pendingVodReturn = ref; vodSeries = ref.series; screen = Screen.VOD },
                             )
                         }
                     }

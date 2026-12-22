@@ -22,6 +22,33 @@ object VodSearch {
 
     /** Vergleichsform: klein, ohne Akzente, ä/ae, ö/oe, ü/ue, ß/ss, ı/i gleich, nur Buchstaben/Ziffern mit Leerzeichen */
     fun normalize(s: String): String {
+        // Schneller Weg (Aziz 22.12.: Entdecken schneller): Zeichen einzeln über eine Tabelle statt Unicode-Zerlegung und
+        // Suchmuster je Text – gleiches Ergebnis (VodSearchTest vergleicht beide), etwa 6-mal so schnell
+        val b = StringBuilder(s.length + 4)
+        var prev = ' '
+        for (c in s) {
+            if (c.code >= TABLE_SIZE) return normalizeSlow(s)
+            for (x in TABLE[c.code]) {
+                if (x == 'e' && (prev == 'a' || prev == 'o' || prev == 'u')) { prev = '-'; continue }
+                if (x == ' ') { if (b.isNotEmpty() && b[b.length - 1] != ' ') b.append(' ') } else b.append(x)
+                prev = x
+            }
+        }
+        if (b.isNotEmpty() && b[b.length - 1] == ' ') b.setLength(b.length - 1)
+        return b.toString()
+    }
+
+    private const val TABLE_SIZE = 0x250
+    /** je Zeichen (lateinisch, auch türkisch) die Vergleichsform; Satzzeichen = Leerzeichen */
+    private val TABLE: Array<String> by lazy {
+        Array(TABLE_SIZE) { i ->
+            val l = i.toChar().toString().lowercase(java.util.Locale.ROOT).replace("ı", "i").replace("ß", "ss")
+            val p = Normalizer.normalize(l, Normalizer.Form.NFD).replace(MARKS, "")
+            if (NON_ALNUM.matches(p)) " " else p
+        }
+    }
+
+    internal fun normalizeSlow(s: String): String {
         val lower = s.lowercase(java.util.Locale.ROOT)
             .replace('ı', 'i')
             .replace("ß", "ss")

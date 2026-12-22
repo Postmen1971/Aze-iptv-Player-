@@ -724,6 +724,15 @@ fun PlayerScreen(
     // aus „Fußball heute“ im Menü der Filme: hier öffnen
     LaunchedEffect(app.pendingDiscover) { if (app.pendingDiscover) { app.pendingDiscover = false; discover = true } }
     LaunchedEffect(app.pendingFootball) { if (app.pendingFootball) { app.pendingFootball = false; football = true } }
+    // aus Filme & Serien gekommen: nach dem Schließen wieder dorthin (nicht, wenn man einen Sender gewählt hat)
+    val sideOpen = remember { booleanArrayOf(false) }
+    LaunchedEffect(football, teletext) {
+        if (football || teletext) sideOpen[0] = true
+        else if (sideOpen[0]) {
+            sideOpen[0] = false
+            if (app.backToVod) { app.backToVod = false; VodKeep.returning = true; onOpenVod(VodKeep.series) }
+        }
+    }
     LaunchedEffect(app.pendingSkor) { if (app.pendingSkor) { app.pendingSkor = false; teletext = true; skorLoading = teletextWeb == null } }
     LaunchedEffect(Unit) { if (app.testSkorText) { app.testSkorText = false; delay(3_000); teletext = true; skorLoading = true } }
     // Versteckter Videotext rechnet nicht weiter im Hintergrund – bleibt aber 10 Minuten bereit (zweites Öffnen sofort)
@@ -1668,7 +1677,7 @@ fun PlayerScreen(
         if (football) {
             FootballGuide(
                 app = app, onClose = { football = false },
-                onWatch = { title, list -> matchZap = title to list },
+                onWatch = { title, list -> app.backToVod = false; matchZap = title to list },
                 onPreview = { footballPreview = it },
             )
         }

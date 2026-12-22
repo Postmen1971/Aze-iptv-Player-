@@ -58,7 +58,7 @@ for d in 0 0 0 0; do k KEYCODE_$d 0.5; done
 sleep 2; shot einst-start
 i=0
 # Reihenfolge wie in der App seit 16.12. (Gruppen: Inhalte · Bedienung & Anzeige · Sicherheit & System; Downloads nur mit Downloads)
-for n in suchen playlists listen live-tv filme-serien fussball startbereich fernbedienung bild-ton aussehen pin-kinderschutz sichern system; do
+for n in suchen playlists listen live-tv filme-serien downloads fussball startbereich fernbedienung bild-ton aussehen pin-kinderschutz sichern system; do
   k KEYCODE_DPAD_DOWN 1.8; shot "einst-$n"
 done
 k KEYCODE_BACK 2

@@ -2001,6 +2001,8 @@ class AppController(context: Context, outerScope: CoroutineScope) : de.aze.iptv.
     /** Test: gleich mit den Einstellungen starten (ohne PIN) */
     var testOpenSettings = false
     /** „Fußball heute“ aus dem Menü der Filme gewählt → im Fernsehen öffnen */
+    /** „Fußball heute“ bzw. SkorText aus Filme & Serien geöffnet: Schließen führt dorthin zurück (außer man schaltet um) */
+    var backToVod = false
     var pendingFootball by mutableStateOf(false)
     /** Aziz 15.12.: aus Entdecken einen Film geöffnet → Zurück führt wieder zu Entdecken mit derselben Suche (nur im Speicher) */
     var discoverBack: String? = null

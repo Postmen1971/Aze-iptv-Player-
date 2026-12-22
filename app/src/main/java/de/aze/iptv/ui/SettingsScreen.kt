@@ -80,25 +80,27 @@ import java.util.UUID
 private val intervals = listOf(0 to "Nur manuell", 24 to "24 Std.", 48 to "48 Std.", 72 to "72 Std.", 336 to "2 Wochen")
 
 @Composable
-fun SettingsScreen(app: AppController, onClose: () -> Unit, onOpenVod: (de.aze.iptv.data.VodRef) -> Unit = {}) {
+fun SettingsScreen(app: AppController, onClose: () -> Unit, onOpenVod: (de.aze.iptv.data.VodRef) -> Unit = {}, onTv: () -> Unit = onClose, startArea: String? = null) {
     var editingList by remember { mutableStateOf(app.testListEditor.also { app.testListEditor = false }) }
     // Gewählter Bereich – steht VOR den Unterseiten (Senderliste bearbeiten, PIN, Hilfe-Video), damit man nach
     // der Rückkehr wieder im selben Bereich landet statt ganz oben
     // Selbsttest-App: der Bereich „Selbsttest“ steht ganz oben und ist gleich gewählt
-    var cat by remember { mutableStateOf(if (BuildConfig.SELFTEST) 0 else 1) }
+    var cat by remember { mutableStateOf(startArea?.let { visibleAreas(app.expertMode, de.aze.iptv.data.Downloader.entries.isNotEmpty()).indexOf(it) }?.takeIf { it >= 0 } ?: if (BuildConfig.SELFTEST) 0 else 1) }
     // Erste Einrichtung (geöffnet ohne Playlist): sobald eine Playlist da ist, oben „Los geht's“ zeigen
     val firstSetup = remember { !app.hasAnySource }
     // Der Inhalt rechts folgt dem Fokus mit 0,1 s Verzögerung: beim schnellen Blättern durch die Bereiche wird
     // nicht jeder Bereich komplett aufgebaut (auf langsamen Sticks hakte ▲▼ dadurch). Antippen/OK zeigt sofort.
     var shownCat by remember { mutableStateOf(cat) }
     // Fokus auf „Fernsehen“: rechts statt eines Bereichs das Aze-Logo und „OK = zurück zum Fernsehen“
-    var onTv by remember { mutableStateOf(app.hasAnySource && !(BuildConfig.SELFTEST && (de.aze.iptv.selftest.SelfTest.link != null || de.aze.iptv.selftest.SelfTest.lights.isNotEmpty()))) }
+    val toTv = onTv
+    val startCat = remember { startArea?.let { visibleAreas(app.expertMode, de.aze.iptv.data.Downloader.entries.isNotEmpty()).indexOf(it) }?.takeIf { it >= 0 } }
+    var onTv by remember { mutableStateOf(startCat == null && app.hasAnySource && !(BuildConfig.SELFTEST && (de.aze.iptv.selftest.SelfTest.link != null || de.aze.iptv.selftest.SelfTest.lights.isNotEmpty()))) }
     // true = die Markierung ist in der linken Leiste. Fällt sie aus dem rechten Teil heraus (dort verschwand der
     // markierte Knopf, z. B. „Handy-Eingabe starten“ → QR-Code), landet sie von selbst links oben auf „Fernsehen“ –
     // das darf dann NICHT den Bereich schließen (sonst wurde z. B. die Handy-Eingabe sofort wieder beendet).
     var inLeft by remember { mutableStateOf(true) }
     /** true, sobald die Übersicht einmal zu sehen war – danach ist jedes Erscheinen eine Rückkehr aus einer Unterseite */
-    val visited = remember { booleanArrayOf(false) }
+    val visited = remember { booleanArrayOf(startCat != null) }
     if (editingList) {
         ListEditor(app, onClose = { editingList = false })
         return
@@ -229,7 +231,7 @@ fun SettingsScreen(app: AppController, onClose: () -> Unit, onOpenVod: (de.aze.i
                     Text("Version ${BuildConfig.VERSION_NAME}", color = Palette.TextMuted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
-            CategoryItem("Fernsehen", selected = false, icon = LineIcon.TV, tint = Tints.Live, value = "zurück zum Bild", modifier = Modifier.focusRequester(firstFocus), onFocus = { if (inLeft && app.hasAnySource) onTv = true; inLeft = true }, onClick = onClose)
+            CategoryItem("Fernsehen", selected = false, icon = LineIcon.TV, tint = Tints.Live, value = "zurück zum Bild", modifier = Modifier.focusRequester(firstFocus), onFocus = { if (inLeft && app.hasAnySource) onTv = true; inLeft = true }, onClick = toTv)
             cats.forEachIndexed { i, name ->
                 AREA_GROUP_START[name]?.let { g ->
                     Text(
@@ -505,12 +507,14 @@ private fun Section(title: String, startOpen: Boolean = false, keepOpen: Boolean
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(Space.S),
             ) {
-                Text(title, color = Palette.Text, fontSize = Type.Heading, fontWeight = Type.Strong, modifier = Modifier.weight(1f, fill = false))
-                if (mark) Text(
-                    "Erweitert", color = Palette.TextSoft, fontSize = Type.Small,
-                    modifier = Modifier.background(Palette.Text.copy(alpha = 0.10f), RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 2.dp),
-                )
-                Spacer(Modifier.weight(1f))
+                // Titel und Schild nehmen den ganzen Platz – der Pfeil steht damit in jeder Karte ganz rechts (vorher mittendrin)
+                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.S)) {
+                    Text(title, color = Palette.Text, fontSize = Type.Heading, fontWeight = Type.Strong, modifier = Modifier.weight(1f, fill = false))
+                    if (mark) Text(
+                        "Erweitert", color = Palette.TextSoft, fontSize = Type.Small,
+                        modifier = Modifier.background(Palette.Text.copy(alpha = 0.10f), RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 2.dp),
+                    )
+                }
                 LineIconView(if (shown) LineIcon.UP else LineIcon.DOWN, if (focused) Palette.Text else Palette.TextMuted, size = 16.dp, weight = 2f)
             }
         }

@@ -57,4 +57,14 @@ class VodSearchTest {
         // kein Kürzel: bleibt
         assertEquals("Matrix - Reloaded", VodSearch.clean("Matrix - Reloaded"))
     }
+
+    /** Der schnelle Weg muss genau dasselbe liefern wie der gründliche (Aziz 22.12.) */
+    @org.junit.Test fun schnelleVergleichsformGleich() {
+        val r = java.util.Random(3)
+        val al = "aeouAEOUäöüÄÖÜßıİşŞğçéñ xyz-|()[]12½²æœ'’\u0301"
+        repeat(100_000) {
+            val s = buildString { repeat(r.nextInt(12)) { append(if (r.nextInt(12) == 0) r.nextInt(0x250).toChar() else al[r.nextInt(al.length)]) } }
+            org.junit.Assert.assertEquals(s, VodSearch.normalizeSlow(s), VodSearch.normalize(s))
+        }
+    }
 }

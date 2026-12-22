@@ -650,6 +650,17 @@ if [ "$(count "FOCUS VOD_SUCHE")" -gt "$nf" ]; then
 else
   fail "Filme-Suche: Suchzeile über den Kategorien nicht erreichbar ($(qa | grep -E 'FOCUS ' | tail -2 | tr '\n' ' '))"
 fi
+# Aziz 22.12.: Filme → Einstellungen → Zurück = wieder in Filme (nicht im Fernsehen)
+nk=$(count "VOD_STELLE_WIEDER")
+for i in 1 2 3; do qa | grep -o "FOCUS .*" | tail -1 | grep -q "^FOCUS M " && break; adb shell input keyevent KEYCODE_BACK; sleep 1.5; done
+if focus_to "M Einstellungen" KEYCODE_DPAD_DOWN 12; then
+  adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 2.5
+  if ! qhas -F "SET_PANE"; then for d in 0 0 0 0; do adb shell input keyevent KEYCODE_$d; sleep 0.4; done; sleep 2; fi
+  adb shell input keyevent KEYCODE_BACK
+  for i in $(seq 1 10); do [ "$(count "VOD_STELLE_WIEDER")" -gt "$nk" ] && break; sleep 0.5; done
+  [ "$(count "VOD_STELLE_WIEDER")" -gt "$nk" ] || fail "Filme → Einstellungen → Zurück landet nicht wieder in Filme ($(qa | grep -E 'SET_|FOCUS ' | tail -3 | tr '\n' ' '))"
+  sleep 2; shot "test10-filme-nach-einstellungen"
+else note "Rückkehr" "Einstellungen im Filme-Menü nicht erreicht – nicht geprüft"; fi
 # zurück zum Fernsehen: der Cover-Vorrat füllt sich jetzt im Hintergrund – Umschalten muss trotzdem flüssig bleiben
 T10b=$(adb shell date +%H:%M:%S | tr -d '\r')
 for i in 1 2 3 4; do adb shell input keyevent KEYCODE_BACK; sleep 2; done
@@ -2470,6 +2481,11 @@ if [ "$(count "AEHNLICH ")" -gt "$na" ]; then
       no=$(count "AEHNLICH_OEFFNET")
       adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 3
       [ "$(count "AEHNLICH_OEFFNET")" -gt "$no" ] || fail "Ähnliche Filme: OK öffnet den Film nicht"
+      # Aziz 22.12.: Zurück aus dem ähnlichen Film = wieder der Film davor (nicht gleich die Übersicht)
+      nz=$(count "DETAIL_ZURUECK"); adb shell input keyevent KEYCODE_BACK
+      for i in $(seq 1 8); do [ "$(count "DETAIL_ZURUECK")" -gt "$nz" ] && break; sleep 0.5; done
+      [ "$(count "DETAIL_ZURUECK")" -gt "$nz" ] || fail "Ähnliche Filme: Zurück führt nicht zum Film davor"
+      sleep 3; qa | grep -o "FOCUS .*" | tail -1 | grep -q "^FOCUS AE " || note "Ähnliche Filme" "nach Zurück Markierung auf $(qa | grep -o 'FOCUS .*' | tail -1)"
     else note "Ähnliche Filme" "Reihe mit ▼ nicht erreicht ($(qa | grep -o 'FOCUS .*' | tail -1))"; fi
   else note "Ähnliche Filme" "keine Treffer (Test-Anbieter, ohne TMDB) – Reihe nicht gezeigt"; fi
 else fail "Ähnliche Filme: Suche lief in den Details nicht ($(qa | grep -o 'FOCUS .*' | tail -1))"; fi

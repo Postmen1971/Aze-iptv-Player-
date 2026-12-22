@@ -35,16 +35,25 @@ object Tmdb {
         prefs?.edit()?.putString("u:$providerUrl", tmdbUrl)?.apply()
     }
 
+    // Muster einmal vorbereiten (Aziz 22.12.: vorher bei jedem Titel neu – bei zehntausenden Filmen spürbar)
+    private val C0 = Regex("""[(\[]?\b(19\d{2}|20\d{2})\b[)\]]?""")
+    private val C1 = Regex("""^\s*[|\[(]?\s*[A-Z]{2,3}(-[A-Z]{2})?\s*[|\])]?\s*[-:|]\s*""")
+    private val C2 = Regex("""^\s*[|\[][A-Z]{2,3}[|\]]\s*""")
+    private val C3 = Regex("""[(\[][^)\]]*[)\]]""")
+    private val C4 = Regex("""\b(19|20)\d{2}\b""")
+    private val C5 = Regex("""(?i)\b(4k|uhd|fhd|hd|sd|hevc|h265|x265|multi[- ]?sub|multi|dual|altyaz[ıi]l[ıi]|t[üu]rk[çc]e dublaj|dublaj)\b""")
+    private val C6 = Regex("""\s+""")
+
     /** Titel aufräumen: „DE - Titel (2019) [4K]“ → „Titel“ */
     internal fun clean(name: String): Pair<String, String?> {
         var n = name.trim()
-        val year = Regex("""[(\[]?\b(19\d{2}|20\d{2})\b[)\]]?""").findAll(n).lastOrNull()?.groupValues?.get(1)
-        n = n.replace(Regex("""^\s*[|\[(]?\s*[A-Z]{2,3}(-[A-Z]{2})?\s*[|\])]?\s*[-:|]\s*"""), "") // „DE - “, „|TR| “, „EN: “
-        n = n.replace(Regex("""^\s*[|\[][A-Z]{2,3}[|\]]\s*"""), "")
-        n = n.replace(Regex("""[(\[][^)\]]*[)\]]"""), " ")                                        // (2019), [4K], (Multi-Sub)
-        n = n.replace(Regex("""\b(19|20)\d{2}\b"""), " ")
-        n = n.replace(Regex("""(?i)\b(4k|uhd|fhd|hd|sd|hevc|h265|x265|multi[- ]?sub|multi|dual|altyaz[ıi]l[ıi]|t[üu]rk[çc]e dublaj|dublaj)\b"""), " ")
-        n = n.replace(Regex("""\s+"""), " ").trim(' ', '-', ':', '|')
+        val year = C0.findAll(n).lastOrNull()?.groupValues?.get(1)
+        n = n.replace(C1, "") // „DE - “, „|TR| “, „EN: “
+        n = n.replace(C2, "")
+        n = n.replace(C3, " ")                                        // (2019), [4K], (Multi-Sub)
+        n = n.replace(C4, " ")
+        n = n.replace(C5, " ")
+        n = n.replace(C6, " ").trim(' ', '-', ':', '|')
         return n to year
     }
 

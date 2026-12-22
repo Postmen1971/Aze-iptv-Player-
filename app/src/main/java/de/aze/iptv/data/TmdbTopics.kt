@@ -110,7 +110,8 @@ object TmdbTopics {
         return if (' ' in t) k.contains(t) else k.split(' ').any { it.startsWith(t) }
     }
 
-    suspend fun find(q: String, adult: Boolean, moviePages: Int = 25, tvPages: Int = 10): Result? = withContext(Dispatchers.IO) {
+    /** [onFirst] bekommt gleich die beliebtesten Treffer (wenige Seiten), das Ergebnis danach ist vollständig */
+    suspend fun find(q: String, adult: Boolean, moviePages: Int = 25, tvPages: Int = 10, onFirst: (suspend (Result) -> Unit)? = null): Result? = withContext(Dispatchers.IO) {
         if (BuildConfig.TMDB_KEY.isEmpty()) return@withContext null
         val gate = Semaphore(6)
         coroutineScope {
@@ -161,16 +162,19 @@ object TmdbTopics {
             // 2) ein Begriff: alle Schlagwörter (oder). Mehrere: je ein Schlagwort aus Begriff 1 UND aus Begriff 2.
             val queries: List<Pair<String, Int>> = if (perConcept.size == 1) listOf(perConcept[0].take(40).joinToString("|") to 0)
                 else perConcept[0].take(4).flatMap { a -> perConcept[1].take(4).map { b -> "$a,$b" to 1 } }
-            val raw = queries.map { (w, multi) ->
-                async {
-                    pages(false, w, if (multi == 0) moviePages else 5) + pages(true, w, if (multi == 0) tvPages else 3)
-                }
-            }.awaitAll().flatten()
-            val seen = HashSet<String>()
-            val titles = raw.sortedByDescending { it.pop }
-                .filter { seen.add((if (it.t.series) "s" else "m") + it.id) }
-                .mapIndexed { i, r -> Title(r.t.series, r.t.names, r.t.year, i, "") }
-            Result(titles, perConcept.flatten().mapNotNull { names[it] }.distinct())
+            suspend fun load(mp: Int, tp: Int): Result {
+                val raw = queries.map { (w, multi) ->
+                    async { pages(false, w, if (multi == 0) mp else minOf(mp, 5)) + pages(true, w, if (multi == 0) tp else minOf(tp, 3)) }
+                }.awaitAll().flatten()
+                val seen = HashSet<String>()
+                val titles = raw.sortedByDescending { it.pop }
+                    .filter { seen.add((if (it.t.series) "s" else "m") + it.id) }
+                    .mapIndexed { i, r -> Title(r.t.series, r.t.names, r.t.year, i, "") }
+                return Result(titles, perConcept.flatten().mapNotNull { names[it] }.distinct())
+            }
+            // Aziz 22.12.: nicht warten, bis alle Seiten da sind
+            if (onFirst != null) onFirst(load(3, 1))
+            load(moviePages, tvPages)
         }
     }
 }

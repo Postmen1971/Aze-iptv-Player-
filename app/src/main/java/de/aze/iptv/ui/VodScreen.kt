@@ -148,6 +148,8 @@ fun VodScreen(
     onFootball: (() -> Unit)? = null, onQuit: (() -> Unit)? = null, onSkorText: (() -> Unit)? = null,
     /** Zurück ganz hinaus (aus dem Menü): Live-TV – bzw. die Startauswahl, wenn sie eingestellt ist */
     onBackOut: () -> Unit = onExit,
+    /** Details kamen aus Einstellungen → Downloads: Zurück führt wieder dorthin */
+    onFirstBack: (() -> Unit)? = null,
 ) {
     val vodSources = app.vodSources
     // nach der YouTube-App neu gestartet: gleich wieder die Details des Films (siehe AppController.markVodReturn)
@@ -158,11 +160,18 @@ fun VodScreen(
     androidx.compose.runtime.DisposableEffect(Unit) {
         onDispose { if (!app.pendingDiscover) { app.discoverBack = null; de.aze.iptv.Discovery.saved = null } }
     }
+    val kept = remember {
+        val p = VodKeep.place as? VodPlace
+        val use = p != null && VodKeep.returning && back == null && VodKeep.series == startWithSeries && vodSources.any { it.id == p.sourceId }
+        if (back == null) VodKeep.place = null
+        VodKeep.returning = false
+        if (use) p.also { qaLog("VOD_STELLE_WIEDER") } else null
+    }
     var series by remember { mutableStateOf(back?.series ?: startWithSeries) }
     // Emulator-Test: gleich den Test-Anbieter für Filme wählen
     var sourceIdx by remember {
         mutableIntStateOf(
-            back?.let { b -> vodSources.indexOfFirst { it.id == b.sourceId }.takeIf { it >= 0 } }
+            (back?.sourceId ?: kept?.sourceId)?.let { b -> vodSources.indexOfFirst { it.id == b }.takeIf { it >= 0 } }
                 ?: if (app.testOpenVod) vodSources.indexOfFirst { it.name == "Test-VOD" }.coerceAtLeast(0) else 0,
         )
     }
@@ -172,12 +181,23 @@ fun VodScreen(
     // Entdecken direkt in Filme & Serien (Aziz 16.12.); Details daraus → Zurück wieder in Entdecken, gleiche Ansicht
     var discover by remember { mutableStateOf(false) }
     var detailFromDiscover by remember { mutableStateOf(false) }
+    // „Ähnliche Filme“: Zurück geht Film für Film zurück, nicht gleich in die Übersicht (Aziz 22.12.)
+    // (detailFromHistory: aus dem Verlauf geöffnet → Knopf „Aus Verlauf entfernen“)
+    val detailPath = remember { ArrayList<DetailStep>() }
+    /** true, sobald ein Film aus der Übersicht geöffnet wurde */
+    val browseMemOpened = remember { booleanArrayOf(false) }
+    val detailSpots = remember { HashMap<String, DetailSpot>() }
+    val firstBack = remember { onFirstBack.takeIf { back != null } }
+    var detailFromHistory by remember { mutableStateOf(false) }
     val closeDetail: () -> Unit = {
-        if (detailFromDiscover) { qaLog("DISCOVERY_ZURUECK"); detailFromDiscover = false; detailList = null }
+        if (detailPath.isNotEmpty()) {
+            val s = detailPath.removeAt(detailPath.lastIndex)
+            qaLog("DETAIL_ZURUECK ${s.list[s.idx].name}")
+            detailList = s.list; detailIdx = s.idx; detailFromHistory = s.history
+        } else if (firstBack != null && !fromDiscover && !detailFromDiscover && browseMemOpened[0].not()) { qaLog("DETAIL_ZURUECK Downloads"); firstBack() }
+        else if (detailFromDiscover) { qaLog("DISCOVERY_ZURUECK"); detailFromDiscover = false; detailList = null }
         else if (fromDiscover) { qaLog("DISCOVERY_ZURUECK"); app.pendingDiscover = true; onExit() } else detailList = null
     }
-    // Details aus dem Verlauf geöffnet: Knopf „Aus Verlauf entfernen“
-    var detailFromHistory by remember { mutableStateOf(false) }
     var playing by remember { mutableStateOf<Playing?>(null) }
     // Trailer (YouTube-ID): eigener Bildschirm über allem
     // Trailer: mögliche YouTube-IDs (deutsch zuerst) – gesperrte werden übersprungen
@@ -185,7 +205,7 @@ fun VodScreen(
     val vodContext = LocalContext.current
     // Stelle im Katalog merken: nach Details oder Film zurück wieder in derselben Kategorie beim selben Eintrag landen
     val browseMem = remember {
-        BrowseMemory().also { m ->
+        kept?.mem ?: BrowseMemory().also { m ->
             // nach dem Neustart (YouTube-App): war der Film aus der Filmsuche, gleich wieder in diese Suche beim selben Film
             val ps = app.pendingVodSearch.also { app.pendingVodSearch = null }
             val b = back
@@ -199,6 +219,15 @@ fun VodScreen(
     /** Film aus der Suche geöffnet → beim Verlassen der App (YouTube) die Suche mit merken */
     fun markReturn(ref: de.aze.iptv.data.VodRef) =
         if (browseMem.searching) app.markVodReturn(ref, browseMem.searchText, browseMem.searchIdx) else app.markVodReturn(ref)
+
+    /** gleich in die Einstellungen, zu Fußball oder SkorText: Stelle merken */
+    fun keepPlace() {
+        val m = browseMem
+        if (m.catsNow) m.openIdx = -1
+        else if (m.lastFocus >= 0) { m.openIdx = m.lastFocus; m.openAt = m.lastFocusAt }
+        VodKeep.series = series
+        VodKeep.place = VodPlace(m, vodSources.getOrNull(sourceIdx)?.id ?: return)
+    }
 
     if (vodSources.isEmpty()) {
         BackHandler(onBack = onBackOut)
@@ -234,6 +263,8 @@ fun VodScreen(
                 onExit = { pos, dur ->
                     app.saveResume(p.resumeKey, pos, dur)
                     p.cont?.let { app.noteContinue(it) }
+                    // zurück in der Serie: Staffel und Folge, die zuletzt lief
+                    p.cont?.let { c -> c.episode?.let { e -> detailSpots[c.ref.id] = DetailSpot(season = e.season, episode = e.id) } }
                     playing = null
                 },
                 onNext = { np ->
@@ -264,7 +295,8 @@ fun VodScreen(
             onIndex = { n ->
                 detailIdx = n
                 // zurück in der Übersicht: dort, wo man zuletzt war
-                if (browseMem.searching) browseMem.searchIdx = n else browseMem.openIdx = n
+                // (nicht beim Blättern in „Ähnliche Filme“ – das ist eine andere Liste)
+                if (detailPath.isEmpty()) { if (browseMem.searching) browseMem.searchIdx = n else browseMem.openIdx = n }
                 qaLog("VOD_WISCHEN ${n + 1}/${dl.size} ${dl[n].name}")
             },
             onBack = closeDetail,
@@ -275,8 +307,16 @@ fun VodScreen(
                 onPlay = { playing = it },
                 onBack = closeDetail,
                 // Ähnlichen Titel öffnen: die ähnlichen werden die neue Liste (▼▲/Wischen blättert darin)
-                onOpenSimilar = { list, i -> detailList = list; detailIdx = i },
+                onOpenSimilar = { list, i ->
+                    detailSpots[dl[idx].id] = DetailSpot(similar = list[i].id)
+                    detailPath.add(DetailStep(dl, idx, detailFromHistory))
+                    detailSpots.remove(list[i].id)
+                    detailList = list; detailIdx = i; detailFromHistory = false
+                },
+                spot = detailSpots[dl[idx].id],
+                onSpotUsed = { detailSpots.remove(dl[idx].id) },
                 onTrailer = { ids ->
+                    detailSpots[dl[idx].id] = DetailSpot(trailer = true)
                     // auf Wunsch gleich in der YouTube-App (Einstellung), Zurück kommt hierher; sonst im Player der App
                     if (app.trailerExternal) { markReturn(de.aze.iptv.data.VodRef.of(src.id, series, dl[idx])); freeForOtherApp(vodContext) }
                     if (app.trailerExternal && de.aze.iptv.data.YouTube.openInApp(vodContext, ids.first())) qaLog("TRAILER_YOUTUBE_APP ${ids.first()} direkt")
@@ -317,12 +357,12 @@ fun VodScreen(
                 sourceIdx = i
             }
         },
-        onOpen = { list, idx, fromHist -> detailList = list; detailIdx = idx; detailFromHistory = fromHist },
+        onOpen = { list, idx, fromHist -> browseMemOpened[0] = true; detailPath.clear(); detailSpots.clear(); detailList = list; detailIdx = idx; detailFromHistory = fromHist },
         onExit = onExit,
         onBackOut = onBackOut,
-        onOpenSettings = onOpenSettings,
-        onFootball = onFootball,
-        onSkorText = onSkorText,
+        onOpenSettings = { keepPlace(); onOpenSettings() },
+        onFootball = onFootball?.let { fb -> { keepPlace(); fb() } },
+        onSkorText = onSkorText?.let { sk -> { keepPlace(); sk() } },
         onQuit = onQuit,
         onDiscover = { qaLog("VOD_ENTDECKEN"); discover = true },
     )
@@ -378,8 +418,27 @@ private fun tvCellWidth(screenWidthDp: Int): Float {
     return kotlin.math.floor((full - (cols - 1) * 12f) / cols - 0.5f).coerceAtLeast(100f)
 }
 
+/**
+ * Stelle in Filme & Serien, wenn man von dort in die Einstellungen, zu „Fußball heute“ oder SkorText geht (Aziz 22.12.:
+ * „genau an der gleichen Stelle zurückkommen, wo wir rein sind“). Gilt nur für die Rückkehr von dort ([returning]);
+ * öffnet man Filme/Serien normal, geht es wie bisher mit den Kategorien los.
+ */
+object VodKeep {
+    internal var place: Any? = null
+    var series = false
+        internal set
+    var returning = false
+}
+private class VodPlace(val mem: BrowseMemory, val sourceId: String)
+
+/** Wo man in den Details war: Staffel, Folge, Trailer-Knopf oder ähnlicher Film – dorthin geht die Markierung zurück */
+private class DetailSpot(val season: Int? = null, val episode: String? = null, val trailer: Boolean = false, val similar: String? = null)
+private class DetailStep(val list: List<VodItem>, val idx: Int, val history: Boolean)
+
 /** Wo man im Katalog zuletzt war (kein Compose-Zustand: wird nur beim Wiederaufbau der Übersicht gelesen). */
 private class BrowseMemory {
+    /** Kategorien-Leiste gerade offen (für die Rückkehr aus den Einstellungen) */
+    var catsNow = false
     /** Suche in Filme/Serien mitnehmen beim Wechsel über „Auch in Serien: …“ (Aziz 15./16.12.: Suchen zusammenlegen) */
     var carrySearch: String? = null
     var srcId: String? = null
@@ -456,6 +515,7 @@ private fun Browse(
     // ganze Breite, Antippen zeigt die Cover (3 je Reihe), „‹ Kategorien“ bzw. Zurück wieder die Liste
     val portraitLook = Device.portraitLayouts && Device.isTouch && browseCfg.screenWidthDp < 600 && browseCfg.screenHeightDp > browseCfg.screenWidthDp
     var catsShown by remember { mutableStateOf(mem.openIdx < 0) }
+    mem.catsNow = (tvLook && catsOpen) || (portraitLook && catsShown)
     // Cover, auf das die Markierung zurückgeht, wenn die Kategorien-Leiste zugeht
     val posterFirst = remember { FocusRequester() }
     // Suche als ganze Seite (Aziz 11.12.): merkt sich vorher, wo man war – Zurück aus der Suche führt genau dorthin
@@ -1798,8 +1858,26 @@ private fun DetailView(
     onBack: () -> Unit,
     onTrailer: (List<String>) -> Unit = {},
     onOpenSimilar: (List<VodItem>, Int) -> Unit = { _, _ -> },
+    spot: DetailSpot? = null,
+    onSpotUsed: () -> Unit = {},
 ) {
     BackHandler(onBack = onBack)
+    // Rückkehr aus Trailer, Folge oder ähnlichem Film: Markierung wieder dorthin (nur kurz nach dem Aufbau)
+    val spotNow = remember(item.id) { spot }
+    val spotFocus = remember(item.id) { FocusRequester() }
+    LaunchedEffect(item.id) {
+        if (spotNow == null) return@LaunchedEffect
+        onSpotUsed()
+        if (Device.isTouch) return@LaunchedEffect
+        // kommt das Ziel erst nach dem Laden dazu (Folgen, ähnliche Filme), höchstens 5 s darauf warten
+        val until = android.os.SystemClock.elapsedRealtime() + 5_000
+        delay(250)
+        while (android.os.SystemClock.elapsedRealtime() < until) {
+            withFrameNanos { }
+            if (runCatching { spotFocus.requestFocus() }.isSuccess) { qaLog("DETAIL_STELLE_WIEDER"); break }
+            delay(120)
+        }
+    }
     var info by remember(item.id) { mutableStateOf<VodDetails?>(if (series) null else HeroInfo.get("m:$sourceId:${item.id}")) }
     var sd by remember(item.id) { mutableStateOf<SeriesDetails?>(null) }
     var season by remember(item.id) { mutableIntStateOf(-1) }
@@ -1887,7 +1965,7 @@ private fun DetailView(
     /** Trailer, Vormerken, aus Weiterschauen entfernen – bei Filmen und Serien gleich */
     val extraButtons: @Composable (inContinue: Boolean) -> Unit = { inContinue ->
         if (trailers.isNotEmpty()) {
-            TvButton("Trailer", icon = LineIcon.TRAILER, onClick = { qaLog("TRAILER ${trailers.first()} (${trailers.size})"); onTrailer(trailers) })
+            TvButton("Trailer", icon = LineIcon.TRAILER, modifier = if (spotNow?.trailer == true) Modifier.focusRequester(spotFocus) else Modifier, onClick = { qaLog("TRAILER ${trailers.first()} (${trailers.size})"); onTrailer(trailers) })
         }
         if (watched) TvButton("✓ Vorgemerkt", selected = true, onClick = { app.toggleWatch(ref) })
         else TvButton("Vormerken", icon = LineIcon.BOOKMARK, onClick = { app.toggleWatch(ref) })
@@ -1910,7 +1988,7 @@ private fun DetailView(
                 val s = api.seriesDetails(item.id)
                 sd = s
                 info = s.info
-                season = s.seasons.keys.firstOrNull() ?: -1
+                season = spotNow?.season?.takeIf { it in s.seasons } ?: s.seasons.keys.firstOrNull() ?: -1
             } else {
                 info = api.movieDetails(item.id)
             }
@@ -1923,7 +2001,12 @@ private fun DetailView(
             } else failed = true
         }
         withFrameNanos { }
-        runCatching { playButton.requestFocus() }.onFailure { runCatching { backButton.requestFocus() } }
+        // (Rückkehr an eine gemerkte Stelle: die Markierung setzt der Block oben)
+        if (spotNow == null || Device.isTouch) runCatching { playButton.requestFocus() }.onFailure { runCatching { backButton.requestFocus() } }
+        else {
+            delay(900)
+            if (!FocusRescue.anyFocused) runCatching { playButton.requestFocus() }.onFailure { runCatching { backButton.requestFocus() } }
+        }
     }
     val i = info
     // Handy: wenig Höhe (quer) oder schmal (hoch) → kleineres Poster, alles scrollbar.
@@ -2165,16 +2248,18 @@ private fun DetailView(
                             if (compact) Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                                 eps.forEachIndexed { idx, e ->
                                     androidx.compose.runtime.key(e.id) {
-                                        EpisodeRow(app, e, sourceId, ref, episodeMod(idx, eps.size)) { start -> onPlay(episodePlaying(e, start, s)) }
+                                        EpisodeRow(app, e, sourceId, ref, episodeMod(idx, eps.size).then(if (e.id == spotNow?.episode) Modifier.focusRequester(spotFocus) else Modifier)) { start -> onPlay(episodePlaying(e, start, s)) }
                                     }
                                 }
                             } else {
                                 // je Staffel eine eigene Liste (beginnt oben – sonst wäre die erste Folge nach dem Wechsel nicht da)
-                                val epList = remember(season) { androidx.compose.foundation.lazy.LazyListState() }
+                                val epList = remember(season) {
+                                    androidx.compose.foundation.lazy.LazyListState((eps.indexOfFirst { it.id == spotNow?.episode } - 1).coerceAtLeast(0))
+                                }
                                 LazyColumn(state = epList, verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                                     items(eps.size, key = { i -> "$i|${eps[i].id}" }) { i ->
                                         val e = eps[i]
-                                        EpisodeRow(app, e, sourceId, ref, episodeMod(i, eps.size)) { start ->
+                                        EpisodeRow(app, e, sourceId, ref, episodeMod(i, eps.size).then(if (e.id == spotNow?.episode) Modifier.focusRequester(spotFocus) else Modifier)) { start ->
                                             onPlay(episodePlaying(e, start, s))
                                         }
                                     }
@@ -2204,7 +2289,7 @@ private fun DetailView(
                                 }
                             }
                         }
-                        similar?.takeIf { it.isNotEmpty() }?.let { sim -> SimilarRow(sim, series, compact) { idx -> onOpenSimilar(sim, idx) } }
+                        similar?.takeIf { it.isNotEmpty() }?.let { sim -> SimilarRow(sim, series, compact, spotNow?.similar, spotFocus) { idx -> onOpenSimilar(sim, idx) } }
                     }
                 }
             }
@@ -2214,14 +2299,15 @@ private fun DetailView(
 
 /** „Ähnliche Filme“: kleine Cover in einer Reihe, OK öffnet die Details (Aziz 13.12.) */
 @Composable
-private fun SimilarRow(list: List<VodItem>, series: Boolean, compact: Boolean, onOpen: (Int) -> Unit) {
+private fun SimilarRow(list: List<VodItem>, series: Boolean, compact: Boolean, back: String?, backFocus: FocusRequester, onOpen: (Int) -> Unit) {
     val ctx = LocalContext.current
     val w = if (compact) 64.dp else 76.dp
     Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(if (series) "Ähnliche Serien" else "Ähnliche Filme", color = Palette.TextMuted, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-        androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 4.dp, horizontal = 2.dp)) {
+        val row = remember(list) { androidx.compose.foundation.lazy.LazyListState((list.indexOfFirst { it.id == back } - 1).coerceAtLeast(0)) }
+        androidx.compose.foundation.lazy.LazyRow(state = row, horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 4.dp, horizontal = 2.dp)) {
             itemsIndexed(list, key = { _, v -> v.id }) { idx, v ->
-                Focusable(onClick = { qaLog("AEHNLICH_OEFFNET ${v.name}"); onOpen(idx) }, qaName = "AE ${v.name}") { focused ->
+                Focusable(modifier = if (v.id == back) Modifier.focusRequester(backFocus) else Modifier, onClick = { qaLog("AEHNLICH_OEFFNET ${v.name}"); onOpen(idx) }, qaName = "AE ${v.name}") { focused ->
                     Column(Modifier.width(w), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Box(
                             Modifier.width(w).height(w * 1.5f)
@@ -2279,7 +2365,17 @@ private fun TrailerView(app: AppController, ids: List<String>, onClose: () -> Un
         ok
     }
     LaunchedEffect(id) {
-        delay(12_000)
+        // Aziz 22.12.: nicht mehr stur nach 12 s aufgeben – solange der Kreis weiterläuft, lädt der Trailer noch
+        // (langsame Leitung/Stick). Erst 12 s ohne Fortschritt oder 40 s insgesamt zählen als „startet nicht“.
+        val t0 = android.os.SystemClock.elapsedRealtime()
+        var best = 0f
+        var moved = t0
+        while (!playing) {
+            delay(500)
+            val nowMs = android.os.SystemClock.elapsedRealtime()
+            if (load > best + 0.005f) { best = load; moved = nowMs }
+            if (nowMs - moved > 12_000 || nowMs - t0 > 40_000) break
+        }
         if (!playing && !next("startet nicht")) {
             slow = true
             qaLog("TRAILER_STARTET_NICHT $id")

@@ -26,6 +26,23 @@ import kotlinx.coroutines.delay
 private val ORIGIN = "https://${BuildConfig.APPLICATION_ID}"
 
 /**
+ * Trailer (Aziz 22.12.: Bild steht, Ton läuft): YouTube schickt sonst VP9/AV1 – das rechnen viele Sticks nur mühsam.
+ * Der Seite melden, dass nur H.264 geht; das kann jedes Gerät in der Hardware (bis 1080p). Ton bleibt unberührt.
+ */
+private const val PREFER_H264 = """(function(){try{
+  if(window.__aze264) return; window.__aze264=1;
+  var bad=/vp0?8|vp0?9|av01/i;
+  [window.MediaSource,window.ManagedMediaSource].forEach(function(M){ if(!M||!M.isTypeSupported) return;
+    var o=M.isTypeSupported.bind(M); M.isTypeSupported=function(t){ return bad.test(t||'')?false:o(t); }; });
+  var p=window.HTMLMediaElement&&HTMLMediaElement.prototype;
+  if(p){ var c=p.canPlayType; p.canPlayType=function(t){ return bad.test(t||'')?'':c.call(this,t); }; }
+  var m=navigator.mediaCapabilities;
+  if(m&&m.decodingInfo){ var d=m.decodingInfo.bind(m); m.decodingInfo=function(q){
+    if(q&&q.video&&bad.test(q.video.contentType||'')) return Promise.resolve({supported:false,smooth:false,powerEfficient:false,configuration:q});
+    return d(q); }; }
+}catch(e){}})()"""
+
+/**
  * Offizieller eingebetteter YouTube-Player im Vollbild.
  * Die WebView nimmt keinen Fokus an, damit die Fernbedienung weiter die App steuert.
  */
@@ -54,7 +71,16 @@ fun YouTubeView(url: String, modifier: Modifier, onPlaying: () -> Unit, onError:
             // YouTube wählt die Qualität nach der Playergröße – so bekommt es Platz für 1080p.
             settings.useWideViewPort = true
             settings.loadWithOverviewMode = true
+            val early = trailer && runCatching {
+                androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.DOCUMENT_START_SCRIPT).also {
+                    if (it) androidx.webkit.WebViewCompat.addDocumentStartJavaScript(this, PREFER_H264, setOf("https://www.youtube.com"))
+                }
+            }.getOrDefault(false)
             webViewClient = object : WebViewClient() {
+                // ältere Web-Anzeige ohne „Skript vor dem Laden“: so früh wie möglich nachreichen
+                override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
+                    if (trailer && !early) view?.evaluateJavascript(PREFER_H264, null)
+                }
                 @SuppressLint("NewApi")
                 override fun onRenderProcessGone(view: WebView?, detail: android.webkit.RenderProcessGoneDetail?): Boolean {
                     // true = die App läuft weiter; die kaputte WebView wird ersetzt

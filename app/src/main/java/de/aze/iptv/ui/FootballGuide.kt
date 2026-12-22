@@ -53,6 +53,9 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
+/** zuletzt geöffnetes Spiel (nur solange die App läuft) */
+private var lastMatchId: String? = null
+
 private class GuideData(
     val matches: List<TodayMatch>,
     /** eigene Sender je Spiel (Programmzeitschrift + TV-Plan zugeordnet) */
@@ -146,8 +149,14 @@ fun FootballGuide(
     // Liste behält ihre Stelle, auch während der TV-Plan offen ist (Aziz 20.12.: nach Zurück landete man ganz oben
     // bei 11:30 statt beim 20-Uhr-Spiel, und es hing kurz – die Zeile war gar nicht da und bekam keine Markierung)
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val spotted = remember { booleanArrayOf(false) }
     LaunchedEffect(data, popup, zap) {
         if (data != null && popup == null && zap == null) {
+            // neu geöffnet: wieder beim zuletzt angesehenen Spiel (Aziz 22.12.), sonst oben
+            if (!spotted[0]) {
+                spotted[0] = true
+                data?.matches?.indexOfFirst { it.id == lastMatchId }?.takeIf { it > 0 }?.let { selected = it }
+            }
             withFrameNanos { }
             val shown = listState.layoutInfo.visibleItemsInfo.any { it.index == selected }
             if (!shown) runCatching { listState.scrollToItem((selected - 2).coerceAtLeast(0)) }
@@ -230,9 +239,9 @@ fun FootballGuide(
                             modifier = Modifier.fillMaxWidth().then(if (i == selected) Modifier.focusRequester(first) else Modifier),
                             // OK: gleich den TV-Plan mit Vorschau öffnen (wenn liveonsat Sender kennt), sonst die Übersicht
                             // (selected auch beim Antippen merken – Touch setzt keine Markierung)
-                            onClick = { selected = i; if (planned > 0) zap = m else popup = m },
+                            onClick = { selected = i; lastMatchId = m.id; if (planned > 0) zap = m else popup = m },
                             // OK lang: die Übersicht (Sender aus Programmzeitschrift und TV-Plan)
-                            onLongClick = { selected = i; popup = m },
+                            onLongClick = { selected = i; lastMatchId = m.id; popup = m },
                             onFocus = { selected = i },
                         ) { focused ->
                             val fg = if (focused) Palette.OnFocus else Palette.Text

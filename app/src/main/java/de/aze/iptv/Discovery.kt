@@ -6,6 +6,8 @@ import de.aze.iptv.data.VodLibrary
 import de.aze.iptv.data.VodRef
 import de.aze.iptv.data.VodSearch
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.coroutineContext
@@ -38,6 +40,9 @@ object Discovery {
         val channel: NumberedChannel? = null,
         val ref: VodRef? = null,
         val desc: String? = null,
+        /** Titel in Vergleichsform und Jahr – für den Abgleich mit den Internet-Treffern (einmal beim Einlesen gerechnet) */
+        val titleKey: String = "",
+        val year: Int? = null,
     )
 
     class Hit(val e: Entry, val m: Topics.Match)
@@ -51,6 +56,8 @@ object Discovery {
         val query: String, val groups: List<Group>, val shown: Map<String, Int>,
         val listIndex: Int, val listOffset: Int, val rows: Map<String, Pair<Int, Int>>,
         val focusGroup: String, val focusKey: String,
+        /** false = die Internet-Suche lief beim Öffnen des Films noch → nach dem Zurückkommen zu Ende führen */
+        val onlineDone: Boolean = true,
     )
     @Volatile var saved: Saved? = null
     fun hitKey(h: Hit) = h.e.kind.toString() + h.e.title + h.e.start + h.e.sub + (h.e.ref?.id ?: "")
@@ -79,14 +86,16 @@ object Discovery {
 
     /** Index bauen (oder den gemerkten nehmen, solange Senderliste, EPG und Playlists gleich sind) */
     suspend fun index(app: AppController, progress: (String) -> Unit = {}): List<Entry> {
-        val key = listOf(app.lineup, app.epg, app.vodSources.map { it.id + it.url }, app.vodHidden, de.aze.iptv.data.TmdbMeta.found / 100)
+        val key = listOf(app.lineup, app.epg, app.vodSources.map { it.id + it.url }, app.vodHidden, de.aze.iptv.data.TmdbMeta.found / 2000)
         cache?.let { (k, v) -> if (k.size == key.size && k.indices.all { k[it] === key[it] || k[it] == key[it] }) return v }
         building = true
+        val t0 = android.os.SystemClock.elapsedRealtime()
         try {
             val out = ArrayList<Entry>()
             withContext(Dispatchers.Default) { out += tvEntries(app, progress) }
             out += vodEntries(app, progress)
             cache = key to out
+            de.aze.iptv.ui.qaLog("DISCOVERY_ZEIT ${android.os.SystemClock.elapsedRealtime() - t0} ms")
             de.aze.iptv.ui.qaLog("DISCOVERY_INDEX ${out.size} (TV ${out.count { it.kind == TV }}, Filme ${out.count { it.kind == FILM }}, Serien ${out.count { it.kind == SERIE }})")
             return out
         } finally { building = false }
@@ -150,34 +159,56 @@ object Discovery {
             val items = runCatching { api.all(series) }
                 .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrDefault(emptyList())
             val label = if (series) "Serien aus ${src.name}" else "Filme aus ${src.name}"
-            withContext(Dispatchers.Default) {
-                // Fortschritt in Prozent (Aziz 17.12.: beim ersten Mal sehen, wie weit das Einlesen ist)
-                val step = (items.size / 20).coerceAtLeast(500)
-                for ((vi, v) in items.withIndex()) {
-                    if (vi % step == 0 && items.isNotEmpty()) progress("$label … ${pct(vi.toFloat() / items.size)} %")
-                    val c = v.cat
-                    if (c != null && app.isVodHidden(src.id, series, c)) continue
-                    val cn = c?.let { catName[it] }.orEmpty()
-                    val (clean, year) = de.aze.iptv.data.Tmdb.clean(v.name)
-                    // gleicher Titel in mehreren Playlists: einmal zeigen (die erste Playlist)
-                    if (!dedupe.add((if (series) "s|" else "m|") + VodSearch.normalize(clean) + "|" + (v.year?.take(4) ?: year ?: ""))) continue
-                    val cf = catFp.getOrPut(cn) { if (cn.isBlank()) emptyMap() else Topics.analyze("", cn) }
-                    val meta = metas[de.aze.iptv.data.TmdbMeta.key(series, v.name, v.year)]
-                    val tf = if (meta == null) Topics.analyze(v.name)
-                        else Topics.analyze(v.name, meta.genres, meta.overview + " " + meta.keywords)
-                    val fp = if (cf.isEmpty()) tf else if (tf.isEmpty()) cf else (cf.keys + tf.keys).associateWith { maxOf(cf[it] ?: 0f, tf[it] ?: 0f) }
-                    out.add(
-                        Entry(
-                            if (series) SERIE else FILM, v.name, listOfNotNull(cn.ifBlank { null }, src.name.takeIf { app.vodSources.size > 1 }).joinToString(" · "),
-                            v.poster, 0, 0, fp,
-                            VodSearch.normalize(v.name + " " + cn + if (meta != null) " " + meta.genres + " " + meta.keywords + " " + meta.overview.take(350) else ""),
-                            adult = de.aze.iptv.data.AdultFilter.isAdult(v.name) || (cn.isNotBlank() && VodLibrary.adultCategory(cn)),
-                            hasDesc = meta != null && meta.overview.isNotBlank(),
-                            ref = VodRef(src.id, series, v.id, v.name, v.poster, v.rating, v.year, v.ext, v.cat),
-                            desc = meta?.overview?.takeIf { it.isNotBlank() }?.take(140),
-                        ),
-                    )
-                }
+            // Aziz 22.12.: auf mehreren Prozessorkernen gleichzeitig einlesen (einer bleibt frei für die Bedienung)
+            val cores = (Runtime.getRuntime().availableProcessors() - 1).coerceIn(1, 4)
+            val kind = if (series) "s|" else "m|"
+            class Pre(val v: de.aze.iptv.data.VodItem, val title: String, val year: String?, val key: String)
+            val visible = items.filter { v -> v.cat == null || !app.isVodHidden(src.id, series, v.cat) }
+            val total = visible.size.coerceAtLeast(1)
+            val done = java.util.concurrent.atomic.AtomicInteger(0)
+            val multi = app.vodSources.size > 1
+            withContext(Dispatchers.Default.limitedParallelism(cores)) {
+                val pre = visible.chunked(1_000).map { chunk ->
+                    async {
+                        ensureActive()
+                        chunk.map { v ->
+                            val (clean, y) = de.aze.iptv.data.Tmdb.clean(v.name)
+                            val t = VodSearch.normalize(clean)
+                            val yr = v.year?.take(4)?.takeIf { it.isNotBlank() } ?: y
+                            Pre(v, t, yr, kind + t + "|" + (yr ?: ""))
+                        }
+                    }
+                }.awaitAll().flatten()
+                // gleicher Titel in mehreren Playlists: einmal zeigen (die erste Playlist)
+                val fresh = pre.filter { dedupe.add(it.key) }
+                for (cn in fresh.mapNotNull { p -> p.v.cat?.let { catName[it] } }.distinct()) if (cn.isNotBlank()) catFp.getOrPut(cn) { Topics.analyze("", cn) }
+                out += fresh.chunked(500).map { chunk ->
+                    async {
+                        ensureActive()
+                        val l = chunk.map { p ->
+                            val v = p.v
+                            val cn = v.cat?.let { catName[it] }.orEmpty()
+                            val cf = catFp[cn].orEmpty()
+                            val meta = metas[p.key]
+                            val tf = if (meta == null) Topics.analyze(v.name)
+                                else Topics.analyze(v.name, meta.genres, meta.overview + " " + meta.keywords)
+                            val fp = if (cf.isEmpty()) tf else if (tf.isEmpty()) cf else (cf.keys + tf.keys).associateWith { maxOf(cf[it] ?: 0f, tf[it] ?: 0f) }
+                            Entry(
+                                if (series) SERIE else FILM, v.name, listOfNotNull(cn.ifBlank { null }, src.name.takeIf { multi }).joinToString(" · "),
+                                v.poster, 0, 0, fp,
+                                VodSearch.normalize(v.name + " " + cn + if (meta != null) " " + meta.genres + " " + meta.keywords + " " + meta.overview.take(350) else ""),
+                                adult = de.aze.iptv.data.AdultFilter.isAdult(v.name) || (cn.isNotBlank() && VodLibrary.adultCategory(cn)),
+                                hasDesc = meta != null && meta.overview.isNotBlank(),
+                                ref = VodRef(src.id, series, v.id, v.name, v.poster, v.rating, v.year, v.ext, v.cat),
+                                desc = meta?.overview?.takeIf { it.isNotBlank() }?.take(140),
+                                titleKey = p.title, year = p.year?.toIntOrNull(),
+                            )
+                        }
+                        val d = done.addAndGet(chunk.size)
+                        progress("$label … ${pct(d.toFloat() / total)} %")
+                        l
+                    }
+                }.awaitAll().flatten()
             }
             coroutineContext.ensureActive()
             part++
@@ -216,10 +247,8 @@ object Discovery {
             val idx = HashMap<String, MutableList<Entry>>()
             for (e in entries) {
                 if (e.kind == TV || (e.adult && !adult)) continue
-                val k = VodSearch.normalize(de.aze.iptv.data.Tmdb.clean(e.title).first)
-                if (k.isNotEmpty()) idx.getOrPut(k) { ArrayList(2) }.add(e)
+                if (e.titleKey.isNotEmpty()) idx.getOrPut(e.titleKey) { ArrayList(2) }.add(e)
             }
-            fun yearOf(e: Entry) = e.ref?.year?.take(4)?.toIntOrNull() ?: de.aze.iptv.data.Tmdb.clean(e.title).second?.toIntOrNull()
             val why = "Thema laut Internet: " + live.keywords.take(3).joinToString(", ")
             val total = live.titles.size.coerceAtLeast(1)
             val found = LinkedHashMap<Entry, Int>()
@@ -229,7 +258,7 @@ object Discovery {
                     val k = VodSearch.normalize(de.aze.iptv.data.Tmdb.clean(name).first)
                     for (e in idx[k].orEmpty()) {
                         if (e.kind != kind) continue
-                        val y = yearOf(e)
+                        val y = e.year
                         if (t.year != null && y != null && kotlin.math.abs(t.year - y) > 1) continue
                         // beliebteste zuerst: 95 % … 60 %
                         val pct = (95 - t.rank * 35 / total).coerceIn(60, 95)
@@ -243,7 +272,7 @@ object Discovery {
                 if (g.hits.none { it.e.kind != TV }) return@map g
                 val merged = g.hits.map { h ->
                     val p = found.remove(h.e) ?: return@map h
-                    Hit(h.e, Topics.Match(maxOf(p, h.m.percent).coerceAtMost(99), h.m.shared, h.m.reason + " · " + why))
+                    Hit(h.e, Topics.Match(maxOf(p, h.m.percent).coerceAtMost(99), h.m.shared, if (h.m.reason.endsWith(why)) h.m.reason else h.m.reason + " · " + why))
                 }
                 // Reihenfolge NICHT neu sortieren (Aziz 19.12.: Entdecken sprang hin und her, wenn die Internet-Treffer
                 // kamen) – nur die Prozente werden aktualisiert, neue Treffer kommen hinten dazu
