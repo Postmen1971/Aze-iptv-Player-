@@ -10,33 +10,92 @@ class LiveTickerTest {
     private fun m(id: String, score: String?, status: String = "67", live: Boolean = true, kickoff: Long = 0L, league: String = "Bundesliga") =
         TodayMatch(id, league, "Heim $id", "Gast $id", kickoff, status, score, live)
 
+    private fun tracker(vararg start: TodayMatch) = LiveTicker.Tracker().also { assertTrue(it.update(start.toList()).isEmpty()) }
+    private val GOAL = LiveTicker.Kind.GOAL
+    private val REVOKED = LiveTicker.Kind.REVOKED
+
     @Test
     fun torErkannt() {
-        val before = mapOf("1" to "1:0", "2" to "0:0")
-        val g = LiveTicker.goals(before, listOf(m("1", "2:0"), m("2", "0:1")))
-        assertEquals(2, g.size)
+        val t = tracker(m("1", "1:0"), m("2", "0:0"))
+        val g = t.update(listOf(m("1", "2:0"), m("2", "0:1")))
+        assertEquals(listOf(GOAL, GOAL), g.map { it.kind })
         assertEquals(true, g[0].home)
         assertEquals(false, g[1].home)
+        assertTrue(t.update(listOf(m("1", "2:0"), m("2", "0:1"))).isEmpty())
     }
 
     @Test
-    fun ersteAbfrageUndKorrekturMeldenNichts() {
+    fun ersteAbfrageMeldetNichts() {
         // Spiel war vorher nicht bekannt → kein Tor (sonst käme beim Einschalten zu jedem Spiel ein „Tor“)
-        assertTrue(LiveTicker.goals(emptyMap(), listOf(m("1", "3:2"))).isEmpty())
-        // Tor zurückgenommen (VAR) → nichts melden
-        assertTrue(LiveTicker.goals(mapOf("1" to "2:1"), listOf(m("1", "1:1"))).isEmpty())
-        // gleicher Stand → nichts
-        assertTrue(LiveTicker.goals(mapOf("1" to "2:1"), listOf(m("1", "2:1"))).isEmpty())
+        assertTrue(LiveTicker.Tracker().update(listOf(m("1", "3:2"), m("2", "1:0", "Ende", live = false))).isEmpty())
+    }
+
+    @Test
+    fun torAberkannt() {
+        // Aziz 22.12.: 2:0 gemeldet, Tor zählt nicht
+        val t = tracker(m("1", "1:0"))
+        assertEquals(1, t.update(listOf(m("1", "2:0"))).size)
+        // erste Abfrage mit dem kleineren Stand: noch abwarten, zweite: melden
+        assertTrue(t.update(listOf(m("1", "1:0"))).isEmpty())
+        val r = t.update(listOf(m("1", "1:0"))).single()
+        assertEquals(REVOKED, r.kind)
+        assertEquals(true, r.home)
+        assertEquals("2:0", r.was)
+        assertEquals("1:0", r.match.score)
+        assertTrue(t.update(listOf(m("1", "1:0"))).isEmpty())
+        // danach zählt das nächste Tor wieder normal
+        assertEquals(false, t.update(listOf(m("1", "1:1"))).single().home)
+    }
+
+    @Test
+    fun wackelnderStandMeldetNichts() {
+        val t = tracker(m("1", "2:0"))
+        assertTrue(t.update(listOf(m("1", "1:0"))).isEmpty())
+        assertTrue(t.update(listOf(m("1", "2:0"))).isEmpty())
+        assertTrue(t.update(listOf(m("1", "1:0"))).isEmpty())
+    }
+
+    @Test
+    fun aberkanntUndTorAufDerAnderenSeite() {
+        val t = tracker(m("1", "2:0"))
+        t.update(listOf(m("1", "1:1")))
+        val r = t.update(listOf(m("1", "1:1")))
+        assertEquals(listOf(REVOKED, GOAL), r.map { it.kind })
+        assertEquals(listOf(true, false), r.map { it.home })
+        // nach dem Ende wird nicht gewartet
+        val e = tracker(m("1", "2:0")).update(listOf(m("1", "1:0", "Ende", live = false)))
+        assertEquals(listOf(REVOKED, LiveTicker.Kind.END), e.map { it.kind })
+    }
+
+    @Test
+    fun halbzeitUndEnde() {
+        val t = tracker(m("1", "1:0"), m("2", "0:0"), m("3", null, "", live = false))
+        val h = t.update(listOf(m("1", "1:0", "HZ"), m("2", "0:0", "HZ"), m("3", null, "", live = false))).single()
+        assertEquals(LiveTicker.Kind.HALF, h.kind)
+        assertEquals(2, h.matches.size)
+        assertTrue(t.update(listOf(m("1", "1:0", "HZ"), m("2", "0:0", "HZ"))).isEmpty())
+        t.update(listOf(m("1", "1:0", "46"), m("2", "0:0", "46")))
+        val e = t.update(listOf(m("1", "1:0", "Ende", live = false), m("2", "0:0", "90+3"))).single()
+        assertEquals(LiveTicker.Kind.END, e.kind)
+        assertEquals("1", e.match.id)
+        assertTrue(t.update(listOf(m("1", "1:0", "Ende", live = false), m("2", "0:0", "90+3"))).isEmpty())
+    }
+
+    @Test
+    fun welchesTorAberkannt() {
+        val a = MatchEvent(true, "23", 2300, MatchEvent.GOAL, "Muster")
+        val b = MatchEvent(true, "61", 6100, MatchEvent.GOAL, "Beispiel")
+        val c = MatchEvent(false, "70", 7000, MatchEvent.GOAL, "Gast")
+        assertEquals("Beispiel", LiveTicker.revoked(listOf(a, b, c), listOf(a, c), true)?.name)
+        assertNull(LiveTicker.revoked(listOf(a), listOf(a), true))
+        assertNull(LiveTicker.revoked(emptyList(), listOf(a), true))
     }
 
     @Test
     fun spielBeginntMitTor() {
         // vorher noch kein Stand (nicht begonnen) → zählt als 0:0
-        val g = LiveTicker.goals(mapOf("1" to null), listOf(m("1", "1:0", "3")))
-        assertEquals(1, g.size)
-        assertEquals(true, g[0].home)
-        // vorher kein Stand, jetzt 0:0 → kein Tor
-        assertTrue(LiveTicker.goals(mapOf("1" to null), listOf(m("1", "0:0", "1"))).isEmpty())
+        assertEquals(true, tracker(m("1", null, "", live = false)).update(listOf(m("1", "1:0", "3"))).single().home)
+        assertTrue(tracker(m("1", null, "", live = false)).update(listOf(m("1", "0:0", "1"))).isEmpty())
     }
 
     @Test
@@ -62,7 +121,11 @@ class LiveTickerTest {
     @Test
     fun nurGrosseLigen() {
         val zweite = m("9", "1:0", league = "2. Bundesliga")
-        assertTrue(LiveTicker.goals(mapOf("9" to "0:0"), listOf(zweite)).isEmpty())
+        assertTrue(LiveTicker.big(listOf(zweite)).isEmpty())
+        // selbst dazugewählte Liga zählt überall mit (22.12.: meldete vorher nie ein Tor)
+        val mine = LiveTicker.BIG + "2. Bundesliga"
+        assertEquals(1, LiveTicker.shown(listOf(zweite), mine).size)
+        assertEquals(45_000L, LiveTicker.nextPollMs(listOf(zweite), 1_000_000_000L, leagues = mine))
         assertTrue(LiveTicker.shown(listOf(zweite, m("8", "0:0", league = "3. Liga"))).isEmpty())
         assertEquals(1, LiveTicker.shown(listOf(zweite, m("1", "0:0", league = "Süper Lig"))).size)
         // nur ein Zweitliga-Spiel läuft → trotzdem langsamer Takt

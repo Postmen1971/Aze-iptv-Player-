@@ -3144,9 +3144,14 @@ private fun FootballSettingsSection(app: AppController) {
         ) { app.updateSkorShown(!app.skorShown) }
         TvSwitch(
             "Liveticker",
-            "Tore als kurze Einblendung – aus = fragt nichts ab. Im Schnellmenü jederzeit an- und ausschaltbar",
+            "Tore und aberkannte Tore als kurze Einblendung – aus = fragt nichts ab. Im Schnellmenü jederzeit an- und ausschaltbar",
             app.tickerMode != de.aze.iptv.data.LiveTicker.OFF,
         ) { app.updateTickerMode(de.aze.iptv.data.LiveTicker.next(app.tickerMode)) }
+        if (app.tickerMode != de.aze.iptv.data.LiveTicker.OFF) TvSwitch(
+            "Halbzeit und Endstand",
+            "Zeigt auch den Stand zur Pause und am Ende – mehrere Spiele zusammen in einer Einblendung",
+            app.tickerBreaks,
+        ) { app.updateTickerBreaks(!app.tickerBreaks) }
     }
     // Ligen für den Liveticker wählen (Aziz 19.12.)
     if (app.tickerMode != de.aze.iptv.data.LiveTicker.OFF) Section("Liveticker: Ligen") {

@@ -2757,6 +2757,29 @@ adb shell wm size reset; adb shell wm density reset
 alive || fail "Test 40: App nicht mehr da"
 hang_check "Fußball heute" "$T40"
 
+log "== Test 41: Liveticker – Tor aberkannt (Mannschaft und Schütze), Halbzeit, Endstand (Aziz 22.12.)"
+T41=$(date +%H:%M:%S)
+adb shell wm size 540x960; adb shell wm density 160; sleep 2
+curl -s --max-time 5 http://127.0.0.1:8090/ticker-reset-var >/dev/null || note "Test 41" "Test-Server nicht umgestellt"
+na=$(count ": TICKER_ABERKANNT"); nh=$(count ": TICKER_HALBZEIT"); ne=$(count ": TICKER_ENDE"); nt=$(count ": TICKER_TOR ")
+adb shell am start -S -n $PKG/.MainActivity --es aze_test_device tv --es aze_test_play_url "http://10.0.2.2:8090/ok.ts" \
+  --es aze_test_ticker "http://10.0.2.2:8090" --ei aze_test_ticker_mode 1 >/dev/null
+wait_for ": TICKER_TOR " $((nt+1)) 60 >/dev/null || fail "Liveticker: Tor vor dem Aberkennen nicht gemeldet"
+if wait_for ": TICKER_ABERKANNT" $((na+1)) 60 >/dev/null; then
+  sleep 1.5; shot "test41-aberkannt"
+  z=$(qa | grep -F ": TICKER_ABERKANNT" | tail -1)
+  case "$z" in *"vorher 1:0 (Max Muster, 61')"*) ;; *) fail "Liveticker: aberkanntes Tor ohne Schütze/alten Stand ($z)";; esac
+else fail "Liveticker: aberkanntes Tor wird nicht gemeldet"; fi
+if wait_for ": TICKER_HALBZEIT" $((nh+1)) 60 >/dev/null; then sleep 9; shot "test41-halbzeit"; else fail "Liveticker: Halbzeitstand wird nicht gemeldet"; fi
+if wait_for ": TICKER_ENDE" $((ne+1)) 60 >/dev/null; then sleep 6; shot "test41-ende"; else fail "Liveticker: Endstand wird nicht gemeldet"; fi
+sleep 9
+[ "$(count ": TICKER_ABERKANNT")" -eq $((na+1)) ] && [ "$(count ": TICKER_HALBZEIT")" -eq $((nh+1)) ] && [ "$(count ": TICKER_ENDE")" -eq $((ne+1)) ] || fail "Liveticker: Meldung doppelt"
+curl -s --max-time 5 http://127.0.0.1:8090/ticker-reset >/dev/null || true
+adb shell am start -S -n $PKG/.MainActivity --ei aze_test_ticker_mode 0 --es aze_test_ticker "http://10.0.2.2:8090" >/dev/null; sleep 3
+adb shell wm size reset; adb shell wm density reset
+alive || fail "Test 41: App nicht mehr da"
+hang_check "Liveticker aberkannt" "$T41"
+
 log "== Absturz-Prüfung"
 alive || fail "App ist am Ende nicht mehr da"
 if adb logcat -d -b crash | grep -q "$PKG"; then

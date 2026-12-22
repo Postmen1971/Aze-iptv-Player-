@@ -1692,6 +1692,10 @@ class AppController(context: Context, outerScope: CoroutineScope) : de.aze.iptv.
         store.tickerLeagues = null
     }
 
+    var tickerBreaks by mutableStateOf(store.tickerBreaks)
+        private set
+    fun updateTickerBreaks(on: Boolean) { tickerBreaks = on; store.tickerBreaks = on }
+
     var tickerMode by mutableStateOf(store.tickerMode.coerceIn(0, 2))
         private set
 

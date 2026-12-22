@@ -953,7 +953,7 @@ Ton-Bild-Synchron · {}	Sound–picture sync · {}	Ses–görüntü senkronu · 
 Ton: {}	Audio: {}	Ses: {}
 Tonspur	Audio track	Ses izi
 Tonspur und Untertitel: wähle sie einmal im Film – der nächste nimmt dieselbe Sprache, wenn er sie hat.	Audio track and subtitles: choose them once in the movie – the next one takes the same language if it has it.	Ses ve altyazı: filmde bir kez seç – bir sonraki film varsa aynı dili alır.
-Tore als kurze Einblendung – aus = fragt nichts ab. Im Schnellmenü jederzeit an- und ausschaltbar	Goals as a short alert – off = asks nothing. Can be switched on and off in the quick menu anytime	Goller kısa bildirim olarak – kapalı = hiçbir şey sormaz. Hızlı menüden her zaman açılıp kapatılabilir
+Tore und aberkannte Tore als kurze Einblendung – aus = fragt nichts ab. Im Schnellmenü jederzeit an- und ausschaltbar	Goals as a short alert – off = asks nothing. Can be switched on and off in the quick menu anytime	Goller kısa bildirim olarak – kapalı = hiçbir şey sormaz. Hızlı menüden her zaman açılıp kapatılabilir
 Trailer	Trailer	Fragman
 Trailer abspielen	Play trailer	Fragmanı oynat
 Trailer lädt … · Zurück schließt ihn	Trailer loading … · Back closes it	Fragman yükleniyor … · Geri kapatır
@@ -1425,3 +1425,12 @@ nur hier	only here	sadece burada
 {} (Elfmeter)	{} (penalty)	{} (penaltı)
 {} (Eigentor)	{} (own goal)	{} (kendi kalesine)
 {} (Gelb-Rot)	{} (second yellow)	{} (ikinci sarı)
+TOR ABERKANNT	GOAL DISALLOWED	GOL İPTAL
+HALBZEIT	HALF-TIME	DEVRE ARASI
+ENDSTAND	FULL TIME	MAÇ SONUCU
+Das Tor von {} zählt nicht	The goal by {} does not count	{} golü sayılmadı
+Ein Tor zählt nicht	A goal does not count	Bir gol sayılmadı
+vorher {}	previously {}	önceki skor {}
+und {} weitere	and {} more	ve {} maç daha
+Halbzeit und Endstand	Half-time and full time	Devre arası ve maç sonucu
+Zeigt auch den Stand zur Pause und am Ende – mehrere Spiele zusammen in einer Einblendung	Also shows the score at the break and at the end – several matches together in one notice	Devre arası ve maç sonu skorunu da gösterir – birden fazla maç tek bildirimde

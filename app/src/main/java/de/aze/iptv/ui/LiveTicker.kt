@@ -53,66 +53,91 @@ import kotlinx.coroutines.withContext
 internal fun LiveTickerLayer(app: AppController, showBar: Boolean, showGoal: Boolean, lift: Boolean, modifier: Modifier = Modifier, onOpen: (de.aze.iptv.data.TodayMatch) -> Unit = {}) {
     // eigener Schalter (Aziz 14.12.): unabhängig von „Fußball heute“
     val mode = app.tickerMode
-    val goals = remember { mutableStateListOf<LiveTicker.Goal>() }
+    val goals = remember { mutableStateListOf<LiveTicker.Notice>() }
+    /** Torschützen je Spiel (für „welches Tor wurde aberkannt?“) und die Zeile dazu */
+    val scorers = remember { HashMap<String, List<de.aze.iptv.data.MatchEvent>>() }
+    val detail = remember { androidx.compose.runtime.mutableStateMapOf<LiveTicker.Notice, String>() }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
 
     // Abfragen: nur wenn eingeschaltet und die App sichtbar ist
     LaunchedEffect(mode) {
         if (mode == LiveTicker.OFF) { app.tickerMatches = emptyList(); goals.clear(); return@LaunchedEffect }
-        var before: Map<String, String?>? = null
+        val tracker = LiveTicker.Tracker()
         while (true) {
             var wait = 60_000L
             if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
                 val list = withContext(Dispatchers.IO) { runCatching { Football.today() }.getOrNull() }
                 if (list != null) {
-                    val big = LiveTicker.big(list, app.tickerLeagues)
-                    before?.let { b ->
-                        LiveTicker.goals(b, big).forEach { g ->
-                            goals.add(g)
-                            qaLog("TICKER_TOR ${LiveTicker.line(g.match)}")
+                    val leagues = app.tickerLeagues
+                    val big = LiveTicker.big(list, leagues)
+                    for (n in tracker.update(big)) {
+                        when (n.kind) {
+                            LiveTicker.Kind.GOAL -> { goals.add(n); qaLog("TICKER_TOR ${LiveTicker.line(n.match)}") }
+                            LiveTicker.Kind.REVOKED -> {
+                                // steht die Tor-Meldung noch (an), ist sie jetzt falsch → weg damit
+                                goals.removeAll { it.kind == LiveTicker.Kind.GOAL && it.match.id == n.match.id }
+                                val old = scorers[n.match.id].orEmpty()
+                                val new = withContext(Dispatchers.IO) { runCatching { Football.incidents(n.match.id) }.getOrNull() }
+                                if (new != null) {
+                                    LiveTicker.revoked(old, new, n.home)?.let { detail[n] = "${it.name}, ${it.minute}'" }
+                                    scorers[n.match.id] = new
+                                }
+                                goals.add(n)
+                                qaLog("TICKER_ABERKANNT ${LiveTicker.line(n.match)} vorher ${n.was} (${detail[n] ?: "?"})")
+                            }
+                            else -> if (app.tickerBreaks) {
+                                goals.add(n)
+                                n.matches.forEach { qaLog("TICKER_${if (n.kind == LiveTicker.Kind.HALF) "HALBZEIT" else "ENDE"} ${LiveTicker.line(it)}") }
+                            }
                         }
                     }
-                    before = LiveTicker.snapshot(big)
+                    // Torschützen merken, solange die Zahl der bekannten Tore nicht zum Stand passt (höchstens 3 kleine Abfragen je Runde)
+                    big.filter { m ->
+                        val sc = LiveTicker.parse(m.score)
+                        m.live && sc != null && sc.first + sc.second > (scorers[m.id]?.count { it.isGoal } ?: 0)
+                    }.take(3).forEach { m ->
+                        withContext(Dispatchers.IO) { runCatching { Football.incidents(m.id) }.getOrNull() }?.let { scorers[m.id] = it }
+                    }
                     app.tickerMatches = big
-                    qaLog("TICKER_ABFRAGE ${LiveTicker.shown(big).size} live")
+                    qaLog("TICKER_ABFRAGE ${LiveTicker.shown(big, leagues).size} live")
                     wait = if (app.tickerPollMs < 45_000L) app.tickerPollMs
-                    else LiveTicker.nextPollMs(big, System.currentTimeMillis(), app.tickerPollMs)
+                    else LiveTicker.nextPollMs(big, System.currentTimeMillis(), app.tickerPollMs, leagues)
                 } else {
                     qaLog("TICKER_FEHLER")
                 }
             } else {
                 // im Hintergrund: Stand vergessen, sonst kämen beim Zurückkommen alte Tore als „neu“
-                before = null
+                tracker.reset()
                 wait = 5_000L
             }
             delay(wait)
         }
     }
 
-    // Tor-Einblendung: eins nach dem anderen, je 10 s
+    // Einblendungen: eine nach der anderen
     val goal = goals.firstOrNull()
     LaunchedEffect(goal) {
         if (goal != null) {
-            delay(10_000)
-            goals.remove(goal)
+            delay(LiveTicker.showMs(goal))
+            goals.remove(goal); detail.remove(goal)
         }
     }
 
     // Aziz 13.12.: solange die Tor-Einblendung steht, öffnet OK das Spiel-Fenster
-    val shownMatch = if (goal != null && showGoal) goal.match else null
+    val shownMatch = if (goal != null && showGoal && goal.matches.size == 1) goal.match else null
     androidx.compose.runtime.SideEffect { if (app.tickerGoalShown !== shownMatch) app.tickerGoalShown = shownMatch }
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { app.tickerGoalShown = null } }
 
     Box(modifier) {
-        val live = LiveTicker.shown(app.tickerMatches)
+        val live = LiveTicker.shown(app.tickerMatches, app.tickerLeagues)
         // Leiste mit durchlaufenden Ergebnissen abgeschaltet (Aziz 12.12.: nur Tore)
         if (false && mode == LiveTicker.ON && showBar && live.isNotEmpty() && (goal == null || !showGoal)) {
             TickerBar(live, Modifier.align(Alignment.BottomStart).padding(start = 24.dp, bottom = 18.dp))
         }
         if (goal != null && showGoal) {
-            GoalCard(goal, Modifier.align(Alignment.BottomStart).padding(start = 24.dp, bottom = if (lift) 150.dp else 18.dp)
+            GoalCard(goal, detail[goal], Modifier.align(Alignment.BottomStart).padding(start = 24.dp, bottom = if (lift) 150.dp else 18.dp)
                 // Tablet/Handy: Antippen öffnet das Spiel-Fenster
-                .then(if (Device.isTouch) Modifier.clickable { onOpen(goal.match) } else Modifier))
+                .then(if (Device.isTouch && goal.matches.size == 1) Modifier.clickable { onOpen(goal.match) } else Modifier))
         }
     }
 }
@@ -147,35 +172,61 @@ private fun TickerBar(live: List<de.aze.iptv.data.TodayMatch>, modifier: Modifie
     }
 }
 
+/** Einblendung unten links: Tor, aberkanntes Tor (welche Mannschaft, wer), Halbzeit- und Endstände */
 @Composable
-private fun GoalCard(g: LiveTicker.Goal, modifier: Modifier) {
+private fun GoalCard(g: LiveTicker.Notice, detail: String?, modifier: Modifier) {
     val m = g.match
+    val revoked = g.kind == LiveTicker.Kind.REVOKED
+    val tint = when (g.kind) { LiveTicker.Kind.GOAL -> Tints.Green; LiveTicker.Kind.REVOKED -> Tints.Orange; else -> Tints.Sky }
     Row(
         modifier
             .softAppear(220)
             .widthIn(max = 620.dp)
-            .glowCard(Tints.Green, focused = true, shape = RoundedCornerShape(16.dp))
+            .glowCard(tint, focused = true, shape = RoundedCornerShape(16.dp))
             .padding(horizontal = 16.dp, vertical = 10.dp)
-            .qaPos("TICKER_TOR"),
+            .qaPos(if (g.kind == LiveTicker.Kind.GOAL) "TICKER_TOR" else "TICKER_KARTE ${g.kind}"),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        IconDisc(LineIcon.FOOTBALL, Tints.Green, 40.dp)
+        IconDisc(if (revoked) LineIcon.CLOSE else LineIcon.FOOTBALL, tint, 40.dp)
         Column {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("TOR!", color = Tints.Green, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-                Text(m.league + if (m.status.isNotEmpty()) " · " + (if (m.status.all { it.isDigit() }) "${m.status}'" else m.status) else "",
-                    color = Palette.TextMuted, fontSize = 13.sp, maxLines = 1)
+                Text(
+                    when (g.kind) {
+                        LiveTicker.Kind.GOAL -> "TOR!"
+                        LiveTicker.Kind.REVOKED -> "TOR ABERKANNT"
+                        LiveTicker.Kind.HALF -> "HALBZEIT"
+                        LiveTicker.Kind.END -> "ENDSTAND"
+                    },
+                    color = tint, fontSize = 18.sp, fontWeight = FontWeight.SemiBold,
+                )
+                // bei Halbzeit/Ende steht der Spielstand-Status schon in der Überschrift
+                val st = if (g.kind == LiveTicker.Kind.HALF || g.kind == LiveTicker.Kind.END) "" else m.status
+                if (g.matches.map { it.league }.distinct().size == 1) Text(
+                    m.league + if (st.isNotEmpty()) " · " + (if (st.all { it.isDigit() }) "$st'" else st) else "",
+                    color = Palette.TextMuted, fontSize = 13.sp, maxLines = 1,
+                )
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(m.home, color = Palette.Text, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    fontWeight = if (g.home == true) FontWeight.SemiBold else FontWeight.Normal)
-                Text(m.score ?: "", color = Tints.Green, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-                Text(m.away, color = Palette.Text, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    fontWeight = if (g.home == false) FontWeight.SemiBold else FontWeight.Normal)
+            for (x in g.matches.take(6)) ScoreLine(x, tint, g.home.takeIf { g.matches.size == 1 }, revoked)
+            if (g.matches.size > 6) Text("und ${g.matches.size - 6} weitere", color = Palette.TextMuted, fontSize = 12.sp)
+            if (revoked) {
+                val team = when (g.home) { true -> m.home; false -> m.away; null -> null }
+                Text(if (team != null) "Das Tor von $team zählt nicht" else "Ein Tor zählt nicht", color = Palette.Text, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(listOfNotNull(detail, "vorher ${g.was}").joinToString(" · "), color = Palette.TextSoft, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            Text(Device.hint("OK = Spiel-Details", "Antippen = Spiel-Details"), color = Palette.TextMuted, fontSize = 12.sp, maxLines = 1)
+            if (g.matches.size == 1) Text(Device.hint("OK = Spiel-Details", "Antippen = Spiel-Details"), color = Palette.TextMuted, fontSize = 12.sp, maxLines = 1)
         }
+    }
+}
+
+@Composable
+private fun ScoreLine(m: de.aze.iptv.data.TodayMatch, tint: androidx.compose.ui.graphics.Color, home: Boolean?, revoked: Boolean) {
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(m.home, color = Palette.Text, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            fontWeight = if (home == true && !revoked) FontWeight.SemiBold else FontWeight.Normal)
+        Text(m.score ?: "-:-", color = tint, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+        Text(m.away, color = Palette.Text, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            fontWeight = if (home == false && !revoked) FontWeight.SemiBold else FontWeight.Normal)
     }
 }
 

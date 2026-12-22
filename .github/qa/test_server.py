@@ -69,6 +69,7 @@ def log(msg):
 
 ONE_LOCK = threading.Lock()
 ONE_BUSY = False
+TICKER_VAR = False  # Test 41: Tor wird aberkannt, dann Halbzeit und Ende
 TICKER_N = 0  # Liveticker: Abfragen seit /ticker-reset
 ONE_FREE_AT = 0.0
 SLOW_CONNS = [0]
@@ -180,8 +181,12 @@ class Handler(BaseHTTPRequestHandler):
         global TICKER_N
         TICKER_N += 1
         goal = TICKER_N >= 3
+        eps = "67'"
+        if TICKER_VAR:  # 1-2: 0:0 · 3-5: 1:0 · 6-8: wieder 0:0 · 9-10: Halbzeit · 11-12: läuft · ab 13: Ende
+            goal = 3 <= TICKER_N <= 5
+            eps = "67'" if TICKER_N <= 8 else "HT" if TICKER_N <= 10 else "80'" if TICKER_N <= 12 else "FT"
         def ev(eid, h, a, s1, s2):
-            return {"Eid": eid, "T1": [{"Nm": h}], "T2": [{"Nm": a}], "Esd": 20261212150000, "Eps": "67'", "Tr1": str(s1), "Tr2": str(s2)}
+            return {"Eid": eid, "T1": [{"Nm": h}], "T2": [{"Nm": a}], "Esd": 20261212150000, "Eps": eps, "Tr1": str(s1), "Tr2": str(s2)}
         body = {"Stages": [
             {"Ccd": "germany", "Scd": "bundesliga", "Events": [ev("t1", "Test Heim", "Test Gast", 1 if goal else 0, 0)]},
             {"Ccd": "germany", "Scd": "2-bundesliga", "Events": [ev("t2", "Zweit Heim", "Zweit Gast", 0, 1 if goal else 0)]},
@@ -195,9 +200,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.ntfy_get(path)
         if path == "player_api.php":
             return self.xtream()
-        if path == "ticker-reset":
-            global TICKER_N
+        if path in ("ticker-reset", "ticker-reset-var"):
+            global TICKER_N, TICKER_VAR
             TICKER_N = 0
+            TICKER_VAR = path.endswith("-var")
             return self.send_body(b"ok", "text/plain")
         if path.startswith("v1/api/app/date/soccer/"):
             return self.ticker()
@@ -213,6 +219,9 @@ class Handler(BaseHTTPRequestHandler):
                     {"Min": 41, "Nm": 2, "Pn": "Karl Rot", "IT": 45},
                     {"Min": 45, "MinEx": 2, "Nm": 1, "Pn": "Elf Schuetze", "IT": 37},
                 ]}}
+            if TICKER_VAR:  # nur das eine Tor, das später aberkannt wird
+                goal = {"Min": 61, "Nm": 1, "Pn": "Max Muster", "IT": 36}
+                body = {"Eid": "t1", "Incs": {"2": [goal] if 3 <= TICKER_N <= 5 else []}}
             return self.send_body(json.dumps(body).encode(), "application/json")
         # Filme und Folgen des Test-Anbieters: ganze Datei mit Länge und Sprüngen (Range) wie echte Anbieter
         if path.startswith("movie/") or path.startswith("series/"):
