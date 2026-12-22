@@ -1210,7 +1210,7 @@ zurück zum letzten Sender	back to the last channel	son kanala dön
 {} – wird übertragen …	{} – transferring …	{} – aktarılıyor …
 {} – {} · noch {} min	{} – {} · {} min left	{} – {} · {} dk kaldı
 {} – {}/{} Sender sichtbar	{} – {}/{} channels visible	{} – {}/{} kanal görünür
-{}. Minute	{}th minute	{}. dakika
+{}. Minute	Minute {}	{}. dakika
 {}: Kategorien ausblenden	{}: hide categories	{}: kategorileri gizle
 Ähnlich wie „{}“ in deiner Liste:	Similar to “{}” in your list:	Listende „{}“ kanalına benzer:
 Ähnliche Filme	Similar movies	Benzer filmler
@@ -1434,3 +1434,7 @@ vorher {}	previously {}	önceki skor {}
 und {} weitere	and {} more	ve {} maç daha
 Halbzeit und Endstand	Half-time and full time	Devre arası ve maç sonucu
 Zeigt auch den Stand zur Pause und am Ende – mehrere Spiele zusammen in einer Einblendung	Also shows the score at the break and at the end – several matches together in one notice	Devre arası ve maç sonu skorunu da gösterir – birden fazla maç tek bildirimde
+HZ	HT	DA
+abgesagt	called off	iptal edildi
+vermutlich	probably	muhtemelen
+DFB-Pokal	German Cup	Almanya Kupası
