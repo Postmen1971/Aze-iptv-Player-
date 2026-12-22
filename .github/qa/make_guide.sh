@@ -80,7 +80,7 @@ else log "Playlist-Formular nicht erreicht ($(qa | grep -o 'FOCUS .*' | tail -1)
 k KEYCODE_BACK 2
 
 # ── Entdecken (Themensuche) über das Schnellmenü
-adb shell am start -S -n $PKG/.MainActivity --es aze_test_lang "$L" --es aze_test_xtream "http://10.0.2.2:8090" >/dev/null; sleep 12
+adb shell am start -S -n $PKG/.MainActivity --es aze_test_device tv --es aze_test_lang "$L" --es aze_test_xtream "http://10.0.2.2:8090" >/dev/null; sleep 12
 k KEYCODE_PROG_GREEN 2
 if fto "QM Entdecken" KEYCODE_DPAD_DOWN 3 || fto "QM Entdecken" KEYCODE_DPAD_RIGHT 4; then
   k KEYCODE_DPAD_CENTER 6

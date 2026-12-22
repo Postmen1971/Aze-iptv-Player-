@@ -125,6 +125,8 @@ fun DiscoverScreen(app: AppController, onOpenRef: (de.aze.iptv.data.VodRef) -> U
     var online by remember { mutableStateOf(false) }
     val field = remember { FocusRequester() }
     val chipFocus = remember { FocusRequester() }
+    // Leiste unten nur mit Fernbedienung und genug Höhe (sonst verdeckt sie die Cover)
+    val infoBar = !Device.isTouch && androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp >= 440
     /** markierter Treffer – Beschreibung und Grund stehen unten in der Leiste */
     val info = remember { mutableStateOf<Discovery.Hit?>(null) }
     var fieldFocused by remember { mutableStateOf(false) }
@@ -259,7 +261,7 @@ fun DiscoverScreen(app: AppController, onOpenRef: (de.aze.iptv.data.VodRef) -> U
             }
             // „Suchen“ gedrückt, bevor die Treffer da waren: sobald sie da sind, in die erste Reihe
             LaunchedEffect(g, wantFirst) { if (wantFirst && !g.isNullOrEmpty() && searchedFor[0]?.first == asked) { wantFirst = false; moveTo(0, 0) } }
-            if (g != null) LazyColumn(Modifier.weight(1f), state = listState, verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(bottom = if (Device.isTouch) 16.dp else 84.dp)) {
+            if (g != null) LazyColumn(Modifier.weight(1f), state = listState, verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(bottom = if (infoBar) 84.dp else 16.dp)) {
                 itemsIndexed(g, key = { _, it -> it.title }) { gi, grp ->
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -309,7 +311,7 @@ fun DiscoverScreen(app: AppController, onOpenRef: (de.aze.iptv.data.VodRef) -> U
                 }
             }
         }
-        if (!Device.isTouch && !groups.isNullOrEmpty()) HitInfo(info, Modifier.align(Alignment.BottomStart))
+        if (infoBar && !groups.isNullOrEmpty()) HitInfo(info, Modifier.align(Alignment.BottomStart))
     }
 }
 

@@ -197,6 +197,9 @@ bar() {
 }
 last_is() { [ "$(qa | grep -E "$1" | tail -1 | sed 's/.*AzeQA[^:]*: //')" = "$2" ]; }
 
+# Markierung mit einer Taste bis zu einem Namen bewegen (früher erst ab Test 10c da – Test 10 lief damit ins Leere)
+focus_to() { local i; for i in $(seq 1 "${3:-8}"); do [ "$(qa | grep -o "FOCUS .*" | tail -1)" = "FOCUS $1" ] && return 0; adb shell input keyevent "$2"; sleep 0.9; done; [ "$(qa | grep -o "FOCUS .*" | tail -1)" = "FOCUS $1" ]; }
+
 # App frisch starten wie nach der Einrichtung: Fernseher-Bildschirm, hochkant, Test-Playlist, Bild läuft.
 # Wartet auf das erste Bild statt einer festen Zeit (Kurztest vor jedem Test, im großen Lauf nach einem Fehler)
 fresh_app() {
@@ -654,13 +657,15 @@ fi
 nk=$(count "VOD_STELLE_WIEDER")
 for i in 1 2 3; do qa | grep -o "FOCUS .*" | tail -1 | grep -q "^FOCUS M " && break; adb shell input keyevent KEYCODE_BACK; sleep 1.5; done
 if focus_to "M Einstellungen" KEYCODE_DPAD_DOWN 12; then
+  np=$(count "SET_PANE")
   adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 2.5
-  if ! qhas -F "SET_PANE"; then for d in 0 0 0 0; do adb shell input keyevent KEYCODE_$d; sleep 0.4; done; sleep 2; fi
+  if [ "$(count "SET_PANE")" -le "$np" ]; then for d in 0 0 0 0; do adb shell input keyevent KEYCODE_$d; sleep 0.4; done; sleep 2; fi
+  [ "$(count "SET_PANE")" -gt "$np" ] || fail "Filme → Einstellungen: gehen nicht auf"
   adb shell input keyevent KEYCODE_BACK
   for i in $(seq 1 10); do [ "$(count "VOD_STELLE_WIEDER")" -gt "$nk" ] && break; sleep 0.5; done
   [ "$(count "VOD_STELLE_WIEDER")" -gt "$nk" ] || fail "Filme → Einstellungen → Zurück landet nicht wieder in Filme ($(qa | grep -E 'SET_|FOCUS ' | tail -3 | tr '\n' ' '))"
   sleep 2; shot "test10-filme-nach-einstellungen"
-else note "Rückkehr" "Einstellungen im Filme-Menü nicht erreicht – nicht geprüft"; fi
+else fail "Rückkehr: Einstellungen im Filme-Menü nicht erreichbar ($(qa | grep -o 'FOCUS .*' | tail -1))"; fi
 # zurück zum Fernsehen: der Cover-Vorrat füllt sich jetzt im Hintergrund – Umschalten muss trotzdem flüssig bleiben
 T10b=$(adb shell date +%H:%M:%S | tr -d '\r')
 for i in 1 2 3 4; do adb shell input keyevent KEYCODE_BACK; sleep 2; done
@@ -701,7 +706,6 @@ focus_btn() {
   [ "$(qa | grep -o "FOCUS .*" | tail -1)" = "FOCUS $want" ]
 }
 # drückt $2, bis die Markierung auf $1 steht (höchstens $3-mal)
-focus_to() { local i; for i in $(seq 1 "${3:-8}"); do [ "$(qa | grep -o "FOCUS .*" | tail -1)" = "FOCUS $1" ] && return 0; adb shell input keyevent "$2"; sleep 0.9; done; [ "$(qa | grep -o "FOCUS .*" | tail -1)" = "FOCUS $1" ]; }
 T10c=$(adb shell date +%H:%M:%S | tr -d '\r')
 c=$(count "VOD_CAT")
 adb shell am start -S -n $PKG/.MainActivity --es aze_test_xtream "http://10.0.2.2:8090" --ez aze_test_vod true >/dev/null
