@@ -603,3 +603,8 @@ Wünsche: Themensuche statt Titelsuche (Beschreibung, Genre, Schlagwörter, Syno
   - Sprachwahl: Einstellungen → Aussehen „Sprache · Language · Dil“ (Deutsch, English, Türkçe, Wie das Gerät). Bisherige Nutzer (Playlist vorhanden) bleiben Deutsch, neue starten in der Gerätesprache (de/tr, sonst en). Test-Build: Deutsch, `aze_test_lang` für einen Start.
   - Test 39: Englisch + Türkisch laden, Rundgang, Hinweis „Fehlende Übersetzungen (englisch)“ (`I18N_FEHLT` im Test-Build) → dort Fehlendes in `i18n.tsv` nachtragen.
   - GitHub: README.md Englisch (Start), README.de.md, README.tr.md; Themen/Beschreibung/Vorschaubild muss Aziz selbst setzen (Proxy verbietet Repo-Einstellungen).
+
+## 22.12. mittags – Absturz „Fußball heute“ (Aziz, 1.0.499)
+- Spiel-Übersicht (OK lang oder Spiel ohne TV-Plan) scrollte selbst und enthielt eine LazyColumn → Absturz. Jetzt scrollt das Fenster nur noch, wenn nur Text darin steht.
+- Regel: nie `verticalScroll` um eine `LazyColumn` ohne feste Höhe. Alle anderen Fenster geprüft: in Ordnung.
+- Test 40 prüft die Übersicht mit Sendern, ähnliche Sender und ohne Sender (feste Spiele vom Test-Server).

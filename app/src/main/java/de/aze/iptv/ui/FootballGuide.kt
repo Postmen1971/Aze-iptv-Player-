@@ -328,6 +328,9 @@ private fun MatchPopup(
         runCatching { first.requestFocus() }
     }
     val time = remember { SimpleDateFormat("HH:mm", Locale.GERMANY) }
+    // Senderlisten (LazyColumn) scrollen selbst. Dann darf das Fenster NICHT zusätzlich scrollen – Compose stürzt sonst ab
+    // („Vertically scrollable component was measured with an infinity maximum height“, Aziz 22.12.)
+    val onlyText = pick == null && channels.isEmpty() && listed.isEmpty()
     // Aziz 08.12.: Fenster im neuen Look (Karte mit Farbschimmer, Kopf mit Symbol im Farbkreis, Knöpfe als Karten)
     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.5f)), contentAlignment = Alignment.Center) { WindowLook(Tints.Green) {
         Column(
@@ -335,8 +338,9 @@ private fun MatchPopup(
                 .widthIn(max = 500.dp)
                 .heightIn(max = 440.dp)
                 .windowCard(Tints.Green)
+                .qaPos("SPIEL_FENSTER ${if (pick != null) "aehnlich" else if (onlyText) "leer" else "sender"}")
                 // Handy quer: Inhalt kann höher sein als der Bildschirm → scrollen, damit „Schließen“ erreichbar bleibt
-                .verticalScroll(rememberScrollState())
+                .then(if (onlyText) Modifier.verticalScroll(rememberScrollState()) else Modifier)
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -433,6 +437,7 @@ private fun MatchPopup(
                         }
                         itemsIndexed(others.take(40)) { i, b ->
                             Focusable(
+                                qaName = "SPIEL_PLAN $i",
                                 modifier = Modifier.fillMaxWidth(),
                                 onClick = { pick = b.channel },
                             ) { focused ->

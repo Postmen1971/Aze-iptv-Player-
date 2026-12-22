@@ -2704,6 +2704,42 @@ qhas -F "SPRACHE de" || fail "Sprachauswahl: Sprache nicht gesetzt"
 alive || fail "Sprachauswahl: App nicht mehr da"
 adb shell am start -S -n $PKG/.MainActivity --es aze_test_device tv --es aze_test_lang de >/dev/null; sleep 4
 
+log "== Test 40: Fußball heute – Spiel-Übersicht (OK lang) mit und ohne Sender stürzt nicht ab (Aziz 22.12.)"
+T40=$(date +%H:%M:%S)
+fuss_da() { alive || { fail "Fußball heute: App abgestürzt ($1)"; return 1; }; }
+adb shell wm size 1920x1080; adb shell wm density 320; sleep 1
+nz=$(count "FUSSBALL_ZURUECK"); ns=$(count "POS SPIEL_FENSTER sender"); na=$(count "POS SPIEL_FENSTER aehnlich"); nl=$(count "POS SPIEL_FENSTER leer")
+adb shell am start -S -n $PKG/.MainActivity --es aze_test_device tv --es aze_test_ticker "http://10.0.2.2:8090" --ei aze_test_ticker_mode 0 --ez aze_test_football true >/dev/null
+if wait_for "FUSSBALL_ZURUECK" $((nz+1)) 60 >/dev/null; then
+  sleep 1; adb shell input keyevent 142; sleep 0.5
+  focus_to "F 0" KEYCODE_DPAD_UP 4 || fail "Fußball heute: erstes Spiel nicht markiert ($(qa | grep -o 'FOCUS .*' | tail -1))"
+  # Übersicht mit Senderliste
+  adb shell input keyevent --longpress KEYCODE_DPAD_CENTER
+  if wait_for "POS SPIEL_FENSTER sender" $((ns+1)) 15 >/dev/null; then
+    sleep 1; shot "test40-uebersicht"; fuss_da "Übersicht mit Sendern"
+    # Sender aus dem TV-Plan → ähnliche eigene Sender
+    if focus_to "SPIEL_PLAN 0" KEYCODE_DPAD_DOWN 10; then
+      adb shell input keyevent KEYCODE_DPAD_CENTER
+      wait_for "POS SPIEL_FENSTER aehnlich" $((na+1)) 10 >/dev/null || fail "Fußball heute: ähnliche Sender öffnen nicht"
+      sleep 1; shot "test40-aehnlich"; fuss_da "ähnliche Sender"
+      adb shell input keyevent KEYCODE_BACK; sleep 1
+    else fail "Fußball heute: Sender aus dem TV-Plan nicht erreichbar ($(qa | grep -o 'FOCUS .*' | tail -1))"; fi
+    nz=$(count "FUSSBALL_ZURUECK 0")
+    adb shell input keyevent KEYCODE_BACK
+    wait_for "FUSSBALL_ZURUECK 0" $((nz+1)) 10 >/dev/null || fail "Fußball heute: Zurück aus der Übersicht landet nicht beim Spiel"
+  else fail "Fußball heute: Spiel-Übersicht (OK lang) öffnet nicht"; fi
+  # Spiel ohne Sender: OK zeigt die Übersicht mit Hinweis
+  if focus_to "F 1" KEYCODE_DPAD_DOWN 4; then
+    adb shell input keyevent KEYCODE_DPAD_CENTER
+    wait_for "POS SPIEL_FENSTER leer" $((nl+1)) 10 >/dev/null || fail "Fußball heute: Übersicht ohne Sender öffnet nicht"
+    sleep 1; shot "test40-ohne-sender"; fuss_da "Übersicht ohne Sender"
+    adb shell input keyevent KEYCODE_BACK; sleep 1
+  else fail "Fußball heute: zweites Spiel nicht erreichbar"; fi
+  adb shell input keyevent KEYCODE_BACK; sleep 2
+else fail "Fußball heute: Spiele laden nicht"; fi
+alive || fail "Test 40: App nicht mehr da"
+hang_check "Fußball heute" "$T40"
+
 log "== Absturz-Prüfung"
 alive || fail "App ist am Ende nicht mehr da"
 if adb logcat -d -b crash | grep -q "$PKG"; then
