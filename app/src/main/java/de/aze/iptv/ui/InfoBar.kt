@@ -154,7 +154,7 @@ internal fun ZapBar(app: AppController, cur: NumberedChannel, quality: String?, 
 }
 
 @Composable
-private fun SmallTime(text: String) = Text(text, color = Palette.TextMuted, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 1, softWrap = false)
+private fun SmallTime(text: String) = Text(text, color = Palette.TextSoft, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 1, softWrap = false)
 
 @Composable
 private fun Divider(h: Dp) = Box(Modifier.width(1.dp).height(h).background(Color.White.copy(alpha = 0.11f)))
