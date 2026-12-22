@@ -32,7 +32,7 @@ object LiveOnSat {
      */
     fun today(): List<Fixture> {
         // Nur im Test-Build gesetzt: feste Sender zum Spiel vom Test-Server (Test 40 – Spiel-Übersicht)
-        if (Football.testHost != null) return listOf(Fixture("Test Heim", "Test Gast", listOf("Test 1", "Test 1 Premium", "Fremdsender Xy")))
+        if (Football.testHost != null) return listOf(Fixture("Test", "Test", listOf("Test 1", "Test 1 Premium", "Fremdsender Xy")))
         val cal = java.util.Calendar.getInstance()
         val dd = cal.get(java.util.Calendar.DAY_OF_MONTH)
         val mm = cal.get(java.util.Calendar.MONTH) + 1
