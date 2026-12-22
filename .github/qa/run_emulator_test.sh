@@ -2532,6 +2532,7 @@ if focus_to "QM Entdecken" KEYCODE_DPAD_DOWN 3 || focus_to "QM Entdecken" KEYCOD
       if [ "$rows" -ge 2 ]; then
         adb shell input keyevent KEYCODE_DPAD_DOWN; sleep 1.5
         qa | grep -o 'DISCOVERY_FOKUS .*' | tail -1 | grep -q "^DISCOVERY_FOKUS 1 " || fail "Entdecken: ▼ führt nicht in die zweite Reihe ($(qa | grep -o 'DISCOVERY_FOKUS .*' | tail -1))"
+        sleep 0.6; shot "test36-zweite-reihe"
         adb shell input keyevent KEYCODE_DPAD_UP; sleep 1.5
         [ "$(qa | grep -o 'DISCOVERY_FOKUS .*' | tail -1)" = "$f1" ] || fail "Entdecken: ▲ kommt nicht an dieselbe Stelle zurück (war „$f1“, jetzt „$(qa | grep -o 'DISCOVERY_FOKUS .*' | tail -1)“)"
       else note "Entdecken" "nur eine Reihe – ▲▼-Prüfung übersprungen"; fi

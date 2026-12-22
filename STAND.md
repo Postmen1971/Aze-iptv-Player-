@@ -618,3 +618,5 @@ Wünsche: Themensuche statt Titelsuche (Beschreibung, Genre, Schlagwörter, Syno
 - `ui/Panels.kt`: `floatPanel` (schwebende, runde Fläche), `glideIn` (200 ms, nur gezeichnet), `NumberTile`, `PlayingBars` (bewusst ohne Dauer-Animation), `CountPill`, `GroupTile` (Länder-Kürzel, `data/GroupCode.kt` + Test), `MiniSwitch`.
 - Überall drin: Senderliste, Gruppen, Seitenmenü (über dem Bild `floating`), Sendersuche, Fußball heute, TV-Plan, Senderliste zum Spiel, Multi-View-Auswahl, „Senderliste verwalten“ (Schalter statt Häkchen), Schnellmenü-Seitenleiste. SkorText bleibt Videotext.
 - Flüssig: „2 / 10“ im Kopf ist ein eigener Baustein, laufende Sendung je Zeile nur einmal je Minute nachgeschlagen. Keine Senderlogos (Tempo).
+
+- 22.12. abends (Aziz, Foto): Entdecken – markierte Reihe steht jetzt immer ganz oben (Fernseher schoben sie über den eigenen BringIntoViewSpec auf 30 %, daher angeschnittene Reihe darüber), Nachbarreihe gleitet; Beschreibung als eigene Fläche UNTER den Reihen (`HitInfo`, feste Höhe, 2 Zeilen).

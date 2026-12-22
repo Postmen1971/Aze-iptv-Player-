@@ -1,3 +1,5 @@
+@file:kotlin.OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+
 package de.aze.iptv.ui
 
 import androidx.activity.compose.BackHandler
@@ -33,6 +35,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.input.key.key
@@ -100,8 +103,11 @@ fun DiscoverScreen(app: AppController, onOpenRef: (de.aze.iptv.data.VodRef) -> U
         val n = now.shown[grp.title] ?: PAGE
         val last = minOf(n, grp.hits.size) - 1 + if (grp.hits.size > n) 1 else 0
         val target = idx.coerceIn(0, last.coerceAtLeast(0))
+        // Nachbarreihe: weich nach oben gleiten, die Markierung ist trotzdem sofort da; sonst direkt hin
+        val near = kotlin.math.abs(listState.firstVisibleItemIndex - gi) == 1 && listState.layoutInfo.visibleItemsInfo.any { it.index == gi }
+        if (near) scope.launch { runCatching { listState.animateScrollToItem(gi) } }
         scope.launch {
-            runCatching { listState.scrollToItem(gi) }
+            if (!near) runCatching { listState.scrollToItem(gi) }
             val rs = rowState(grp.title)
             val vis = rs.layoutInfo.visibleItemsInfo.map { it.index }
             if (target !in vis) runCatching { rs.scrollToItem((target - 1).coerceAtLeast(0)) }
@@ -126,7 +132,7 @@ fun DiscoverScreen(app: AppController, onOpenRef: (de.aze.iptv.data.VodRef) -> U
     val field = remember { FocusRequester() }
     val chipFocus = remember { FocusRequester() }
     // Leiste unten nur mit Fernbedienung und genug Höhe (sonst verdeckt sie die Cover)
-    val infoBar = !Device.isTouch && androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp >= 440
+    val infoBar = !Device.isTouch && androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp >= 500
     /** markierter Treffer – Beschreibung und Grund stehen unten in der Leiste */
     val info = remember { mutableStateOf<Discovery.Hit?>(null) }
     var fieldFocused by remember { mutableStateOf(false) }
@@ -262,9 +268,21 @@ fun DiscoverScreen(app: AppController, onOpenRef: (de.aze.iptv.data.VodRef) -> U
             }
             // „Suchen“ gedrückt, bevor die Treffer da waren: sobald sie da sind, in die erste Reihe
             LaunchedEffect(g, wantFirst) { if (wantFirst && !g.isNullOrEmpty() && searchedFor[0]?.first == asked) { wantFirst = false; moveTo(0, 0) } }
-            if (g != null) LazyColumn(Modifier.weight(1f), state = listState, verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(bottom = if (infoBar) 84.dp else 16.dp)) {
+            // Aziz 22.12. (Foto): Fernseher rücken die markierte Zeile von sich aus auf ein Drittel der Höhe – dadurch stand oben
+            // eine angeschnittene Reihe. Mit Fernbedienung bestimmt nur [moveTo], wo die Reihe steht (immer ganz oben);
+            // der Abstand unten lässt auch die letzte Reihe bis nach oben.
+            val rowSpec = androidx.compose.foundation.gestures.LocalBringIntoViewSpec.current
+            val listSpec = remember(infoBar, rowSpec) {
+                if (!infoBar) rowSpec else object : androidx.compose.foundation.gestures.BringIntoViewSpec {
+                    override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float = 0f
+                }
+            }
+            if (g != null) androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f)) {
+            val below = if (infoBar) (maxHeight - ROW_H).coerceAtLeast(12.dp) else 16.dp
+            androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides listSpec) {
+            LazyColumn(Modifier.fillMaxSize(), state = listState, verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(bottom = below)) {
                 itemsIndexed(g, key = { _, it -> it.title }) { gi, grp ->
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides rowSpec) { Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(grp.title, color = Palette.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                             Text("${grp.hits.size}", color = Palette.TextMuted, fontSize = 13.sp)
@@ -308,30 +326,46 @@ fun DiscoverScreen(app: AppController, onOpenRef: (de.aze.iptv.data.VodRef) -> U
                                 }
                             }
                         }
-                    }
+                    } }
                 }
             }
+            }
+            }
+            // eigene Fläche unter den Reihen (nicht mehr darüber): Beschreibung zum markierten Treffer
+            if (infoBar) g?.firstOrNull()?.hits?.firstOrNull()?.let { HitInfo(info, it) }
         }
-        if (infoBar && !groups.isNullOrEmpty()) HitInfo(info, Modifier.align(Alignment.BottomStart))
     }
 }
 
-/** Leiste unten: Titel, wo es läuft, Beschreibung und warum es passt – statt kleiner Schrift auf jeder Kachel (Entwurf 22.12.) */
+/**
+ * Feld unten (Aziz 22.12.: „soll sich abheben und zum Gesamtbild passen“): schwebende Fläche wie die Menüs, links die
+ * Übereinstimmung, daneben Titel, zwei Zeilen Beschreibung und der Grund. Feste Höhe – beim Blättern springt nichts.
+ */
 @Composable
-private fun HitInfo(state: androidx.compose.runtime.State<Discovery.Hit?>, modifier: Modifier) {
-    val h = state.value ?: return
-    Column(
-        modifier.fillMaxWidth()
-            .background(androidx.compose.ui.graphics.Brush.verticalGradient(0f to Palette.Ground.copy(alpha = 0f), 0.28f to Palette.Ground.copy(alpha = 0.96f), 1f to Palette.Ground))
-            .padding(start = 33.dp, end = 28.dp, top = 22.dp, bottom = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
+private fun HitInfo(state: androidx.compose.runtime.State<Discovery.Hit?>, start: Discovery.Hit) {
+    val h = state.value ?: start
+    val tint = when (h.e.kind) { Discovery.TV -> Tints.Live; Discovery.FILM -> Tints.Film; else -> Tints.Series }
+    Row(
+        Modifier.fillMaxWidth().height(INFO_H).floatPanel(tint, radius = 20.dp, alpha = 1f)
+            .background(Color.White.copy(alpha = 0.05f), RoundedCornerShape(20.dp))
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(h.e.title, color = Palette.Text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-            Text(where(h.e), color = Palette.TextMuted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Column(
+            Modifier.width(64.dp).height(64.dp).background(tint.copy(alpha = 0.22f), RoundedCornerShape(16.dp)),
+            verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            LineIconView(when (h.e.kind) { Discovery.TV -> LineIcon.TV; Discovery.FILM -> LineIcon.MOVIE; else -> LineIcon.SERIES }, Color.White.copy(alpha = 0.9f), size = 22.dp)
+            Text("${h.m.percent} %", color = Palette.Text, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
         }
-        h.e.desc?.let { Text(it, color = Palette.TextSoft, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-        Text(h.m.reason, color = Palette.Accent, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(h.e.title, color = Palette.Text, fontSize = 18.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                Text(where(h.e), color = Palette.TextMuted, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            h.e.desc?.let { Text(it, color = Palette.TextSoft, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+            Text(h.m.reason, color = Palette.Accent, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
     }
 }
 
@@ -383,6 +417,9 @@ private const val PAGE = 40
 private val COVER_W = 108.dp
 private val COVER_H = 162.dp
 private val CARD_H = 184.dp
+/** eine Reihe mit Überschrift (für den Abstand unter der letzten Reihe) */
+private val ROW_H = 226.dp
+private val INFO_H = 104.dp
 
 /** was gerade angezeigt wird – für die Pfeiltasten (kein Compose-Zustand) */
 private class DiscoverNow {
