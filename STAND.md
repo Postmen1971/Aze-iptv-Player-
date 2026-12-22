@@ -620,3 +620,5 @@ Wünsche: Themensuche statt Titelsuche (Beschreibung, Genre, Schlagwörter, Syno
 - Flüssig: „2 / 10“ im Kopf ist ein eigener Baustein, laufende Sendung je Zeile nur einmal je Minute nachgeschlagen. Keine Senderlogos (Tempo).
 
 - 22.12. abends (Aziz, Foto): Entdecken – markierte Reihe steht jetzt immer ganz oben (Fernseher schoben sie über den eigenen BringIntoViewSpec auf 30 %, daher angeschnittene Reihe darüber), Nachbarreihe gleitet; Beschreibung als eigene Fläche UNTER den Reihen (`HitInfo`, feste Höhe, 2 Zeilen).
+
+- 22.12. abends: neue Infoleiste (`ui/InfoBar.kt`, Entwurf „7-Infoleiste“, Aziz: „Ja passt“): Nummer als Feld, „noch x min“, Balken mit Punkt, „Danach“ rechts (≥ 820 dp, sonst darunter), Uhr mit Datum, „Full HD“ statt 1080p, ohne Programm schmal. Durchsichtigkeit/Anzeigedauer wie bisher.

@@ -662,12 +662,12 @@ private fun InfoBarPreview(app: AppController) {
         Modifier
             .widthIn(max = 560.dp)
             .fillMaxWidth()
-            .height(124.dp)
+            .height(148.dp)
             .background(picture, RoundedCornerShape(Palette.radius + 2.dp)),
         contentAlignment = Alignment.BottomCenter,
     ) {
         // helle und dunkle Streifen wie ein Bild, damit man den Unterschied gut sieht
-        Row(Modifier.fillMaxWidth().height(124.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+        Row(Modifier.fillMaxWidth().height(148.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
             repeat(5) { i ->
                 Box(Modifier.width(14.dp).fillMaxHeight().background(if (i % 2 == 0) androidx.compose.ui.graphics.Color.White.copy(alpha = 0.35f) else androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.25f)))
             }

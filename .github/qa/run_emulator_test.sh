@@ -2430,7 +2430,10 @@ adb shell wm size 540x960; adb shell wm density 160; sleep 2
 adb shell am start -S -n $PKG/.MainActivity --es aze_test_device tv --es aze_test_playlist "http://10.0.2.2:8090/epg.m3u" --es aze_test_play_url "http://10.0.2.2:8090/ok.ts?e=1" >/dev/null
 sleep 12
 ni=$(count "SENDUNG_INFO auf"); nm=$(count "mit Beschreibung"); nz=$(count "SENDUNG_INFO zu")
-adb shell input keyevent --longpress KEYCODE_DPAD_RIGHT; sleep 1.5
+nr=$(count "POS INFO_REST"); nd=$(count "POS INFO_DANACH")
+adb shell input keyevent --longpress KEYCODE_DPAD_RIGHT; sleep 1.5; shot "test34-infoleiste"
+if [ "$(count "POS INFO_REST")" -gt "$nr" ]; then [ "$(count "POS INFO_DANACH")" -gt "$nd" ] || fail "Infoleiste: „Danach“ fehlt"
+else note "Test 34" "Infoleiste ohne Programm – EPG evtl. noch nicht geladen"; fi
 adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 2.5
 [ "$(count "SENDUNG_INFO auf")" -gt "$ni" ] || fail "Sendungs-Info: OK bei offener Infoleiste öffnet sie nicht ($(qa | grep -E 'INFO_BAR|SENDUNG' | tail -2 | tr '\n' ' '))"
 shot "test34-sendungsinfo"
