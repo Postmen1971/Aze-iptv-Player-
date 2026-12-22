@@ -35,7 +35,7 @@ fun LanguagePickScreen(onPick: (String) -> Unit) {
     Box(Modifier.fillMaxSize().background(Palette.Ground), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
             AzeLogo(64.dp)
-            androidx.compose.material3.Text("Aze IPTV", color = Palette.Text, fontSize = 26.sp, fontWeight = FontWeight.SemiBold)
+            androidx.compose.material3.Text("Aze-IPTV", color = Palette.Text, fontSize = 26.sp, fontWeight = FontWeight.SemiBold)
             androidx.compose.material3.Text(
                 "Sprache wählen · Choose language · Dil seçin",
                 color = Palette.TextMuted, fontSize = 15.sp,

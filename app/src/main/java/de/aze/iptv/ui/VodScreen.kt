@@ -1716,7 +1716,7 @@ private fun PosterCard(
         // Fernseher (Entwurf „Filme-Übersicht neu“): Cover mit gelber Bewertung unten links, darunter der Titel in einer
         // Leiste; markiert = türkiser Rahmen, Leiste türkis, etwas größer
         Focusable(modifier = modifier, onClick = onClick, onLongClick = onLongClick, onFocus = onFocus, qaName = "V $number") { focused ->
-            val shape = RoundedCornerShape(10.dp)
+            val shape = RoundedCornerShape(12.dp)
             val ps by androidx.compose.animation.core.animateFloatAsState(if (focused) 1.06f else 1f, androidx.compose.animation.core.tween(140), label = "ps")
             // Startauswahl-Look (Aziz 07.12.): markiert = heller Rahmen und farbiger Schatten (Filme blau, Serien violett)
             val tint = if (series) Tints.Series else Tints.Film
@@ -1729,7 +1729,8 @@ private fun PosterCard(
                     }
                     .clip(shape)
                     .background(Palette.Raised)
-                    .then(if (focused) Modifier.border(2.5.dp, Color.White.copy(alpha = 0.92f), shape) else Modifier),
+                    // feiner Rand auch unmarkiert: dunkle Cover heben sich vom Hintergrund ab (22.12.)
+                    .then(if (focused) Modifier.border(2.5.dp, Color.White.copy(alpha = 0.95f), shape) else Modifier.border(1.dp, Color.White.copy(alpha = 0.08f), shape)),
             ) {
                 Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f), contentAlignment = Alignment.Center) {
                     Text(item.name, color = Palette.TextMuted, fontSize = 12.sp, maxLines = 4, modifier = Modifier.padding(8.dp))
@@ -1742,14 +1743,15 @@ private fun PosterCard(
                         )
                     }
                     ratingDe(item.rating)?.let { r ->
-                        Text(
-                            r, color = Palette.OnRating, fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.align(Alignment.BottomStart).padding(6.dp)
-                                .background(Palette.Rating, RoundedCornerShape(4.dp))
-                                .padding(horizontal = 5.dp, vertical = 1.dp),
+                        // Aziz 22.12.: oben rechts auf dunklem Schild – unten links verdeckte es den Titel auf dem Cover
+                        GlyphText(
+                            "★ $r", color = Palette.Rating, fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.align(Alignment.TopEnd).padding(6.dp)
+                                .background(Palette.Ground.copy(alpha = 0.82f), RoundedCornerShape(7.dp))
+                                .padding(horizontal = 6.dp, vertical = 2.dp),
                         )
                     }
-                    if (resumed) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(3.dp).background(Palette.Accent))
+                    if (resumed) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(4.dp).background(Palette.Accent))
                     // Kino-Schild (Aziz 12.12.): abgefilmt (CAM/TS/TC) oder Kino-Ton – laut Titel
                     remember(item.name) { de.aze.iptv.data.CinemaTag.of(item.name) }?.let { k ->
                         Text(
@@ -1764,14 +1766,14 @@ private fun PosterCard(
                     Modifier.fillMaxWidth().height(28.dp)
                         .then(
                             if (focused) Modifier.background(Brush.linearGradient(listOf(tint.copy(alpha = 0.75f), tint.copy(alpha = 0.35f))))
-                            else Modifier.background(Palette.Raised),
+                            else Modifier.background(Palette.Panel),
                         )
                         .padding(horizontal = 8.dp),
                     contentAlignment = Alignment.CenterStart,
                 ) {
                     Text(
-                        item.name, color = if (focused) Palette.OnFocus else Palette.Text,
-                        fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        item.name, color = if (focused) Palette.OnFocus else Palette.TextSoft,
+                        fontSize = 12.sp, fontWeight = if (focused) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                 }
             }

@@ -2,6 +2,7 @@ package de.aze.iptv.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -123,6 +124,9 @@ fun DiscoverScreen(app: AppController, onOpenRef: (de.aze.iptv.data.VodRef) -> U
     var groups by remember { mutableStateOf<List<Discovery.Group>?>(saved?.groups) }
     var online by remember { mutableStateOf(false) }
     val field = remember { FocusRequester() }
+    val chipFocus = remember { FocusRequester() }
+    /** markierter Treffer – Beschreibung und Grund stehen unten in der Leiste */
+    val info = remember { mutableStateOf<Discovery.Hit?>(null) }
     var fieldFocused by remember { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
@@ -171,45 +175,46 @@ fun DiscoverScreen(app: AppController, onOpenRef: (de.aze.iptv.data.VodRef) -> U
     // Zurück schließt mit EINEM Druck (Aziz 16.12.) – sonst nahm Compose den ersten Druck nur zum Verlassen der Markierung
     // (in Filme & Serien; beim Fernsehen fängt PlayerScreen ihn schon vorher ab)
     Box(
-        Modifier.fillMaxSize().background(Palette.Ground.copy(alpha = 0.97f)).onPreviewKeyEvent { ev ->
+        Modifier.fillMaxSize().glowScreen().onPreviewKeyEvent { ev ->
             if (ev.key != androidx.compose.ui.input.key.Key.Back) false
             else { if (ev.type == androidx.compose.ui.input.key.KeyEventType.KeyUp) close(); true }
         },
     ) {
         Column(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                IconDisc(LineIcon.SEARCH, Tints.Series, 38.dp)
-                Column(Modifier.weight(1f)) {
-                    Text("AZE DEEP DISCOVERY", color = Palette.Text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 3.sp)
-                    Text("Suche nach Themen – im Fernsehen, in Filmen und Serien aller Playlists", color = Palette.TextMuted, fontSize = 13.sp)
-                }
-                // Schalter oben neben „Schließen“ (vorher eigene Zeile zwischen Suchfeld und Treffern – im Weg)
-                Chip(if (adult) "Erwachsene: an" else "Erwachsene: aus", Tints.Orange, "D Erwachsene") { app.toggleDiscoverAdult() }
-                WindowLook(Tints.Series) { TvButton("Schließen", onClick = close) }
+                Text("Entdecken", color = Palette.Text, fontSize = 23.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    singleLine = true,
+                    placeholder = { Text("Was möchtest du entdecken?", color = Palette.TextMuted) },
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    // „Suchen“/Enter auf der Tastatur: Tastatur zu, weiter nach unten zu den Treffern
+                    keyboardActions = KeyboardActions(onSearch = {
+                        asked = query.trim(); keyboard?.hide()
+                        if (!groups.isNullOrEmpty() && searchedFor[0]?.first == asked) moveTo(0, idxFor(0)) else wantFirst = true
+                    }),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = Palette.Text, unfocusedTextColor = Palette.Text,
+                        focusedBorderColor = Palette.Accent, unfocusedBorderColor = Palette.Line, cursorColor = Palette.Accent,
+                    ),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.weight(1f).focusRequester(field)
+                        .onFocusChanged { fieldFocused = it.isFocused; if (it.isFocused) qaLog("DISCOVERY_FELD fokus") }
+                        // ▼ aus dem Suchfeld: in die erste Reihe (nicht irgendwohin nach Lage)
+                        .onPreviewKeyEvent { ev ->
+                            // ▲ aus dem Suchfeld: zum Schalter daneben (▶ gehört im Textfeld der Schreibmarke)
+                            if (ev.key == androidx.compose.ui.input.key.Key.DirectionUp) {
+                                if (ev.type == androidx.compose.ui.input.key.KeyEventType.KeyDown) runCatching { chipFocus.requestFocus() }
+                                true
+                            } else if (ev.key != androidx.compose.ui.input.key.Key.DirectionDown || groups.isNullOrEmpty()) false
+                            else { if (ev.type == androidx.compose.ui.input.key.KeyEventType.KeyDown) moveTo(0, idxFor(0)); true }
+                        },
+                )
+                Box(Modifier.focusRequester(chipFocus)) { Chip(if (adult) "Erwachsene: an" else "Erwachsene: aus", Tints.Orange, "D Erwachsene") { app.toggleDiscoverAdult() } }
+                // Fernseher: die Zurück-Taste schließt – der Knopf nur zum Antippen
+                if (Device.isTouch) WindowLook(Tints.Series) { TvButton("Schließen", onClick = close) }
             }
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                singleLine = true,
-                placeholder = { Text("Was möchtest du entdecken?", color = Palette.TextMuted) },
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                // „Suchen“/Enter auf der Tastatur: Tastatur zu, weiter nach unten zu den Treffern
-                keyboardActions = KeyboardActions(onSearch = {
-                    asked = query.trim(); keyboard?.hide()
-                    if (!groups.isNullOrEmpty() && searchedFor[0]?.first == asked) moveTo(0, idxFor(0)) else wantFirst = true
-                }),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedTextColor = Palette.Text, unfocusedTextColor = Palette.Text,
-                    focusedBorderColor = Tints.Series, unfocusedBorderColor = Palette.Line, cursorColor = Tints.Series,
-                ),
-                modifier = Modifier.fillMaxWidth().focusRequester(field)
-                    .onFocusChanged { fieldFocused = it.isFocused; if (it.isFocused) qaLog("DISCOVERY_FELD fokus") }
-                    // ▼ aus dem Suchfeld: in die erste Reihe (nicht irgendwohin nach Lage)
-                    .onPreviewKeyEvent { ev ->
-                        if (ev.key != androidx.compose.ui.input.key.Key.DirectionDown || groups.isNullOrEmpty()) false
-                        else { if (ev.type == androidx.compose.ui.input.key.KeyEventType.KeyDown) moveTo(0, idxFor(0)); true }
-                    },
-            )
             // Nur der Schalter – keine Vorschläge, kein „Zuletzt gesucht“: Stichworte gibt Aziz selbst ein, niemand soll
             // daraus etwas schließen können (Aziz 14.12.)
             val g = groups
@@ -227,7 +232,7 @@ fun DiscoverScreen(app: AppController, onOpenRef: (de.aze.iptv.data.VodRef) -> U
                 color = Palette.TextMuted, fontSize = 14.sp, modifier = Modifier.qaPos("DISCOVERY_STATUS"),
             )
             // Stufe 2: wie weit die Beschreibungen der Filme/Serien schon geholt sind
-            if (app.enrichTotal > 0) Text(
+            if (app.expertMode && app.enrichTotal > 0) Text(
                 "Mit Beschreibung: ${de.aze.iptv.data.TmdbMeta.found} von ${app.enrichTotal} Filmen/Serien" +
                     if (app.enrichDone < app.enrichTotal) " – wird noch geladen (${app.enrichDone} geprüft); bei den übrigen nur Titel und Kategorie." else "",
                 color = Palette.TextMuted, fontSize = 12.sp,
@@ -254,11 +259,14 @@ fun DiscoverScreen(app: AppController, onOpenRef: (de.aze.iptv.data.VodRef) -> U
             }
             // „Suchen“ gedrückt, bevor die Treffer da waren: sobald sie da sind, in die erste Reihe
             LaunchedEffect(g, wantFirst) { if (wantFirst && !g.isNullOrEmpty() && searchedFor[0]?.first == asked) { wantFirst = false; moveTo(0, 0) } }
-            if (g != null) LazyColumn(Modifier.weight(1f), state = listState, verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(bottom = 16.dp)) {
+            if (g != null) LazyColumn(Modifier.weight(1f), state = listState, verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(bottom = if (Device.isTouch) 16.dp else 84.dp)) {
                 itemsIndexed(g, key = { _, it -> it.title }) { gi, grp ->
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("${grp.title}  ·  ${grp.hits.size}", color = Palette.TextSoft, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                        LazyRow(state = rowState(grp.title), horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(vertical = 4.dp, horizontal = 2.dp)) {
+                        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(grp.title, color = Palette.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                            Text("${grp.hits.size}", color = Palette.TextMuted, fontSize = 13.sp)
+                        }
+                        LazyRow(state = rowState(grp.title), horizontalArrangement = Arrangement.spacedBy(13.dp), contentPadding = PaddingValues(vertical = 6.dp, horizontal = 5.dp)) {
                             val n = shown[grp.title] ?: PAGE
                             val visible = grp.hits.take(n)
                             val lastInRow = visible.size - 1 + if (grp.hits.size > n) 1 else 0
@@ -268,7 +276,7 @@ fun DiscoverScreen(app: AppController, onOpenRef: (de.aze.iptv.data.VodRef) -> U
                                 val back = focusBack?.let { it.first == grp.title && it.second == Discovery.hitKey(h) } == true
                                 val want = back || focusNew?.let { it.first == grp.title && it.second == i } == true
                                 HitCard(h, Modifier.focusRequester(fr).rowKeys(gi, i, lastInRow, g.size, { a, b -> moveTo(a, b) }, ::idxFor) { runCatching { field.requestFocus() } },
-                                    onFocused = { lastIdx[gi] = i; if (de.aze.iptv.BuildConfig.TEST_HOOKS) qaLog("DISCOVERY_FOKUS $gi $i") }) {
+                                    onFocused = { info.value = h; lastIdx[gi] = i; if (de.aze.iptv.BuildConfig.TEST_HOOKS) qaLog("DISCOVERY_FOKUS $gi $i") }) {
                                     // Film/Serie: Ansicht merken, damit „Zurück“ genau hierher führt
                                     if (h.e.ref != null) Discovery.saved = Discovery.Saved(
                                         query, g, shown.toMap(), listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset,
@@ -301,6 +309,35 @@ fun DiscoverScreen(app: AppController, onOpenRef: (de.aze.iptv.data.VodRef) -> U
                 }
             }
         }
+        if (!Device.isTouch && !groups.isNullOrEmpty()) HitInfo(info, Modifier.align(Alignment.BottomStart))
+    }
+}
+
+/** Leiste unten: Titel, wo es läuft, Beschreibung und warum es passt – statt kleiner Schrift auf jeder Kachel (Entwurf 22.12.) */
+@Composable
+private fun HitInfo(state: androidx.compose.runtime.State<Discovery.Hit?>, modifier: Modifier) {
+    val h = state.value ?: return
+    Column(
+        modifier.fillMaxWidth()
+            .background(androidx.compose.ui.graphics.Brush.verticalGradient(0f to Palette.Ground.copy(alpha = 0f), 0.28f to Palette.Ground.copy(alpha = 0.96f), 1f to Palette.Ground))
+            .padding(start = 33.dp, end = 28.dp, top = 22.dp, bottom = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(h.e.title, color = Palette.Text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            Text(where(h.e), color = Palette.TextMuted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        h.e.desc?.let { Text(it, color = Palette.TextSoft, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        Text(h.m.reason, color = Palette.Accent, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+private fun where(e: Discovery.Entry): String {
+    val now = System.currentTimeMillis()
+    return when (e.kind) {
+        Discovery.TV -> (if (e.start <= now && now < e.stop) "läuft jetzt" else whenText(e.start)) + " · " + e.sub
+        Discovery.FILM -> "Film" + (if (e.sub.isNotBlank()) " · " + e.sub else "")
+        else -> "Serie" + (if (e.sub.isNotBlank()) " · " + e.sub else "")
     }
 }
 
@@ -340,6 +377,9 @@ private fun Chip(label: String, tint: androidx.compose.ui.graphics.Color, qa: St
 }
 
 private const val PAGE = 40
+private val COVER_W = 108.dp
+private val COVER_H = 162.dp
+private val CARD_H = 184.dp
 
 /** was gerade angezeigt wird – für die Pfeiltasten (kein Compose-Zustand) */
 private class DiscoverNow {
@@ -370,7 +410,7 @@ private fun Modifier.rowKeys(
 private fun MoreCard(rest: Int, modifier: Modifier = Modifier, onFocused: () -> Unit = {}, onClick: () -> Unit) {
     Focusable(modifier = modifier, onClick = onClick, onFocus = onFocused, qaName = "DH_WEITER") { focused ->
         Column(
-            Modifier.width(150.dp).height(132.dp)
+            Modifier.width(COVER_W).height(COVER_H)
                 .then(if (focused) Modifier.focusGlow(RoundedCornerShape(14.dp), Tints.Series) else Modifier.background(Palette.Panel.copy(alpha = 0.85f), RoundedCornerShape(14.dp)))
                 .padding(10.dp),
             verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally,
@@ -385,42 +425,52 @@ private fun MoreCard(rest: Int, modifier: Modifier = Modifier, onFocused: () -> 
 private fun HitCard(h: Discovery.Hit, modifier: Modifier = Modifier, onFocused: () -> Unit = {}, onClick: () -> Unit) {
     val e = h.e
     val ctx = LocalContext.current
-    val now = System.currentTimeMillis()
+    val shape = RoundedCornerShape(12.dp)
     val tint = when (e.kind) { Discovery.TV -> Tints.Live; Discovery.FILM -> Tints.Film; else -> Tints.Series }
     Focusable(modifier = modifier, onClick = onClick, onFocus = onFocused, qaName = if (de.aze.iptv.BuildConfig.TEST_HOOKS) "DH ${e.title}" else null) { focused ->
-        Row(
-            Modifier.width(320.dp).height(132.dp)
-                .then(if (focused) Modifier.focusGlow(RoundedCornerShape(14.dp), tint) else Modifier.background(Palette.Panel.copy(alpha = 0.85f), RoundedCornerShape(14.dp)))
-                .padding(10.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Box(Modifier.width(74.dp).height(112.dp).clip(RoundedCornerShape(8.dp)).background(Palette.Raised), contentAlignment = Alignment.Center) {
-                when {
-                    e.ref != null && e.cover != null -> coil.compose.AsyncImage(
-                        model = posterRequest(ctx, e.cover, e.title, e.kind == Discovery.SERIE), contentDescription = null,
+        if (e.kind == Discovery.TV) {
+            // Sendung: kein Cover – Senderlogo, Uhrzeit und Titel, gleich hoch wie die Cover
+            val now = System.currentTimeMillis()
+            val running = e.start <= now && now < e.stop
+            Column(
+                Modifier.width(196.dp).height(COVER_H)
+                    .then(if (focused) Modifier.focusGlow(shape, tint) else Modifier.background(Palette.Panel, shape).border(1.dp, Palette.Line, shape))
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                Row(Modifier.fillMaxWidth().height(40.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (e.cover != null) coil.compose.AsyncImage(model = e.cover, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.size(40.dp))
+                    else LineIconView(LineIcon.TV, Palette.TextMuted, size = 26.dp)
+                    androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+                    PercentBadge(h.m.percent)
+                }
+                Text(e.title, color = Palette.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 3, overflow = TextOverflow.Ellipsis, lineHeight = 18.sp)
+                androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+                Text(where(e), color = if (running) Palette.Running else Palette.TextMuted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        } else Column(Modifier.width(COVER_W).height(CARD_H).focusGrow(focused, 0.05f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Box(
+                Modifier.width(COVER_W).height(COVER_H).then(if (focused) Modifier.focusGlow(shape, tint) else Modifier),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(Modifier.fillMaxSize().padding(if (focused) 2.dp else 0.dp).clip(shape).background(Palette.Raised), contentAlignment = Alignment.Center) {
+                    LineIconView(LineIcon.MOVIE, Palette.TextMuted, size = 26.dp)
+                    if (e.cover != null || de.aze.iptv.data.Tmdb.enabled) coil.compose.AsyncImage(
+                        model = posterRequest(ctx, e.cover, e.title, e.kind == Discovery.SERIE), contentDescription = e.title,
                         contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(),
                     )
-                    e.cover != null -> coil.compose.AsyncImage(model = e.cover, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.size(60.dp))
-                    else -> LineIconView(if (e.kind == Discovery.TV) LineIcon.TV else LineIcon.MOVIE, Palette.TextMuted, size = 26.dp)
                 }
+                PercentBadge(h.m.percent, Modifier.align(Alignment.TopEnd).padding(7.dp))
             }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(e.title, color = if (focused) Palette.Text else Palette.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
-                        maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 17.sp, modifier = Modifier.weight(1f))
-                    Text("${h.m.percent} %", color = tint, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 6.dp))
-                }
-                val where = when (e.kind) {
-                    Discovery.TV -> (if (e.start <= now && now < e.stop) "läuft jetzt" else whenText(e.start)) + " · " + e.sub
-                    Discovery.FILM -> "Film" + (if (e.sub.isNotBlank()) " · " + e.sub else "")
-                    else -> "Serie" + (if (e.sub.isNotBlank()) " · " + e.sub else "")
-                }
-                Text(where, color = if (e.kind == Discovery.TV && e.start <= now && now < e.stop) Palette.Running else Palette.TextMuted,
-                    fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(h.m.reason, color = Palette.TextSoft, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 15.sp)
-                if (!e.hasDesc) Text("Keine Beschreibung vorhanden", color = Palette.TextMuted, fontSize = 11.sp, maxLines = 1)
-                else if (e.desc != null) Text(e.desc, color = Palette.TextMuted, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 13.sp)
-            }
+            Text(e.title, color = if (focused) Palette.Text else Palette.TextSoft, fontSize = 12.sp, lineHeight = 15.sp,
+                fontWeight = if (focused) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
+}
+
+/** Übereinstimmung in Prozent – dunkles Schild, auf jedem Cover lesbar */
+@Composable
+private fun PercentBadge(percent: Int, modifier: Modifier = Modifier) {
+    Text("$percent %", color = Palette.Accent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
+        modifier = modifier.background(Palette.Ground.copy(alpha = 0.82f), RoundedCornerShape(7.dp)).padding(horizontal = 6.dp, vertical = 2.dp))
 }
