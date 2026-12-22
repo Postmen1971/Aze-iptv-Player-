@@ -134,6 +134,8 @@ fun ChannelOverlay(
     }
     var firstOpen by remember { mutableIntStateOf(1) }
     val headFocus = remember { FocusRequester() }
+    /** markierte Stelle in der Senderliste (für „2 / 10“ im Kopf) */
+    var listPos by remember { mutableIntStateOf(0) }
     // Gruppenübersicht wie bei TiviMate: Playlist-Name als farbige Kopfzeile, zum Auf-/Zuklappen
     val sections = remember(groups, multi, filter, app.sources) {
         val one = filter ?: app.activeSources.singleOrNull()?.id
@@ -197,7 +199,7 @@ fun ChannelOverlay(
     Row(
         modifier = Modifier
             .fillMaxSize()
-            .softAppear()
+            .glideIn()
             .onFocusChanged { onFocusInside(it.hasFocus) }
             .pointerInput(Unit) {
                 var dx = 0f
@@ -222,6 +224,7 @@ fun ChannelOverlay(
             SideMenu(
                 // Aziz 16.12.: „Playlist: Alle“ weg – die Playlists klappt man jetzt in der Gruppenliste auf und zu
                 multi = false,
+                floating = true,
                 playlistLabel = app.playlistName(filter),
                 onTv = { showMenu = false },
                 onVod = onVod,
@@ -240,18 +243,23 @@ fun ChannelOverlay(
         }
         // Handy hochkant (seit 02.12. dreht das Handy mit): Liste breiter, sonst blieben für die Namen nur ~150 dp
         val olCfg = androidx.compose.ui.platform.LocalConfiguration.current
+        val edge = if (olCfg.screenHeightDp < 480) 5.dp else 10.dp
         val portraitList = Device.portraitLayouts && olCfg.screenWidthDp < 600 && olCfg.screenHeightDp > olCfg.screenWidthDp
         Column(
             modifier = Modifier
                 .fillMaxHeight()
-                .then(if (portraitList) Modifier.fillMaxWidth(if (showMenu) 1f else 0.8f) else Modifier.widthIn(min = 240.dp).fillMaxWidth(0.27f))
-                // Gruppenübersicht blau (wie Enigma2), Senderliste dunkel
-                .background(if (showGroups) Palette.GroupBrush else Palette.overlayBrush(0.9f))
-                .padding(horizontal = 8.dp, vertical = 12.dp),
+                .then(if (portraitList) Modifier.fillMaxWidth(if (showMenu) 1f else 0.8f) else Modifier.widthIn(min = 262.dp).fillMaxWidth(0.30f))
+                // Aziz 22.12.: schwebende, runde Fläche – Sender und Gruppen gleich
+                .padding(start = 10.dp, top = edge, bottom = edge)
+                .floatPanel()
+                .padding(horizontal = 10.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             if (showGroups) {
-                SectionLabel("Gruppen", modifier = Modifier.padding(start = 10.dp, top = 14.dp, bottom = 10.dp))
+                Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 4.dp, top = 4.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Gruppen", color = Palette.Text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                    CountPill("${groups.size}")
+                }
                 val rows = GroupSections.rows(sections, collapsed)
                 // Ziel für den Fokus: die gewählte Gruppe – ist ihre Playlist zugeklappt, deren Kopfzeile
                 val groupSection = GroupSections.sectionOf(sections, groupIndex)?.id
@@ -345,20 +353,18 @@ fun ChannelOverlay(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(38.dp + Device.touchPad)
-                                    // Startauswahl-Look (Aziz 07.12.): Farbschimmer + heller Rahmen statt voller Akzentfläche
-                                    .then(
-                                        if (focused) Modifier.focusGlow(RoundedCornerShape(Palette.radius), Tints.Live)
-                                        else Modifier.background(if (i == groupIndex) Palette.Highlight.copy(alpha = 0.16f) else Palette.GroupBlue.copy(alpha = 0f), RoundedCornerShape(Palette.radius)),
-                                    )
-                                    .padding(horizontal = 10.dp),
+                                    .height(40.dp + Device.touchPad)
+                                    // dieselbe Markierung wie in der Senderliste (Aziz 22.12.; vorher rot)
+                                    .rowFocus(focused, i == groupIndex, RoundedCornerShape(Palette.radius + 2.dp))
+                                    .padding(horizontal = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Column(modifier = Modifier.weight(1f).padding(start = 8.dp)) {
+                                GroupTile(g.name, g.isFavorites, g.isRecent, focused)
+                                Column(modifier = Modifier.weight(1f).padding(start = 10.dp)) {
                                     GlyphText(
-                                        groupLabel(g),
+                                        g.name,
                                         color = if (focused) Palette.OnFocus else Palette.TextSoft,
-                                        fontSize = 15.sp, fontWeight = if (focused) FontWeight.Medium else FontWeight.Normal,
+                                        fontSize = 15.sp, fontWeight = if (focused) FontWeight.SemiBold else FontWeight.Normal,
                                         maxLines = 1, overflow = TextOverflow.Ellipsis,
                                     )
                                 }
@@ -393,15 +399,16 @@ fun ChannelOverlay(
                         .padding(horizontal = if (Device.isTouch) 0.dp else 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                     if (Device.isTouch) {
                         // Touch: eigene Flächen – ☰ Gruppen, ◀ zurück, ▶ weiter (vorher wechselte jedes Antippen nur vorwärts)
                         TouchHeadButton("☰") { showGroups = true }
                         TouchHeadButton("◀") { switchGroup(-1) }
                     } else GlyphText("◀", color = Palette.TextMuted, fontSize = 12.sp)
-                    Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Column(modifier = Modifier.weight(1f, fill = false).padding(horizontal = 8.dp)) {
                         GlyphText(
                             groupLabel(group),
-                            color = Palette.Text, fontSize = 15.sp, fontWeight = FontWeight.Medium,
+                            color = Palette.Text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
                             maxLines = 1, overflow = TextOverflow.Ellipsis,
                         )
                         if (multi && filter == null && group.sourceName != null) {
@@ -410,17 +417,12 @@ fun ChannelOverlay(
                     }
                     if (Device.isTouch) TouchHeadButton("▶") { switchGroup(+1) }
                     else GlyphText("▶", color = Palette.TextMuted, fontSize = 12.sp)
+                    }
+                    // eigener kleiner Baustein: beim Blättern wird nur diese Zahl neu gezeichnet, nicht der ganze Kopf
+                    if (group.channels.isNotEmpty()) ListPos({ listPos }, group.channels.size)
                 }
             }
-            // Punkte: wie viele Gruppen, welche ist offen
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
-            ) {
-                groups.forEachIndexed { i, _ ->
-                    if (i < 20) Box(Modifier.size(5.dp).background(if (i == groupIndex) Palette.Accent else Palette.Line, CircleShape))
-                }
-            }
+            Spacer(Modifier.height(4.dp))
 
             if (group.channels.isEmpty()) {
                 if (group.isRecent) EmptyHint(
@@ -447,6 +449,7 @@ fun ChannelOverlay(
                     val wrapScope = androidx.compose.runtime.rememberCoroutineScope()
                     val wrapReq = remember { FocusRequester() }
                     var focusedIdx by remember { mutableIntStateOf(start) }
+                    LaunchedEffect(Unit) { listPos = start }
                     var wrapTo by remember { mutableStateOf<Int?>(null) }
                     val lastIdx = group.channels.size - 1
                     // „Zuletzt gesehen“: zwei Knöpfe über den Sendern (▲ vom ersten Sender), Rückfrage vor dem Ausführen
@@ -586,7 +589,7 @@ fun ChannelOverlay(
                                             else -> false
                                         }
                                     },
-                                onFocus = { focusedIdx = index; qaLog("LIST_ITEM_FOCUS $index") },
+                                onFocus = { focusedIdx = index; listPos = index; qaLog("LIST_ITEM_FOCUS $index") },
                                 qaName = "C " + nc.channel.name,
                                 onClick = {
                                     // merkt sich die Liste fürs Zappen (Favoriten / „Zuletzt gesehen“ / normal)
@@ -597,31 +600,27 @@ fun ChannelOverlay(
                                 // vorher kam der Sender sofort in die Favoriten)
                                 onLongClick = { actionFor = nc to index },
                             ) { focused ->
-                                val prog = app.epg.now(nc.channel)
+                                // Sendung nur einmal je Minute nachschlagen, nicht bei jeder Bewegung der Markierung
+                                val prog = remember(nc.channel, app.epg, System.currentTimeMillis() / 60_000L) { app.epg.now(nc.channel) }
                                 // Fokus: leicht größer, Akzent-Rahmen, zarter Verlauf (nur Zeichnen – kostet kaum Leistung)
                                 val sc by androidx.compose.animation.core.animateFloatAsState(if (focused) Palette.style.rowScale else 1f, androidx.compose.animation.core.tween(120), label = "fs")
-                                val shape = RoundedCornerShape(Palette.radius)
+                                val shape = RoundedCornerShape(Palette.radius + 2.dp)
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height((if (prog != null) 46.dp else 38.dp) + Device.touchPad)
+                                        .height((if (prog != null) 48.dp else 40.dp) + Device.touchPad)
                                         .graphicsLayer { scaleX = sc; scaleY = sc }
                                         .rowFocus(focused, playing, shape)
                                         .padding(horizontal = 8.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    Text(
-                                        "${nc.number}",
-                                        color = if (focused) Palette.Accent else if (playing) Palette.Highlight else Palette.TextMuted,
-                                        fontSize = 13.sp, fontWeight = if (focused) FontWeight.SemiBold else FontWeight.Normal,
-                                        textAlign = TextAlign.End, modifier = Modifier.width(38.dp),
-                                    )
+                                    NumberTile(nc.number, focused, playing)
                                     Spacer(Modifier.width(10.dp))
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
                                             nc.channel.name,
-                                            color = if (focused) Palette.Text else Palette.TextSoft,
-                                            fontSize = 15.sp,
+                                            color = if (focused || playing) Palette.Text else Palette.TextSoft,
+                                            fontSize = 16.sp,
                                             // etwas schmaler (Aziz 30.11.): mehr vom Namen passt in die Zeile
                                             fontFamily = ChannelFont,
                                             fontWeight = if (focused) FontWeight.SemiBold else FontWeight.Normal,
@@ -644,6 +643,7 @@ fun ChannelOverlay(
                                     }
                                     if (app.isLocked(nc.channel)) LineIconView(LineIcon.LOCK, if (focused) Palette.Text else Palette.TextMuted, size = 15.dp, weight = 2f, modifier = Modifier.padding(end = 4.dp))
                                     if (nc.favorite) GlyphText("★", color = Palette.Highlight, fontSize = 12.sp)
+                                    if (playing) PlayingBars(focused, Modifier.padding(start = 8.dp, end = 2.dp))
                                 }
                             }
                         }
@@ -852,6 +852,8 @@ internal fun SideMenu(
     searchLabel: String = "Suchen",
     /** Entdecken (Themensuche) – im Menü beim Fernsehen und in Filme/Serien (Aziz 16.12.) */
     onDiscover: (() -> Unit)? = null,
+    /** über dem laufenden Bild: schwebende, runde Fläche wie Senderliste und Gruppen (Aziz 22.12.) */
+    floating: Boolean = false,
 ) {
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) {
@@ -871,7 +873,7 @@ internal fun SideMenu(
     }
     // Passt das Menü nicht in die Höhe (Fernseher 540 dp, seit „Entdecken“ dazukam – Aziz 16.12.: „Menü abgeschnitten“),
     // werden die Einträge etwas enger; reicht das nicht (Handy quer), scrollt das Menü.
-    val screenH = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp
+    val screenH = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp - (if (floating) 20 else 0)
     val count = entries.size + 1 + (if (onQuit != null) 1 else 0)
     val pad = Device.touchPad.value
     fun need(row: Float, top: Int, head: Int, bottom: Int) = top + 36 + head + bottom + count * (row + pad) + (count + 1) * 4
@@ -885,7 +887,7 @@ internal fun SideMenu(
             .fillMaxHeight()
             .width(236.dp)
             // Hintergrund wie die Startauswahl (weiches Leuchten oben links)
-            .glowScreen()
+            .then(if (floating) Modifier.padding(start = 10.dp, top = if (screenH < 460) 5.dp else 10.dp, bottom = if (screenH < 460) 5.dp else 10.dp).floatPanel() else Modifier.glowScreen())
             // Rundlauf (Aziz 12.12.): ▼ auf dem letzten Eintrag → erster, ▲ auf dem ersten → letzter
             .wrapFocus("seitenmenue", { menuScroll.scrollTo(0) }, { menuScroll.scrollTo(menuScroll.maxValue) })
             .then(if (short) Modifier.verticalScroll(menuScroll) else Modifier)
@@ -947,6 +949,10 @@ internal fun SideMenu(
     }
 }
 
+
+/** „2 / 10“ im Kopf der Senderliste (Tablet: nur die Anzahl, dort wandert keine Markierung) */
+@Composable
+private fun ListPos(pos: () -> Int, size: Int) = CountPill(if (Device.isTouch) "$size" else "${(pos() + 1).coerceIn(1, size)} / $size")
 
 /** Touch: Knopf im Gruppenkopf, mindestens 48 dp breit und hoch */
 @Composable

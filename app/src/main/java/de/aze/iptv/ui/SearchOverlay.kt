@@ -109,9 +109,11 @@ fun SearchOverlay(app: AppController, onClose: () -> Unit) {
             modifier = Modifier
                 .fillMaxHeight()
                 .widthIn(min = 300.dp)
-                .fillMaxWidth(0.36f)
+                .fillMaxWidth(0.38f)
                 // Aziz 08.12.: im neuen Look – Leiste mit Farbschimmer, Kopf mit Symbol im Farbkreis
-                .glowCard(Tints.Sky, shape = androidx.compose.foundation.shape.RoundedCornerShape(topEnd = 24.dp, bottomEnd = 24.dp), strength = 1.2f)
+                .glideIn()
+                .padding(10.dp)
+                .floatPanel(Tints.Sky)
                 .padding(horizontal = 12.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -160,18 +162,13 @@ fun SearchOverlay(app: AppController, onClose: () -> Unit) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(40.dp)
-                                .then(if (focused) Modifier.focusGlow(RoundedCornerShape(10.dp)) else Modifier.background(Palette.Panel.copy(alpha = 0f), RoundedCornerShape(10.dp)))
-                                .padding(horizontal = 14.dp),
+                                .height(44.dp)
+                                .rowFocus(focused, playing, RoundedCornerShape(14.dp))
+                                .padding(horizontal = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(
-                                "${nc.number}",
-                                color = if (focused) Palette.OnFocus else if (playing) Palette.Accent else Palette.TextSoft,
-                                fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
-                                textAlign = TextAlign.End, modifier = Modifier.width(40.dp),
-                            )
-                            Spacer(Modifier.width(14.dp))
+                            NumberTile(nc.number, focused, playing)
+                            Spacer(Modifier.width(10.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     nc.channel.name,

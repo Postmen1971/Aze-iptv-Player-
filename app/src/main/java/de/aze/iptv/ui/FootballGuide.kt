@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -198,13 +199,22 @@ fun FootballGuide(
     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f))) {
         Column(
             Modifier
+                .glideIn()
                 .fillMaxHeight()
-                .fillMaxWidth(0.62f)
-                .background(Palette.overlayBrush(0.97f))
-                .padding(horizontal = 20.dp, vertical = 16.dp),
+                .fillMaxWidth(0.64f)
+                .padding(10.dp)
+                .floatPanel(Tints.Green, alpha = 0.97f)
+                .padding(horizontal = 16.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Text("Fußball heute", color = Palette.Text, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Fußball heute", color = Palette.Text, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                data?.matches?.takeIf { it.isNotEmpty() }?.let { ms ->
+                    CountPill(if (ms.size == 1) "1 Spiel" else "${ms.size} Spiele")
+                    val live = ms.count { it.live }
+                    if (live > 0) CountPill("$live live")
+                }
+            }
             Text(Device.hint("OK = TV-Plan mit Vorschau · OK lang = Übersicht · Zurück schließt", "Spiel antippen = TV-Plan mit Vorschau · lange tippen = Übersicht · Zurück schließt"), color = Palette.TextMuted, fontSize = 13.sp)
             if (epg.channelCount == 0) {
                 Text(
@@ -226,10 +236,13 @@ fun FootballGuide(
                     itemsIndexed(d.matches, key = { _, m -> m.id + m.kickoff }) { i, m ->
                         val newLeague = i == 0 || d.matches[i - 1].league != m.league
                         if (newLeague) {
-                            Text(
-                                m.league, color = Palette.Highlight, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.padding(top = if (i == 0) 0.dp else 8.dp, start = 4.dp),
-                            )
+                            Row(
+                                Modifier.fillMaxWidth().padding(top = if (i == 0) 2.dp else 9.dp, bottom = 4.dp, start = 4.dp, end = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Text(m.league, color = Tints.Green, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Box(Modifier.weight(1f).height(1.dp).background(Color.White.copy(alpha = 0.09f)))
+                            }
                         }
                         val n = d.channels[m.id].orEmpty().size
                         val planned = d.listed[m.id].orEmpty().size
@@ -249,29 +262,39 @@ fun FootballGuide(
                             Row(
                                 Modifier
                                     .fillMaxWidth()
-                                    .then(if (focused) Modifier.focusGlow(RoundedCornerShape(7.dp)) else Modifier.background(Palette.Panel, RoundedCornerShape(7.dp)))
-                                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                                    .then(if (focused) Modifier.focusGlow(RoundedCornerShape(14.dp)) else Modifier.background(Color.White.copy(alpha = 0.04f), RoundedCornerShape(14.dp)))
+                                    .padding(horizontal = 8.dp, vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
-                                Text(
-                                    if (m.live) m.status else time.format(Date(m.kickoff)),
-                                    color = if (m.live && !focused) Palette.Live else fg,
-                                    fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(52.dp),
-                                )
+                                // Uhrzeit als Feld, laufende Spiele rot (Entwurf „6-Fußball“)
+                                Box(
+                                    Modifier.width(56.dp).height(28.dp)
+                                        .background(if (m.live) Palette.Live else Color.White.copy(alpha = if (focused) 0.18f else 0.07f), RoundedCornerShape(9.dp)),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        if (m.live) m.status else time.format(Date(m.kickoff)),
+                                        color = if (m.live) Color.White else fg,
+                                        fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                                    )
+                                }
                                 Text(
                                     "${m.home} – ${m.away}", color = fg, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
                                     maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
                                 )
-                                m.score?.let { Text(it, color = fg, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
+                                m.score?.let { Text(it, color = fg, fontSize = 17.sp, fontWeight = FontWeight.Bold) }
                                 Text(
                                     when {
                                         n > 0 -> "$n Sender"
                                         planned > 0 -> "$planned im Plan"
                                         else -> "–"
                                     },
-                                    color = if (n > 0 && !focused) Palette.Highlight else soft, fontSize = 12.sp,
-                                    modifier = Modifier.width(76.dp),
+                                    color = if (n > 0 && !focused) Tints.Green else soft, fontSize = 12.sp, maxLines = 1,
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                    modifier = Modifier.widthIn(min = 76.dp)
+                                        .background(if (focused) Color.White.copy(alpha = 0.16f) else if (n > 0) Tints.Green.copy(alpha = 0.13f) else Color.White.copy(alpha = 0.05f), RoundedCornerShape(10.dp))
+                                        .padding(horizontal = 10.dp, vertical = 4.dp),
                                 )
                             }
                         }
@@ -482,8 +505,10 @@ fun MatchZapPanel(
     Column(
         modifier
             .fillMaxHeight()
-            .width(300.dp)
-            .background(Palette.overlayBrush(0.93f))
+            .width(310.dp)
+            .glideIn(fromRight = true)
+            .padding(10.dp)
+            .floatPanel(Tints.Green)
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
@@ -508,16 +533,17 @@ fun MatchZapPanel(
                         Modifier
                             .fillMaxWidth()
                             .then(
-                                if (focused) Modifier.focusGlow(RoundedCornerShape(9.dp))
-                                else if (playing) Modifier.background(Palette.Raised, RoundedCornerShape(9.dp))
+                                if (focused) Modifier.focusGlow(RoundedCornerShape(14.dp))
+                                else if (playing) Modifier.background(Palette.Highlight.copy(alpha = 0.10f), RoundedCornerShape(14.dp))
                                 else Modifier,
                             )
-                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        Text("${nc.number}", color = if (focused) Palette.OnFocus else Palette.Highlight, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(48.dp))
+                        NumberTile(nc.number, focused, playing)
                         Text(nc.channel.name, color = if (focused) Palette.OnFocus else Palette.Text, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                        if (playing) LineIconView(LineIcon.PLAY, if (focused) Palette.OnFocus else Palette.Highlight, size = 14.dp, weight = 2f)
+                        if (playing) PlayingBars(focused)
                     }
                 }
             }
@@ -583,7 +609,7 @@ private fun ListingZap(
         Row(Modifier.fillMaxHeight().padding(start = 24.dp, top = 24.dp, bottom = 24.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             // Links: Sender laut liveonsat
             Column(
-                Modifier.fillMaxHeight().width(leftW).background(Palette.Panel, RoundedCornerShape(12.dp)).padding(12.dp),
+                Modifier.fillMaxHeight().width(leftW).floatPanel(Tints.Green, radius = 20.dp).padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(5.dp),
             ) {
                 Text("${match.home} – ${match.away}", color = Palette.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -620,8 +646,8 @@ private fun ListingZap(
                                 color = if (focused) Palette.OnFocus else if (i == sel) Palette.Highlight else Palette.TextSoft,
                                 fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.fillMaxWidth()
-                                    .then(if (focused) Modifier.focusGlow(RoundedCornerShape(7.dp)) else Modifier.background(if (i == sel) Palette.Accent.copy(alpha = 0.28f) else Palette.PanelDark, RoundedCornerShape(7.dp)))
-                                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                                    .then(if (focused) Modifier.focusGlow(RoundedCornerShape(12.dp)) else Modifier.background(if (i == sel) Palette.Accent.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.04f), RoundedCornerShape(12.dp)))
+                                    .padding(horizontal = 12.dp, vertical = 9.dp),
                             )
                         }
                     }
@@ -629,7 +655,7 @@ private fun ListingZap(
             }
             // Daneben: passende Sender aus der eigenen Liste
             Column(
-                Modifier.fillMaxHeight().width(rightW).background(Palette.Panel, RoundedCornerShape(12.dp)).padding(12.dp),
+                Modifier.fillMaxHeight().width(rightW).floatPanel(Tints.Green, radius = 20.dp).padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(5.dp),
             ) {
                 Text("In deiner Liste", color = Palette.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
@@ -672,16 +698,17 @@ private fun ListingZap(
                         ) { focused ->
                             Row(
                                 Modifier.fillMaxWidth()
-                                    .then(if (focused) Modifier.focusGlow(RoundedCornerShape(7.dp)) else Modifier.background(if (playing) Palette.Raised else Palette.PanelDark, RoundedCornerShape(7.dp)))
-                                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                                    .then(if (focused) Modifier.focusGlow(RoundedCornerShape(12.dp)) else Modifier.background(if (playing) Palette.Highlight.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.04f), RoundedCornerShape(12.dp)))
+                                    .padding(horizontal = 7.dp, vertical = 5.dp),
                                 verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 val fg = if (focused) Palette.OnFocus else Palette.Text
-                                Text("${nc.number}", color = if (focused) fg else Palette.Highlight, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(46.dp))
+                                NumberTile(nc.number, focused, playing)
                                 Text(nc.channel.name, color = fg, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                                 if (nc.channel.key == learnedKey) GlyphText("★", color = if (focused) fg else Palette.Highlight, fontSize = 13.sp)
                                 else if (nc.channel.key in sharedKeys) GlyphText("✓", color = if (focused) fg else Palette.Highlight, fontSize = 13.sp)
-                                if (playing) LineIconView(LineIcon.PLAY, if (focused) fg else Palette.Highlight, size = 14.dp, modifier = Modifier.padding(start = 4.dp), weight = 2f)
+                                if (playing) PlayingBars(focused)
                             }
                         }
                     }
@@ -696,7 +723,7 @@ private fun ListingZap(
             }
             // flacher Bildschirm (Handy quer): die Bedienhilfe passt nicht mehr unter das Bild
             if (!lowScreen) Column(
-                Modifier.padding(top = 10.dp).background(Palette.Panel, RoundedCornerShape(10.dp)).padding(10.dp),
+                Modifier.padding(top = 10.dp).floatPanel(Tints.Green, radius = 16.dp).padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(3.dp),
             ) {
                 Text("OK  = Sender in der Vorschau zeigen", color = Palette.TextSoft, fontSize = 13.sp)

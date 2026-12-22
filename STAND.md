@@ -613,3 +613,8 @@ Wünsche: Themensuche statt Titelsuche (Beschreibung, Genre, Schlagwörter, Syno
 - `ui/Covers.kt`: `CoverImage` für alle Kacheln (Filme, Serien, Suche, Entdecken, Ähnliche): Lichtstreifen beim Laden, 260 ms Einblenden, aus dem Speicher sofort; ohne Cover `CoverArt` (Farbe nach Titel). `CoverGlow`: Cover in 6×9 Punkten groß gezogen als Farbhintergrund der Details ohne Szenenbild (keine Unschärfe nötig).
 - `Polish.kt`: `LoadingHint` = einheitlicher Kreis mit App-Zeichen, `SearchField`/`searchGlow` = rundes, leuchtendes Suchfeld mit Trefferzahl und laufender Linie, Platzhalter in Kachelform.
 - Filmsuche: Bereich und anderer Bereich als zwei Knöpfe (`VOD_SUCHE_ANDERE`). Details: `TvButton(primary)` für Abspielen, Bewertung golden, Dauer „1 h 42 min“, größere „Ähnliche Filme“.
+
+## 22.12. nachmittags – Menüs aus einem Guss (Aziz: „Ja sieht gut aus“)
+- `ui/Panels.kt`: `floatPanel` (schwebende, runde Fläche), `glideIn` (200 ms, nur gezeichnet), `NumberTile`, `PlayingBars` (bewusst ohne Dauer-Animation), `CountPill`, `GroupTile` (Länder-Kürzel, `data/GroupCode.kt` + Test), `MiniSwitch`.
+- Überall drin: Senderliste, Gruppen, Seitenmenü (über dem Bild `floating`), Sendersuche, Fußball heute, TV-Plan, Senderliste zum Spiel, Multi-View-Auswahl, „Senderliste verwalten“ (Schalter statt Häkchen), Schnellmenü-Seitenleiste. SkorText bleibt Videotext.
+- Flüssig: „2 / 10“ im Kopf ist ein eigener Baustein, laufende Sendung je Zeile nur einmal je Minute nachgeschlagen. Keine Senderlogos (Tempo).

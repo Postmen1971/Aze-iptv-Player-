@@ -95,7 +95,7 @@ internal fun PlaylistHeadRow(
     focused: Boolean,
     active: Boolean = false,
 ) {
-    val shape = RoundedCornerShape(Palette.radius)
+    val shape = RoundedCornerShape(Palette.radius + 2.dp)
     Row(
         modifier = Modifier
             .fillMaxWidth()

@@ -660,9 +660,11 @@ private fun MvPicker(
                 .onFocusChanged { hasFocus = it.hasFocus; onFocus(it.hasFocus) }
                 .fillMaxHeight()
                 .width(340.dp)
-                // Aziz 08.12.: im neuen Look – Leiste mit Farbschimmer, Kopf mit Symbol im Farbkreis
-                .glowCard(Tints.Blue, shape = androidx.compose.foundation.shape.RoundedCornerShape(topEnd = 24.dp, bottomEnd = 24.dp), strength = 1.2f)
-                .padding(horizontal = 14.dp, vertical = 18.dp),
+                .glideIn()
+                // schwebende Fläche wie die Senderliste (Aziz 22.12.)
+                .padding(10.dp)
+                .floatPanel(Tints.Blue)
+                .padding(horizontal = 12.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -680,7 +682,7 @@ private fun MvPicker(
                     modifier = Modifier.wrapFocus("multiview-gruppen", { gs.scrollToItem(0) }, { gs.scrollToItem((groups.size - 1).coerceAtLeast(0)) })) {
                     itemsIndexed(groups) { i, gr ->
                         PickRow(
-                            text = (if (gr.isFavorites) "★ " else "") + gr.name, right = gr.range,
+                            text = (if (gr.isFavorites) "★ " else "") + gr.name, right = gr.range, group = gr.name, favorites = gr.isFavorites,
                             modifier = if (i == 0) Modifier.focusRequester(first) else Modifier,
                             onClick = { group = i },
                         )
@@ -699,7 +701,7 @@ private fun MvPicker(
                 ) {
                     itemsIndexed(list, key = { _, nc -> nc.channel.key }) { i, nc ->
                         PickRow(
-                            text = nc.channel.name, left = "${nc.number}",
+                            text = nc.channel.name, left = nc.number,
                             modifier = if (i == 0) Modifier.focusRequester(first) else Modifier,
                             onClick = { onPick(nc) },
                         )
@@ -711,19 +713,21 @@ private fun MvPicker(
 }
 
 @Composable
-private fun PickRow(text: String, modifier: Modifier, onClick: () -> Unit, left: String? = null, right: String? = null) {
+private fun PickRow(text: String, modifier: Modifier, onClick: () -> Unit, left: Int? = null, right: String? = null, group: String? = null, favorites: Boolean = false) {
     Focusable(modifier = modifier.fillMaxWidth(), onClick = onClick, qaName = "MV " + text) { focused ->
         Row(
             Modifier
                 .fillMaxWidth()
-                .height(38.dp + Device.touchPad)
-                .then(if (focused) Modifier.focusGlow(RoundedCornerShape(Palette.radius), Tints.Blue) else Modifier.background(Color.Transparent, RoundedCornerShape(Palette.radius)))
-                .padding(horizontal = 10.dp),
+                .height(40.dp + Device.touchPad)
+                .then(if (focused) Modifier.focusGlow(RoundedCornerShape(14.dp)) else Modifier)
+                .padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            if (left != null) Text(left, color = if (focused) Palette.OnFocus else Palette.TextMuted, fontSize = 13.sp, modifier = Modifier.width(44.dp))
+            if (left != null) NumberTile(left, focused, false)
+            if (group != null) GroupTile(group, favorites, false, focused)
             GlyphText(
-                text, color = if (focused) Palette.OnFocus else Palette.TextSoft, fontSize = 15.sp,
+                group ?: text, color = if (focused) Palette.OnFocus else Palette.TextSoft, fontSize = 15.sp,
                 fontWeight = if (focused) FontWeight.SemiBold else FontWeight.Normal,
                 maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
             )

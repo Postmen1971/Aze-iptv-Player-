@@ -558,15 +558,15 @@ private fun BoxScope.QuickSide(c: QuickCtx) {
         if (c.moving != null) GlyphText(Device.hint("▲▼ verschieben · ganz unten = unter „Mehr …“ · OK legt ab", "Mit ▲ ▼ verschieben"), color = Tints.Orange, fontSize = 12.sp)
         else GlyphText(Device.hint("▲▼ wählen · OK ändert · OK lang = verschieben · Zurück schließt", "Antippen = ändern · lang drücken = verschieben"), color = Palette.TextSoft, fontSize = 12.sp)
     }
-    val line = Palette.Line
     Column(
         modifier = Modifier
             .align(Alignment.CenterEnd)
             .width(w)
             .fillMaxHeight()
             .keepTaps()
-            .glowScreen()
-            .drawBehind { drawLine(line, Offset(0f, 0f), Offset(0f, size.height), 1.dp.toPx()) }
+            .glideIn(fromRight = true)
+            .padding(top = 8.dp, bottom = 8.dp, end = 8.dp)
+            .floatPanel()
             .padding(start = 14.dp, end = 14.dp, top = 16.dp, bottom = 12.dp),
         verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
