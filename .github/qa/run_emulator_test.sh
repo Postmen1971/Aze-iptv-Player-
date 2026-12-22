@@ -452,7 +452,7 @@ w2=$(count "WATCHDOG")
 [ "$w2" -eq "$w" ] || fail "Lippensynchron: Wächter musste $((w2-w))× neu starten (Bild blieb stehen)"
 # in den letzten 10 Sekunden müssen laufend Bilder kommen
 moving=$(ticks | tail -10 | grep -cE 'img=([5-9]|[1-9][0-9])' || true)
-[ "$moving" -ge 8 ] || fail "Lippensynchron: Bild steht (nur $moving von 10 Sekunden mit Bildern)"
+[ "$moving" -ge 8 ] || fail "Lippensynchron: Bild steht (nur $moving von 10 Sekunden mit Bildern) – $(ticks | tail -12 | awk '{o=$2; for(i=6;i<=NF;i++) if ($i ~ /^(st|img|pos|buf|starved)=/) o=o" "$i; printf "%s | ", o}')"
 note "Zustand Test 6" "$(ticks | tail -25)"
 shot "test6-lippensynchron"
 adb shell am force-stop $PKG
