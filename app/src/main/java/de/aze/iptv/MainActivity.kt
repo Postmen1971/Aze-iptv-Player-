@@ -817,6 +817,7 @@ private class CrashLogger(private val file: java.io.File, private val next: Thre
             val root = generateSequence(e) { it.cause }.last()
             de.aze.iptv.data.HangLog.addNow("ABSTURZ ${root.javaClass.simpleName}: ${root.message.orEmpty().take(120)} @ " +
                 (root.stackTrace.firstOrNull { it.className.startsWith("de.aze") }?.let { "${it.fileName}:${it.lineNumber}" } ?: "?") +
+                " · " + root.stackTrace.take(6).joinToString(" < ") { "${it.fileName ?: it.className.takeLast(20)}:${it.lineNumber}" } +
                 " · Speicher frei ${Runtime.getRuntime().let { r -> (r.maxMemory() - (r.totalMemory() - r.freeMemory())) / 1048576 }} MB")
         }
         next?.uncaughtException(t, e)

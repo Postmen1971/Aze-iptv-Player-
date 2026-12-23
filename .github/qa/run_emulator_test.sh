@@ -2565,6 +2565,16 @@ if focus_to "QM Entdecken" KEYCODE_DPAD_DOWN 3 || focus_to "QM Entdecken" KEYCOD
       shot "test36-geoeffnet"
       # Film/Serie geöffnet: Zurück aus den Details → wieder Entdecken mit derselben Suche (Aziz 15.12.)
       if qa | grep -o 'DISCOVERY_OEFFNET .*' | tail -1 | grep -qE '^DISCOVERY_OEFFNET (1|2) '; then
+        # Absturz 23.12.: ähnlichen Film (nicht den ersten) öffnen und zurück – die Liste davor ist kürzer
+        for i in $(seq 1 8); do qa | grep -o "FOCUS .*" | tail -1 | grep -q "^FOCUS AE " && break; adb shell input keyevent KEYCODE_DPAD_DOWN; sleep 1; done
+        if qa | grep -o "FOCUS .*" | tail -1 | grep -q "^FOCUS AE "; then
+          adb shell input keyevent KEYCODE_DPAD_RIGHT; sleep 1
+          na=$(count "AEHNLICH_OEFFNET"); adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 3
+          [ "$(count "AEHNLICH_OEFFNET")" -gt "$na" ] || fail "Ähnliche Filme aus Entdecken: OK öffnet nicht"
+          nr=$(count "DETAIL_ZURUECK"); adb shell input keyevent KEYCODE_BACK; sleep 3
+          [ "$(count "DETAIL_ZURUECK")" -gt "$nr" ] || fail "Ähnliche Filme aus Entdecken: Zurück führt nicht zum Film davor"
+          alive || fail "Ähnliche Filme: Absturz beim Zurückgehen"
+        else note "Test 36" "Reihe „Ähnliche Filme“ nicht erreicht ($(qa | grep -o 'FOCUS .*' | tail -1))"; fi
         nd2=$(count "DISCOVERY auf"); ns2=$(count "DISCOVERY_SUCHE „Abenteuer“")
         adb shell input keyevent KEYCODE_BACK; sleep 4
         qhas -F "DISCOVERY_ZURUECK" || fail "Entdecken: Zurück aus den Film-Details führt nicht zu Entdecken"

@@ -290,6 +290,9 @@ fun VodScreen(
     val dl = detailList
     if (dl != null && detailIdx in dl.indices) {
         // Handy/Tablet: ↑ wischen = nächster Film der Kategorie, ↓ = voriger, ← → = zurück zur Kachel-Übersicht
+        // Absturz 23.12. (Aziz): beim Wechsel zwischen „Ähnliche Filme“ und der Liste davor zeichnet der Übergang den alten
+        // Titel noch kurz weiter – mit der alten Nummer in der neuen, kürzeren Liste. Neue Liste = alles neu aufbauen.
+        androidx.compose.runtime.key(dl) {
         SwipeDetail(
             enabled = Device.isTouch, count = dl.size, index = detailIdx, kind = if (series) "Serie" else "Film",
             onIndex = { n ->
@@ -323,6 +326,7 @@ fun VodScreen(
                     else { app.clearVodReturn(); trailer = ids }
                 },
             )
+        }
         }
         return
     }

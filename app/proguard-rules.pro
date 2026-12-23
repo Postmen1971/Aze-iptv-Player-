@@ -12,6 +12,8 @@
 
 # Fehlermeldungen lesbar halten
 -keepattributes SourceFile,LineNumberTable
+# eigene Klassen behalten ihren Namen – sonst steht im Absturz-Protokoll nur „@ ?“ (Aziz 23.12.)
+-keepnames class de.aze.iptv.**
 
 # Umschalten: die App schaltet „dynamic scheduling“ von Media3 per Namen ab (Name je nach Media3-Version anders) –
 # ohne diese Regel benennt R8 die Methode um bzw. entfernt sie, und der Aufruf geht ins Leere.
