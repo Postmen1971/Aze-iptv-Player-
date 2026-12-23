@@ -2227,7 +2227,7 @@ else fail "Test 30: Gruppe „QA“ nicht erreichbar ($(qa | grep -o 'FOCUS .*' 
 for i in 1 2; do qa | grep -o "FOCUS .*" | tail -1 | grep -q "^FOCUS G " && break; adb shell input keyevent KEYCODE_DPAD_LEFT; sleep 2; done
 gname=""
 # Reihenfolge: Favoriten, Zuletzt gesehen, Viele Sender, QA, Gruppe 01 … – also von „QA“ aus nach oben
-if focus_to "G Viele Sender" KEYCODE_DPAD_UP 6 || focus_to "G Viele Sender" KEYCODE_DPAD_DOWN 10; then
+if focus_to "G Viele Sender" KEYCODE_DPAD_UP 6 || focus_to "G Viele Sender" KEYCODE_DPAD_DOWN 45; then
   ng=$(count "GRUPPEN_MENUE")
   adb shell input keyevent --longpress KEYCODE_DPAD_CENTER; sleep 2
   if waitq "GRUPPEN_MENUE" $((ng+1)) 6; then
