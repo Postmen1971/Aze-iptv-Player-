@@ -1919,7 +1919,7 @@ private fun LiveTip(app: AppController, visible: Boolean, modifier: Modifier) {
         modifier
             .padding(top = 20.dp, start = 28.dp)
             // Aziz 08.12.: im neuen Look (Karte mit Farbschimmer, Symbol im Farbkreis)
-            .windowCard(Tints.Live, radius = 20.dp)
+            .windowCard(Tints.Live, radius = 24.dp)
             .padding(horizontal = 18.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {

@@ -1,5 +1,7 @@
 package de.aze.iptv.ui
 
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -332,8 +334,10 @@ fun Focusable(
 ) {
     var focused by remember { mutableStateOf(false) }
     // für die Markierungs-Rettung: ist überhaupt irgendein Knopf/eine Zeile markiert?
-    val rescueToken = remember { Any() }
-    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { FocusRescue.released(rescueToken) } }
+    val area = LocalFocusArea.current
+    val rescueToken = remember { FocusSpot() }
+    rescueToken.name = qaName; rescueToken.area = area
+    androidx.compose.runtime.DisposableEffect(Unit) { FocusRescue.attached(rescueToken); onDispose { FocusRescue.detached(rescueToken) } }
     val qaMod = Modifier.qaPos(qaName)
     // Test: ändert sich die Aufschrift eines markierten Knopfs (z. B. „⬇ 45 %“ → „✓ Auf dem Gerät“), neu melden –
     // sonst sucht der Test mit dem alten Namen
@@ -345,7 +349,17 @@ fun Focusable(
     // (sonst würde das Loslassen eines langen OK, das ein Menü geöffnet hat, sofort etwas auslösen).
     var downSeen by remember { mutableStateOf(false) }
     Box(
-        modifier = modifier
+        modifier = Modifier.focusRequester(rescueToken.req).then(modifier)
+            .then(
+                if (area == null) Modifier else Modifier.onPlaced { c ->
+                    runCatching {
+                        area.origin?.takeIf { it.isAttached && c.isAttached }?.let { o ->
+                            val p = o.localPositionOf(c, androidx.compose.ui.geometry.Offset.Zero)
+                            rescueToken.x = p.x; rescueToken.y = p.y
+                        }
+                    }
+                },
+            )
             .then(qaMod)
             .onFocusChanged {
                 focused = it.isFocused
@@ -418,8 +432,10 @@ fun TvButton(
                         primary -> Modifier.background(Tints.Film.copy(alpha = 0.32f), shape).border(1.5.dp, Tints.Film.copy(alpha = 0.8f), shape)
                         focused -> Modifier.focusGlow(shape)
                         selected -> Modifier
-                            .background(Palette.Highlight.copy(alpha = 0.20f), shape)
-                            .border(1.5.dp, Palette.Highlight.copy(alpha = 0.85f), shape)
+                            // gewählt ≠ markiert (Aziz 23.12.: alles stimmig): gefüllt mit zartem Rand; den hellen Rahmen
+                            // trägt überall nur, was gerade markiert ist
+                            .background(Palette.Highlight.copy(alpha = 0.26f), shape)
+                            .border(1.dp, Palette.Highlight.copy(alpha = 0.45f), shape)
                         else -> Modifier
                             .background(Palette.Panel.copy(alpha = 0.75f), shape)
                             .border(1.dp, Palette.Line.copy(alpha = 0.7f), shape)

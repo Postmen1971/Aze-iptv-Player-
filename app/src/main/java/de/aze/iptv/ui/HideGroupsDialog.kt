@@ -93,7 +93,8 @@ fun HideListDialog(
                 // nie höher als der Bildschirm: die Knöpfe unten bleiben immer sichtbar
                 .heightIn(max = (cfg.screenHeightDp - 24).dp)
                 // Startauswahl-Look (Aziz 07.12.)
-                .glowCard(Tints.Orange, shape = RoundedCornerShape(22.dp), strength = 1.2f)
+                .popIn()
+                .windowCard(Tints.Orange)
                 .padding(horizontal = 22.dp, vertical = if (low) 12.dp else 20.dp),
             verticalArrangement = Arrangement.spacedBy(if (low) 8.dp else 12.dp),
         ) {
@@ -127,7 +128,7 @@ fun HideListDialog(
                             Modifier
                                 .fillMaxWidth()
                                 .height(40.dp)
-                                .then(if (focused) Modifier.focusGlow(RoundedCornerShape(10.dp), Tints.Orange) else Modifier)
+                                .then(if (focused) Modifier.focusGlow(RoundedCornerShape(14.dp), Tints.Orange) else Modifier)
                                 .padding(horizontal = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {

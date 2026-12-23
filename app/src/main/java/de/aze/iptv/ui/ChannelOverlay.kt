@@ -133,6 +133,19 @@ fun ChannelOverlay(
         )
     }
     var firstOpen by remember { mutableIntStateOf(1) }
+    // Gruppen haben sich geändert (sortiert, ausgeblendet, Liste neu geladen): dieselbe Gruppe behalten, nicht dieselbe
+    // Nummer (Aziz 23.12.: nach dem Sortieren landete man in einer anderen Gruppe)
+    val groupIds = remember(groups) { groups.map { (it.sourceId ?: "") + "|" + it.name + it.isFavorites + it.isRecent } }
+    val keptIds = remember { arrayOf(groupIds) }
+    val keptId = remember { arrayOfNulls<String>(1) }
+    if (keptIds[0] !== groupIds) {
+        keptIds[0] = groupIds
+        val at = groupIds.indexOf(keptId[0])
+        if (at >= 0 && at != groupIndex) groupIndex = at else if (at < 0) groupIndex = groupIndex.coerceIn(0, groups.lastIndex)
+    }
+    keptId[0] = groupIds.getOrNull(groupIndex)
+    /** je Gruppe der zuletzt markierte Sender: ◀ zu den Gruppen und wieder hinein landet auf demselben */
+    val lastMarked = remember { HashMap<String, String>() }
     val headFocus = remember { FocusRequester() }
     /** markierte Stelle in der Senderliste (für „2 / 10“ im Kopf) */
     var listPos by remember { mutableIntStateOf(0) }
@@ -443,7 +456,10 @@ fun ChannelOverlay(
                 }
             } else {
                 key(groupIndex) {
-                    val start = if (firstOpen == 1) group.channels.indexOfFirst { it.channel.key == currentKey }.coerceAtLeast(0) else 0
+                    val start = remember {
+                        val key = lastMarked[groupIds.getOrNull(groupIndex)] ?: currentKey.takeIf { firstOpen == 1 }
+                        if (key == null) 0 else group.channels.indexOfFirst { it.channel.key == key }.coerceAtLeast(0)
+                    }
                     val listState = rememberLazyListState(initialFirstVisibleItemIndex = (start - 5).coerceAtLeast(0))
                     val first = remember { FocusRequester() }
                     // Rundlauf: ▲ beim ersten Sender → letzter, ▼ beim letzten → erster (nie in die Gruppen-Kopfzeile)
@@ -590,7 +606,7 @@ fun ChannelOverlay(
                                             else -> false
                                         }
                                     },
-                                onFocus = { focusedIdx = index; listPos = index; qaLog("LIST_ITEM_FOCUS $index") },
+                                onFocus = { focusedIdx = index; listPos = index; groupIds.getOrNull(groupIndex)?.let { g -> lastMarked[g] = nc.channel.key }; qaLog("LIST_ITEM_FOCUS $index") },
                                 qaName = "C " + nc.channel.name,
                                 onClick = {
                                     // merkt sich die Liste fürs Zappen (Favoriten / „Zuletzt gesehen“ / normal)

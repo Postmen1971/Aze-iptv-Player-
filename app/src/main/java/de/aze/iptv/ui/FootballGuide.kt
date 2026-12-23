@@ -235,7 +235,7 @@ fun FootballGuide(
                     })
                 }
                 else -> LazyColumn(state = listState, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    itemsIndexed(d.matches, key = { _, m -> m.id + m.kickoff }) { i, m ->
+                    itemsIndexed(d.matches, key = { i, m -> "$i|" + m.id }) { i, m ->
                         val newLeague = i == 0 || d.matches[i - 1].league != m.league
                         if (newLeague) {
                             Row(
@@ -389,7 +389,7 @@ private fun MatchPopup(
                             ) { focused ->
                                 Row(
                                     Modifier.fillMaxWidth()
-                                        .then(if (focused) Modifier.focusGlow(RoundedCornerShape(8.dp), Tints.Green) else Modifier.background(Palette.PanelDark, RoundedCornerShape(8.dp)))
+                                        .then(if (focused) Modifier.focusGlow(RoundedCornerShape(14.dp), Tints.Green) else Modifier.background(Palette.PanelDark, RoundedCornerShape(14.dp)))
                                         .padding(horizontal = 12.dp, vertical = 8.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
@@ -432,7 +432,7 @@ private fun MatchPopup(
                                 Modifier
                                     .fillMaxWidth()
                                     .then(
-                                        if (focused) Modifier.focusGlow(RoundedCornerShape(8.dp), Tints.Green)
+                                        if (focused) Modifier.focusGlow(RoundedCornerShape(14.dp), Tints.Green)
                                         else Modifier.background(if (mc.channel.channel.key == current) Palette.Raised else Palette.PanelDark, RoundedCornerShape(8.dp)),
                                     )
                                     .padding(horizontal = 12.dp, vertical = 8.dp),
@@ -611,7 +611,7 @@ private fun ListingZap(
         Row(Modifier.fillMaxHeight().padding(start = 24.dp, top = 24.dp, bottom = 24.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             // Links: Sender laut liveonsat
             Column(
-                Modifier.fillMaxHeight().width(leftW).floatPanel(Tints.Green, radius = 20.dp).padding(12.dp),
+                Modifier.fillMaxHeight().width(leftW).floatPanel(Tints.Green, radius = 24.dp).padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(5.dp),
             ) {
                 Text("${match.home} – ${match.away}", color = Palette.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -648,7 +648,7 @@ private fun ListingZap(
                                 color = if (focused) Palette.OnFocus else if (i == sel) Palette.Highlight else Palette.TextSoft,
                                 fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.fillMaxWidth()
-                                    .then(if (focused) Modifier.focusGlow(RoundedCornerShape(12.dp)) else Modifier.background(if (i == sel) Palette.Accent.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.04f), RoundedCornerShape(12.dp)))
+                                    .then(if (focused) Modifier.focusGlow(RoundedCornerShape(14.dp)) else Modifier.background(if (i == sel) Palette.Accent.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.04f), RoundedCornerShape(14.dp)))
                                     .padding(horizontal = 12.dp, vertical = 9.dp),
                             )
                         }
@@ -657,7 +657,7 @@ private fun ListingZap(
             }
             // Daneben: passende Sender aus der eigenen Liste
             Column(
-                Modifier.fillMaxHeight().width(rightW).floatPanel(Tints.Green, radius = 20.dp).padding(12.dp),
+                Modifier.fillMaxHeight().width(rightW).floatPanel(Tints.Green, radius = 24.dp).padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(5.dp),
             ) {
                 Text("In deiner Liste", color = Palette.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
@@ -700,7 +700,7 @@ private fun ListingZap(
                         ) { focused ->
                             Row(
                                 Modifier.fillMaxWidth()
-                                    .then(if (focused) Modifier.focusGlow(RoundedCornerShape(12.dp)) else Modifier.background(if (playing) Palette.Highlight.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.04f), RoundedCornerShape(12.dp)))
+                                    .then(if (focused) Modifier.focusGlow(RoundedCornerShape(14.dp)) else Modifier.background(if (playing) Palette.Highlight.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.04f), RoundedCornerShape(14.dp)))
                                     .padding(horizontal = 7.dp, vertical = 5.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),

@@ -74,6 +74,7 @@ internal fun ProgrammeInfo(app: AppController, cur: NumberedChannel, onClose: ()
                 Modifier
                     .widthIn(max = minOf(720, cfg.screenWidthDp - 32).dp)
                     .heightIn(max = (cfg.screenHeightDp - 32).dp)
+                    .popIn()
                     .windowCard(Tints.Orange)
                     .padding(24.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),

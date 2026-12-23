@@ -30,6 +30,7 @@ import de.aze.iptv.ui.VodScreen
 import de.aze.iptv.ui.PlayerScreen
 import de.aze.iptv.ui.SettingsScreen
 import de.aze.iptv.ui.StartChooser
+import de.aze.iptv.ui.softAppear
 import de.aze.iptv.ui.windowCard
 
 private enum class Screen { PLAYER, PIN, SETTINGS, VOD,
@@ -487,7 +488,7 @@ class MainActivity : ComponentActivity() {
                             onBackOut = goHome ?: { screen = Screen.PLAYER },
                             onFirstBack = if (vodFromDownloads) ({ vodFromDownloads = false; settingsArea = "Downloads"; screen = Screen.SETTINGS }) else null,
                         )
-                        Screen.PIN -> CoverLayer {
+                        Screen.PIN -> CoverLayer(back = false) {
                             PinScreen(
                                 title = "PIN für die Einstellungen",
                                 hint = if (app.pinIsDefault) "Standard-PIN: 0000 – bitte in den Einstellungen ändern" else null,
@@ -499,7 +500,7 @@ class MainActivity : ComponentActivity() {
                                 onCancel = toBase,
                             )
                         }
-                        Screen.SETTINGS -> CoverLayer {
+                        Screen.SETTINGS -> CoverLayer(back = false) {
                             SettingsScreen(
                                 app, onClose = toBase, startArea = settingsArea,
                                 // „Fernsehen“ meint das Fernsehen, auch wenn man aus Filme & Serien kam
@@ -543,7 +544,7 @@ class MainActivity : ComponentActivity() {
                             )
                         }
                     }
-                    if (splash && screen == Screen.PLAYER) CoverLayer {
+                    if (splash && screen == Screen.PLAYER) CoverLayer(back = false) {
                         de.aze.iptv.ui.SplashScreen(
                             status = if (app.loading) "Senderliste wird geladen …" else "Gleich geht's los …",
                             version = BuildConfig.VERSION_NAME,
@@ -787,12 +788,13 @@ class MainActivity : ComponentActivity() {
 
 /** Ebene über dem Live-TV: fängt alle Berührungen ab, damit kein Tippen zum Player darunter durchgeht. */
 @androidx.compose.runtime.Composable
-private fun CoverLayer(content: @androidx.compose.runtime.Composable () -> Unit) {
+private fun CoverLayer(back: Boolean = true, content: @androidx.compose.runtime.Composable () -> Unit) {
     androidx.compose.foundation.layout.Box(
         Modifier
             .fillMaxSize()
+            .softAppear()
             .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } },
-    ) { content() }
+    ) { de.aze.iptv.ui.ReturnFocus(back = back, content = content) }
 }
 
 /** Schreibt die Absturz-Ursache in eine Datei und gibt dann an Android weiter. */

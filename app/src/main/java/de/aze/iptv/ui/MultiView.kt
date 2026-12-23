@@ -331,7 +331,7 @@ private fun MvSlot(
     Box(
         modifier
             .background(Color.Black, RoundedCornerShape(6.dp))
-            .border(if (active) 2.5.dp else 1.dp, if (active) Palette.Highlight else Palette.Line.copy(alpha = 0.5f), RoundedCornerShape(6.dp))
+            .border(if (active) 2.5.dp else 1.dp, if (active) Color.White.copy(alpha = 0.92f) else Palette.Line.copy(alpha = 0.5f), RoundedCornerShape(6.dp))
             .padding(2.dp),
     ) {
         if (channel == null) {

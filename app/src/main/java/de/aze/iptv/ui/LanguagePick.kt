@@ -32,7 +32,7 @@ fun LanguagePickScreen(onPick: (String) -> Unit) {
     val order = remember { listOf(device) + listOf(I18n.DE, I18n.EN, I18n.TR).filter { it != device } }
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) { qaLog("SPRACHWAHL offen"); runCatching { first.requestFocus() } }
-    Box(Modifier.fillMaxSize().background(Palette.Ground), contentAlignment = Alignment.Center) {
+    Box(Modifier.fillMaxSize().glowScreen(), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
             AzeLogo(64.dp)
             androidx.compose.material3.Text("Aze-IPTV", color = Palette.Text, fontSize = 26.sp, fontWeight = FontWeight.SemiBold)
@@ -51,8 +51,7 @@ fun LanguagePickScreen(onPick: (String) -> Unit) {
                         val shape = RoundedCornerShape(14.dp)
                         Box(
                             Modifier.width(170.dp)
-                                .background(if (focused) Tints.Sky.copy(alpha = 0.22f) else Palette.Panel, shape)
-                                .border(2.dp, if (focused) Tints.Sky else Color.White.copy(alpha = 0.08f), shape)
+                                .glowCard(Tints.Sky, focused = focused, shape = shape)
                                 .padding(vertical = 18.dp),
                             contentAlignment = Alignment.Center,
                         ) {

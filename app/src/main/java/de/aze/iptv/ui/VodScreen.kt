@@ -869,7 +869,7 @@ private fun Browse(
     }
     val ctxTouch = LocalContext.current
     val touchDevice = Device.isTouch
-    Column(Modifier.fillMaxSize().glowScreen()) {
+    Column(Modifier.fillMaxSize().glowScreen().softAppear()) {
     // Tablet/Handy: Leiste oben zum Wechseln (auf dem Fernseher über ◀ im Seitenmenü)
     if (touchDevice) {
         Row(
@@ -1143,13 +1143,14 @@ private fun Browse(
             Modifier
                 .then(
                     if (portraitLook) Modifier.fillMaxWidth()
-                    else Modifier.width(if (tvLook) 300.dp else minOf(260, (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp * 0.32f).toInt()).dp),
+                    else Modifier.width(if (tvLook) 310.dp else minOf(260, (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp * 0.32f).toInt()).dp),
                 )
                 .fillMaxHeight()
                 // wie die Gruppenübersicht beim Fernsehen; Fernseher: Leiste über dem Bild
                 .then(
-                    if (tvLook) Modifier.background(Palette.PanelDark.copy(alpha = 0.97f))
-                    else Modifier.background(if (menu) Palette.GroupBrush else Palette.PanelBrush),
+                    // schwebende, runde Fläche wie Seitenmenü und Gruppenliste (Aziz 23.12.: jedes Menü gleich)
+                    if (portraitLook) Modifier.background(Palette.PanelBrush)
+                    else Modifier.padding(start = 10.dp, top = 10.dp, bottom = 10.dp).floatPanel(if (series) Tints.Series else Tints.Film),
                 )
                 .padding(10.dp)
                 .onPreviewKeyEvent { e ->
@@ -1248,8 +1249,8 @@ private fun Browse(
                                 // Startauswahl-Look (Aziz 07.12.): Farbschimmer der Filme bzw. Serien, heller Rahmen
                                 .then(
                                     when {
-                                        focused -> Modifier.focusGlow(RoundedCornerShape(10.dp), if (series) Tints.Series else Tints.Film)
-                                        isSel -> Modifier.background((if (series) Tints.Series else Tints.Film).copy(alpha = 0.18f), RoundedCornerShape(10.dp))
+                                        focused -> Modifier.focusGlow(RoundedCornerShape(14.dp), if (series) Tints.Series else Tints.Film)
+                                        isSel -> Modifier.background((if (series) Tints.Series else Tints.Film).copy(alpha = 0.18f), RoundedCornerShape(14.dp))
                                         else -> Modifier
                                     },
                                 )
@@ -1344,7 +1345,7 @@ private fun VodDiscoverRow(onClick: () -> Unit) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .then(if (focused) Modifier.focusGlow(RoundedCornerShape(10.dp), Tints.Series) else Modifier.background(Palette.Highlight.copy(alpha = 0.05f), RoundedCornerShape(10.dp)))
+                .then(if (focused) Modifier.focusGlow(RoundedCornerShape(14.dp), Tints.Series) else Modifier.background(Palette.Highlight.copy(alpha = 0.05f), RoundedCornerShape(14.dp)))
                 .padding(horizontal = 10.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -1362,7 +1363,7 @@ private fun VodSortRow(mode: Int, onClick: () -> Unit) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .then(if (focused) Modifier.focusGlow(RoundedCornerShape(10.dp), Tints.Orange) else Modifier.background(Palette.Highlight.copy(alpha = 0.05f), RoundedCornerShape(10.dp)))
+                .then(if (focused) Modifier.focusGlow(RoundedCornerShape(14.dp), Tints.Orange) else Modifier.background(Palette.Highlight.copy(alpha = 0.05f), RoundedCornerShape(14.dp)))
                 .padding(horizontal = 10.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -1386,9 +1387,9 @@ private fun VodSearchRow(kind: String, query: String?, modifier: Modifier = Modi
                 .fillMaxWidth()
                 .then(
                     when {
-                        focused -> Modifier.focusGlow(RoundedCornerShape(10.dp), Tints.Sky)
-                        query != null -> Modifier.background(Palette.Highlight.copy(alpha = 0.16f), RoundedCornerShape(10.dp))
-                        else -> Modifier.background(Palette.Highlight.copy(alpha = 0.07f), RoundedCornerShape(10.dp))
+                        focused -> Modifier.focusGlow(RoundedCornerShape(14.dp), Tints.Sky)
+                        query != null -> Modifier.background(Palette.Highlight.copy(alpha = 0.16f), RoundedCornerShape(14.dp))
+                        else -> Modifier.background(Palette.Highlight.copy(alpha = 0.07f), RoundedCornerShape(14.dp))
                     },
                 )
                 .padding(horizontal = 10.dp, vertical = 9.dp),
@@ -2315,7 +2316,7 @@ private fun SimilarRow(list: List<VodItem>, series: Boolean, compact: Boolean, b
         Text(if (series) "Ähnliche Serien" else "Ähnliche Filme", color = Palette.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
         val row = remember(list) { androidx.compose.foundation.lazy.LazyListState((list.indexOfFirst { it.id == back } - 1).coerceAtLeast(0)) }
         androidx.compose.foundation.lazy.LazyRow(state = row, horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 4.dp, horizontal = 2.dp)) {
-            itemsIndexed(list, key = { _, v -> v.id }) { idx, v ->
+            itemsIndexed(list, key = { i, v -> "$i|${v.id}" }) { idx, v ->
                 Focusable(modifier = if (v.id == back) Modifier.focusRequester(backFocus) else Modifier, onClick = { qaLog("AEHNLICH_OEFFNET ${v.name}"); onOpen(idx) }, qaName = "AE ${v.name}") { focused ->
                     Column(Modifier.width(w), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Box(
@@ -3491,7 +3492,7 @@ private fun VodPlayer(
                     .padding(end = 32.dp, bottom = 130.dp)
                     .width(320.dp)
                     // Aziz 08.12.: Fenster im neuen Look (Farbe wie „Ton“ im Schnellmenü)
-                    .windowCard(Tints.Sky, radius = 20.dp)
+                    .windowCard(Tints.Sky, radius = 24.dp)
                     .padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) { WindowLook(Tints.Sky) {
@@ -3555,7 +3556,7 @@ private fun VodPlayer(
             // Aziz 08.12.: Fenster im neuen Look (Farbe wie „Serien“)
             Column(
                 Modifier.align(Alignment.BottomEnd).padding(28.dp).widthIn(max = 440.dp)
-                    .windowCard(Tints.Series, radius = 20.dp)
+                    .windowCard(Tints.Series, radius = 24.dp)
                     .padding(16.dp)
                     .qaPos("NAECHSTE FOLGE"),
                 verticalArrangement = Arrangement.spacedBy(10.dp),

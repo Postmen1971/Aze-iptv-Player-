@@ -1,5 +1,9 @@
 package de.aze.iptv.ui
 
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Spacer
@@ -101,49 +105,19 @@ fun SettingsScreen(app: AppController, onClose: () -> Unit, onOpenVod: (de.aze.i
     var inLeft by remember { mutableStateOf(true) }
     /** true, sobald die Übersicht einmal zu sehen war – danach ist jedes Erscheinen eine Rückkehr aus einer Unterseite */
     val visited = remember { booleanArrayOf(startCat != null) }
-    if (editingList) {
-        ListEditor(app, onClose = { editingList = false })
-        return
-    }
     // Fernhilfe geben: Playlists und Senderliste einer anderen Box bearbeiten
     var guest by remember { mutableStateOf<RemoteHelpGuest?>(null) }
-    guest?.let { g ->
-        RemoteHelpGuestScreen(g, onClose = { g.stop(); guest = null })
-        return
-    }
-
     // PIN ändern: 1 = neue PIN eingeben, 2 = wiederholen
     var pinStep by remember { mutableStateOf(0) }
     var newPin by remember { mutableStateOf("") }
-    if (pinStep > 0) {
-        PinScreen(
-            title = if (pinStep == 1) "Neue PIN eingeben" else "Neue PIN wiederholen",
-            onEntered = { pin ->
-                if (pinStep == 1) {
-                    newPin = pin
-                    pinStep = 2
-                    true
-                } else if (pin == newPin) {
-                    app.changePin(pin)
-                    app.message = "PIN geändert."
-                    pinStep = 0
-                    true
-                } else {
-                    false
-                }
-            },
-            onCancel = { pinStep = 0 },
-        )
-        return
-    }
-
     BackHandler(onBack = onClose)
     val firstFocus = remember { FocusRequester() }
     val catFocus = remember { FocusRequester() }
     // Markierung verloren (Durcheinander-Test): zurück auf den gewählten Bereich links
+    val subOpen = remember { booleanArrayOf(false) }
     val rescueTick = FocusRescue.tick
     LaunchedEffect(rescueTick) {
-        if (rescueTick == 0) return@LaunchedEffect
+        if (rescueTick == 0 || subOpen[0]) return@LaunchedEffect
         if (runCatching { catFocus.requestFocus() }.isFailure) runCatching { firstFocus.requestFocus() }
     }
     LaunchedEffect(cat) { if (shownCat != cat) { kotlinx.coroutines.delay(100); shownCat = cat } }
@@ -157,12 +131,33 @@ fun SettingsScreen(app: AppController, onClose: () -> Unit, onOpenVod: (de.aze.i
     var listsTab by remember { mutableStateOf(0) }
     LaunchedEffect(onTv, cat) { qaLog("SET_PANE " + if (onTv) "TV" else cats.getOrNull(cat)) }
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { qaLog("SET_CLOSE") } }
-    helpVideo?.let { v ->
-        HelpVideoPlayer(app, v.url, v.title, onExit = { helpVideo = null })
-        return
+    // Unterseiten liegen ÜBER den Einstellungen (Aziz 23.12.): Bereich, Reiter, offene Abschnitte und Bildlauf bleiben,
+    // Zurück landet wieder auf genau dem Knopf, von dem aus man sie geöffnet hat.
+    val covered = editingList || guest != null || pinStep > 0 || helpVideo != null
+    subOpen[0] = covered
+    // rechte Seite: merkt sich, was markiert war
+    val paneArea = remember { FocusArea() }
+    /** letzter Druck auf ◀ bzw. Zurück im rechten Teil – nur dann verlässt die Markierung ihn mit Absicht */
+    val leftAt = remember { longArrayOf(0L) }
+    val backDown = remember { booleanArrayOf(false) }
+    var paneLost by remember { mutableStateOf(0) }
+    /** zuletzt rechts markiert, solange derselbe Bereich gezeigt wird (▶ führt wieder dorthin) */
+    val paneSpot = remember(shownCat) { arrayOfNulls<FocusSpot>(1) }
+    val fallenOut = { !inLeft && !Device.isTouch && !subOpen[0] && android.os.SystemClock.uptimeMillis() - leftAt[0] > 600 }
+    LaunchedEffect(paneLost) {
+        if (paneLost == 0) return@LaunchedEffect
+        // Der markierte Knopf ist verschwunden (z. B. nach „Installieren“ oder „Löschen“): Markierung auf den nächsten
+        // Knopf derselben Seite – vorher sprang sie links oben auf „Fernsehen“ (Aziz 23.12.)
+        repeat(4) { androidx.compose.runtime.withFrameNanos { } }
+        if (inLeft || subOpen[0] || FocusRescue.current(paneArea) != null) return@LaunchedEffect
+        FocusRescue.nearest(paneArea)?.let { s -> runCatching { s.req.requestFocus() }; qaLog("SET_STELLE_GEHALTEN ${s.name}") }
+        androidx.compose.runtime.withFrameNanos { }
+        // rechts gibt es nichts mehr zu markieren: dann gilt die linke Leiste ganz normal
+        if (FocusRescue.current(paneArea) == null) inLeft = true
     }
     // Erstes Öffnen: Fokus auf „Fernsehen“. Rückkehr aus einer Unterseite: Fokus auf den Bereich, in dem man war.
     LaunchedEffect(Unit) {
+        if (subOpen[0]) { visited[0] = true; return@LaunchedEffect }
         val back = visited[0] && !onTv
         visited[0] = true
         // Noch keine Playlist: Markierung gleich auf „Playlists“ (dort steht, wie man eine hinzufügt) –
@@ -196,10 +191,11 @@ fun SettingsScreen(app: AppController, onClose: () -> Unit, onOpenVod: (de.aze.i
                 .then(
                     if (narrow) Modifier.fillMaxWidth()
                     // 300 dp: „Sichern & Wiederherstellen“ passt ganz hinein (280 schnitt es am Fernseher ab)
-                    else Modifier.width(minOf(300, (setCfg.screenWidthDp * 0.38f).toInt()).dp),
+                    else Modifier.width(minOf(312, (setCfg.screenWidthDp * 0.38f).toInt()).dp),
                 )
                 .fillMaxHeight()
-                .background(Palette.PanelDark.copy(alpha = 0.55f))
+                // schwebende Fläche wie Seitenmenü, Senderliste und Gruppen (Aziz 23.12.: jedes Menü gleich)
+                .then(if (narrow) Modifier else Modifier.padding(start = 10.dp, top = 10.dp, bottom = 10.dp).floatPanel().clip(RoundedCornerShape(24.dp)))
                 // Rundlauf (Aziz 12.12.): ▼ auf „Erweiterte Einstellungen“ → „Fernsehen“ oben, ▲ oben → unten
                 .wrapFocus(
                     "einstellungen",
@@ -213,9 +209,11 @@ fun SettingsScreen(app: AppController, onClose: () -> Unit, onOpenVod: (de.aze.i
                 .onPreviewKeyEvent { e ->
                     if (e.type != KeyEventType.KeyDown || e.key != Key.DirectionRight) false
                     else if (shownCat != cat) { shownCat = cat; true }
+                    // eben mit ◀ von rechts gekommen: ▶ geht wieder auf dieselbe Stelle, sonst auf die erste Überschrift
+                    else if (paneSpot[0]?.let { s -> s.area === paneArea && FocusRescue.isThere(s) && runCatching { s.req.requestFocus() }.isSuccess } == true) true
                     else runCatching { firstSection.req.requestFocus() }.isSuccess
                 }
-                .padding(start = 16.dp, end = 14.dp, top = 26.dp, bottom = 18.dp),
+                .padding(start = if (narrow) 16.dp else 12.dp, end = if (narrow) 14.dp else 12.dp, top = if (narrow) 26.dp else 18.dp, bottom = 18.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             // Kopf wie im Aurora-Entwurf: Logo, Name, Version
@@ -231,7 +229,7 @@ fun SettingsScreen(app: AppController, onClose: () -> Unit, onOpenVod: (de.aze.i
                     Text("Version ${BuildConfig.VERSION_NAME}", color = Palette.TextMuted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
-            CategoryItem("Fernsehen", selected = false, icon = LineIcon.TV, tint = Tints.Live, value = "zurück zum Bild", modifier = Modifier.focusRequester(firstFocus), onFocus = { if (inLeft && app.hasAnySource) onTv = true; inLeft = true }, onClick = toTv)
+            CategoryItem("Fernsehen", selected = false, icon = LineIcon.TV, tint = Tints.Live, value = "zurück zum Bild", modifier = Modifier.focusRequester(firstFocus), onFocus = { if (fallenOut()) paneLost++ else { if (inLeft && app.hasAnySource) onTv = true; inLeft = true } }, onClick = toTv)
             cats.forEachIndexed { i, name ->
                 AREA_GROUP_START[name]?.let { g ->
                     Text(
@@ -240,7 +238,7 @@ fun SettingsScreen(app: AppController, onClose: () -> Unit, onOpenVod: (de.aze.i
                     )
                 }
                 // gewählter Bereich nur markiert, solange nicht „Fernsehen“ den Fokus hat (sonst zwei Markierungen gleichzeitig)
-                CategoryItem(name, selected = i == cat && !onTv, icon = CATEGORY_ICON[name], tint = areaTint(name), value = areaValue(app, name), modifier = if (i == cat) Modifier.focusRequester(catFocus) else Modifier, onFocus = { if (inLeft) { onTv = false; cat = i }; inLeft = true }, onClick = { onTv = false; cat = i; shownCat = i; inLeft = true; if (narrow) paneOpen = true; qaLog("SET_CAT $name") })
+                CategoryItem(name, selected = i == cat && !onTv, icon = CATEGORY_ICON[name], tint = areaTint(name), value = areaValue(app, name), modifier = if (i == cat) Modifier.focusRequester(catFocus) else Modifier, onFocus = { if (fallenOut()) paneLost++ else { if (inLeft) { onTv = false; cat = i }; inLeft = true } }, onClick = { onTv = false; cat = i; shownCat = i; inLeft = true; if (narrow) paneOpen = true; qaLog("SET_CAT $name") })
             }
             Spacer(Modifier.height(Space.M))
             // Aziz 07.12.: alles, was nur zum Ausprobieren/Fehlersuchen da war, steht erst nach „Erweitert“ in den Bereichen
@@ -271,9 +269,20 @@ fun SettingsScreen(app: AppController, onClose: () -> Unit, onOpenVod: (de.aze.i
                 .weight(1f)
                 .fillMaxHeight()
                 .onFocusChanged { if (it.hasFocus) inLeft = false }
+                .onPreviewKeyEvent { e ->
+                    if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionLeft) leftAt[0] = android.os.SystemClock.uptimeMillis()
+                    if (e.type == KeyEventType.KeyDown) FocusRescue.current(paneArea)?.let { paneSpot[0] = it }
+                    // Zurück: erst links auf den gewählten Bereich, von dort schließt es die Einstellungen
+                    if (e.key == Key.Back && !narrow && !Device.isTouch) {
+                        if (e.type == KeyEventType.KeyDown) backDown[0] = true
+                        else if (backDown[0]) { backDown[0] = false; leftAt[0] = android.os.SystemClock.uptimeMillis(); runCatching { catFocus.requestFocus() }; qaLog("SET_ZURUECK_BEREICH") }
+                        true
+                    } else false
+                }
                 // Rundlauf auch rechts: unten angekommen → wieder oben auf der Seite
-                .wrapFocus("einstellungen-seite", toStart = { paneScroll.scrollTo(0) }, toEnd = { paneScroll.scrollTo(paneScroll.maxValue) })
+                .wrapFocus("einstellungen-seite", toStart = { paneScroll.scrollTo(0) }, toEnd = { paneScroll.scrollTo(paneScroll.maxValue) }, exitLeft = if (narrow) null else catFocus)
                 .verticalScroll(paneScroll)
+                .onPlaced { paneArea.origin = it }
                 .padding(horizontal = if (narrow) 16.dp else 30.dp, vertical = if (narrow) 18.dp else 26.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
@@ -305,7 +314,7 @@ fun SettingsScreen(app: AppController, onClose: () -> Unit, onOpenVod: (de.aze.i
                     }
                 }
             }
-            androidx.compose.runtime.CompositionLocalProvider(LocalFirstSection provides firstSection, LocalAreaTint provides areaTint(areaName)) {
+            androidx.compose.runtime.CompositionLocalProvider(LocalFirstSection provides firstSection, LocalFocusArea provides paneArea, LocalAreaTint provides areaTint(areaName)) {
             when (cats.getOrNull(shownCat)) {
                 "Suchen" -> SettingsSearch(app, onGo = { name -> onTv = false; cat = cats.indexOf(name).coerceAtLeast(0); shownCat = cat; if (narrow) paneOpen = true })
                 // Aziz 07.12.: schlicht – normal nur das Nötigste, alles für Technik/Fehlersuche erst bei „Erweitert“
@@ -402,7 +411,39 @@ fun SettingsScreen(app: AppController, onClose: () -> Unit, onOpenVod: (de.aze.i
             }
         }
     }
+    if (editingList) SettingsCover { ListEditor(app, onClose = { editingList = false }) }
+    guest?.let { g -> SettingsCover { RemoteHelpGuestScreen(g, onClose = { g.stop(); guest = null }) } }
+    if (pinStep > 0) SettingsCover {
+            androidx.compose.runtime.key(pinStep) { PinScreen(
+                title = if (pinStep == 1) "Neue PIN eingeben" else "Neue PIN wiederholen",
+                onEntered = { pin ->
+                    if (pinStep == 1) {
+                        newPin = pin
+                        pinStep = 2
+                        true
+                    } else if (pin == newPin) {
+                        app.changePin(pin)
+                        app.message = "PIN geändert."
+                        pinStep = 0
+                        true
+                    } else {
+                        false
+                    }
+                },
+                onCancel = { pinStep = 0 },
+            ) }
     }
+    helpVideo?.let { v -> SettingsCover { HelpVideoPlayer(app, v.url, v.title, onExit = { helpVideo = null }) } }
+    }
+}
+
+/** Unterseite über den Einstellungen */
+@Composable
+private fun SettingsCover(content: @Composable () -> Unit) {
+    Box(
+        Modifier.fillMaxSize().softAppear()
+            .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } },
+    ) { ReturnFocus(content = content) }
 }
 
 @Composable
@@ -491,7 +532,7 @@ private fun Section(title: String, startOpen: Boolean = false, keepOpen: Boolean
         modifier = Modifier
             .fillMaxWidth()
             // Karte im Startauswahl-Stil: Farbschimmer des Bereichs, runde Ecken, feiner Rand
-            .glowCard(if (mark) Tints.Grey else tint, shape = RoundedCornerShape(22.dp), strength = if (shown) 0.75f else 0.55f)
+            .glowCard(if (mark) Tints.Grey else tint, shape = RoundedCornerShape(24.dp), strength = if (shown) 0.75f else 0.55f)
             .padding(horizontal = if (Device.isPhone) Space.L else Space.XL, vertical = Space.L),
         verticalArrangement = Arrangement.spacedBy(Space.M),
     ) {
@@ -500,7 +541,7 @@ private fun Section(title: String, startOpen: Boolean = false, keepOpen: Boolean
             Row(
                 Modifier.fillMaxWidth()
                     .then(
-                        if (focused) Modifier.background(tint.copy(alpha = 0.30f), hs).border(2.dp, androidx.compose.ui.graphics.Color.White.copy(alpha = 0.9f), hs)
+                        if (focused) Modifier.focusGlow(hs, tint)
                         else Modifier,
                     )
                     .heightIn(min = if (Device.isTouch) 48.dp else 0.dp).padding(horizontal = 10.dp, vertical = 6.dp),
@@ -1010,7 +1051,7 @@ private fun EditSourceDialog(src: PlaylistSource, onSave: (PlaylistSource) -> Un
     var pass by remember { mutableStateOf(src.pass) }
     Dialog(onDismissRequest = onCancel) { WindowLook(Tints.Teal) {
         Column(
-            Modifier.widthIn(max = 640.dp).fillMaxWidth().windowCard(Tints.Teal)
+            Modifier.widthIn(max = 640.dp).fillMaxWidth().popIn().windowCard(Tints.Teal)
                 .verticalScroll(rememberScrollState()).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -2238,7 +2279,7 @@ private fun InputRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 56.dp)
-                .then(if (focused) Modifier.focusGlow(RoundedCornerShape(10.dp)) else Modifier.background(Palette.Raised, RoundedCornerShape(10.dp)))
+                .then(if (focused) Modifier.focusGlow(RoundedCornerShape(14.dp), LocalAreaTint.current) else Modifier.background(Color.White.copy(alpha = 0.06f), RoundedCornerShape(14.dp)).border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(14.dp)))
                 .padding(horizontal = 16.dp, vertical = 8.dp),
         ) {
             Text(label, color = if (focused) Palette.OnFocus else Palette.TextMuted, fontSize = 13.sp)
@@ -2290,6 +2331,7 @@ internal fun InputDialog(
                 .fillMaxWidth()
                 // Handy quer mit Tastatur: Knöpfe nicht verdecken – Platz für die Tastatur lassen und scrollbar
                 .imePadding()
+                .popIn()
                 .windowCard(tint)
                 .verticalScroll(rememberScrollState())
                 .padding(20.dp),
@@ -2316,7 +2358,9 @@ internal fun InputDialog(
                     focusedBorderColor = tint,
                     unfocusedBorderColor = Palette.Line,
                     cursorColor = tint,
+                    focusedContainerColor = Palette.PanelDark, unfocusedContainerColor = Palette.PanelDark,
                 ),
+                shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.fillMaxWidth().focusRequester(focus),
             )
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.qaPos("EINGABE KNOEPFE")) {
@@ -2491,7 +2535,7 @@ internal fun TvSwitch(title: String, hint: String?, on: Boolean, onToggle: () ->
         Row(
             Modifier
                 .fillMaxWidth()
-                .background(if (focused) Palette.Raised else Palette.PanelDark.copy(alpha = 0f), RoundedCornerShape(14.dp))
+                .then(if (focused) Modifier.focusGlow(RoundedCornerShape(14.dp), LocalAreaTint.current) else Modifier)
                 .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -2505,7 +2549,6 @@ internal fun TvSwitch(title: String, hint: String?, on: Boolean, onToggle: () ->
                 Modifier
                     .width(48.dp).height(28.dp)
                     .background(track, RoundedCornerShape(14.dp))
-                    .then(if (focused) Modifier.border(2.dp, Palette.Text, RoundedCornerShape(14.dp)) else Modifier)
                     .padding(3.dp),
                 horizontalArrangement = if (on) Arrangement.End else Arrangement.Start,
                 verticalAlignment = Alignment.CenterVertically,

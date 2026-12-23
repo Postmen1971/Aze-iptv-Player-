@@ -328,13 +328,7 @@ fun SplashScreen(status: String, version: String) {
     Box(
         Modifier
             .fillMaxSize()
-            .background(Palette.Ground)
-            .background(
-                Brush.radialGradient(
-                    listOf(lerp(Palette.Ground, Palette.Panel, 0.9f), Palette.Ground),
-                    radius = 900f,
-                ),
-            ),
+            .glowScreen(),
         contentAlignment = Alignment.Center,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(20.dp)) {

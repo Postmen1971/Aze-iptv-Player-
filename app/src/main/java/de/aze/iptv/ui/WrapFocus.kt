@@ -36,6 +36,8 @@ internal fun Modifier.wrapFocus(
      *  Markieren eines Eintrags etwas auslöst, z. B. Kategorie wechseln). true = geklappt. */
     focusEnd: (() -> Boolean)? = null,
     focusStart: (() -> Boolean)? = null,
+    /** ◀ aus der Liste hinaus führt genau hierhin (statt zum zufällig nächsten Eintrag auf gleicher Höhe) */
+    exitLeft: FocusRequester? = null,
 ): Modifier = composed {
     val fm = LocalFocusManager.current
     val scope = rememberCoroutineScope()
@@ -71,7 +73,7 @@ internal fun Modifier.wrapFocus(
         // ▲▼ verlassen die Liste nicht seitwärts (z. B. aus der rechten Einstellungs-Seite in die linke Leiste) –
         // am Rand gilt stattdessen der Rundlauf
         .focusProperties {
-            exit = { d -> if (d == FocusDirection.Up || d == FocusDirection.Down) FocusRequester.Cancel else FocusRequester.Default }
+            exit = { d -> if (d == FocusDirection.Up || d == FocusDirection.Down) FocusRequester.Cancel else if (d == FocusDirection.Left && exitLeft != null) exitLeft else FocusRequester.Default }
         }
         .focusGroup()
 }

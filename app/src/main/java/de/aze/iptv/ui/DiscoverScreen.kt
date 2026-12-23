@@ -355,7 +355,7 @@ private fun HitInfo(state: androidx.compose.runtime.State<Discovery.Hit?>, start
     val h = state.value ?: start
     val tint = when (h.e.kind) { Discovery.TV -> Tints.Live; Discovery.FILM -> Tints.Film; else -> Tints.Series }
     Row(
-        Modifier.fillMaxWidth().height(INFO_H).floatPanel(tint, radius = 20.dp, alpha = 1f)
+        Modifier.fillMaxWidth().height(INFO_H).floatPanel(tint, radius = 24.dp, alpha = 1f)
             .background(Color.White.copy(alpha = 0.05f), RoundedCornerShape(20.dp))
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp),

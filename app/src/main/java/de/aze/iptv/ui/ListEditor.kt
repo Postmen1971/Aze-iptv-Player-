@@ -225,7 +225,7 @@ fun ListEditor(
         val groupW = (screenW * 0.42f).coerceIn(160.dp, 380.dp)
         Row(Modifier.fillMaxSize().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(if (narrow) 8.dp else 16.dp)) {
             // ---- Kategorien ----
-            Column(Modifier.width(groupW).fillMaxHeight().floatPanel(radius = 20.dp).padding(if (narrow) 5.dp else 10.dp)) {
+            Column(Modifier.width(groupW).fillMaxHeight().floatPanel(radius = 24.dp).padding(if (narrow) 5.dp else 10.dp)) {
                 Text("Kategorien (${groups.count { !it.hidden }}/${groups.size} sichtbar)", color = Palette.TextSoft, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(6.dp))
                 // Alle Kategorien auf einmal ab-/anwählen (Aziz 01.12.: wie „Alle auswählen“ bei Filmen & Serien) –
                 // z. B. alles abwählen und dann nur die gewünschten wieder anhaken. ▲ aus der ersten Kategorie.
@@ -276,7 +276,7 @@ fun ListEditor(
             Column(
                 Modifier.weight(1f).fillMaxHeight()
                     .onGloballyPositioned { c -> panelInfo = "Bildschirm ${screenW.value.toInt()} dp · Kategorien ${groupW.value.toInt()} dp · Sender-Spalte ${c.size.width} px × ${c.size.height} px" }
-                    .floatPanel(radius = 20.dp).padding(if (narrow) 5.dp else 10.dp),
+                    .floatPanel(radius = 24.dp).padding(if (narrow) 5.dp else 10.dp),
             ) {
                 val g = selected
                 if (g != null) {

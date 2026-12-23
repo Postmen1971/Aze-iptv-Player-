@@ -198,6 +198,8 @@ bar() {
 last_is() { [ "$(qa | grep -E "$1" | tail -1 | sed 's/.*AzeQA[^:]*: //')" = "$2" ]; }
 
 # Markierung mit einer Taste bis zu einem Namen bewegen (früher erst ab Test 10c da – Test 10 lief damit ins Leere)
+# Einstellungen verlassen: Zurück geht erst links auf den Bereich, dann hinaus (Aziz 23.12.)
+set_close() { local n i; n=$(count "SET_CLOSE"); for i in 1 2 3; do adb shell input keyevent KEYCODE_BACK; sleep 1.8; [ "$(count "SET_CLOSE")" -gt "$n" ] && return 0; done; return 1; }
 focus_to() { local i; for i in $(seq 1 "${3:-8}"); do [ "$(qa | grep -o "FOCUS .*" | tail -1)" = "FOCUS $1" ] && return 0; adb shell input keyevent "$2"; sleep 0.9; done; [ "$(qa | grep -o "FOCUS .*" | tail -1)" = "FOCUS $1" ]; }
 
 # App frisch starten wie nach der Einrichtung: Fernseher-Bildschirm, hochkant, Test-Playlist, Bild läuft.
@@ -2187,7 +2189,7 @@ if focus_to "SET System & Info" KEYCODE_DPAD_DOWN 10; then
     [ "$(count "ERWEITERT aus")" -ge 1 ] || fail "„Erweiterte Einstellungen“ lassen sich nicht wieder ausschalten"
   else fail "„Erweiterte Einstellungen“ links nicht erreichbar"; fi
 else fail "Schlicht: Bereich „System & Info“ nicht erreichbar"; fi
-adb shell input keyevent KEYCODE_BACK; sleep 2
+set_close
 # b) Sender und Gruppe ausblenden – langes OK, Rückfrage, „Ausblenden“
 # warten ohne Fehler-Eintrag (wait_for trägt ein Ausbleiben als Fehler ein)
 waitq() { local i; for i in $(seq 1 "$3"); do [ "$(count "$1")" -ge "$2" ] && return 0; sleep 1; done; return 1; }
@@ -2267,7 +2269,7 @@ if focus_to "SET Listen bearbeiten" KEYCODE_DPAD_DOWN 8; then
     [ "$(count "EINGEBLENDET alle")" -ge 1 ] || fail "„Alle wieder einblenden“ hat nichts getan"
   else note "Einblenden" "„Alle wieder einblenden“ nicht da (nur noch ein Eintrag?) – $(qa | grep -o 'FOCUS .*' | tail -1)"; fi
 else fail "Einblenden: Bereich „Listen bearbeiten“ nicht erreichbar"; fi
-adb shell input keyevent KEYCODE_BACK; sleep 2
+set_close
 # d) Filme: langes OK auf eine Kategorie → Rückfrage → ausblenden; Einstellungen → Filme & Serien → wieder einblenden
 f=$(count "FIRST_FRAME"); c=$(count "VOD_CAT")
 adb shell am start -S -n $PKG/.MainActivity --es aze_test_device tv --ez aze_test_expert false --ez aze_test_pin false --es aze_test_xtream "http://10.0.2.2:8090" --es aze_test_play_url "http://10.0.2.2:8090/ok.ts" >/dev/null
@@ -2310,7 +2312,7 @@ if [ -n "$cname" ]; then
       [ "$(count "EINGEBLENDET Kategorie")" -gt "$ne" ] || fail "Einblenden: OK hat die Kategorie „$cname“ nicht eingeblendet"
     else fail "Einblenden: Kategorie „$cname“ fehlt in „Ausgeblendete Kategorien“ ($(qa | grep -o 'FOCUS .*' | tail -2 | tr '\n' ' '))"; fi
   else fail "Einblenden: Bereich „Listen bearbeiten“ nicht erreichbar"; fi
-  adb shell input keyevent KEYCODE_BACK; sleep 1
+  set_close
 fi
 adb shell wm size reset; adb shell wm density reset
 alive || fail "Test 30: App nicht mehr da"
@@ -2807,6 +2809,45 @@ adb shell am start -S -n $PKG/.MainActivity --ei aze_test_ticker_mode 0 --es aze
 adb shell wm size reset; adb shell wm density reset
 alive || fail "Test 41: App nicht mehr da"
 hang_check "Liveticker aberkannt" "$T41"
+
+log "== Test 42: immer an derselben Stelle – Einstellungen (◀, Zurück, Senderliste bearbeiten) und Senderliste (Aziz 23.12.)"
+T42=$(date +%H:%M:%S)
+lastf42() { qa | grep -o 'FOCUS .*' | tail -1; }
+s42=$(count "SET_PANE")
+adb shell am start -S -n $PKG/.MainActivity --es aze_test_device tv --ez aze_test_expert false --ez aze_test_pin false --ez aze_test_settings true >/dev/null
+wait_for "SET_PANE" $((s42+1)) 20 >/dev/null; sleep 4
+if focus_to "SET Listen bearbeiten" KEYCODE_DPAD_DOWN 16; then
+  sleep 0.6; adb shell input keyevent KEYCODE_DPAD_RIGHT; sleep 1
+  if focus_to "Senderliste bearbeiten öffnen" KEYCODE_DPAD_DOWN 12; then
+    # ◀ aus der Mitte der Seite: auf den gewählten Bereich, ▶ wieder auf denselben Knopf
+    adb shell input keyevent KEYCODE_DPAD_LEFT; sleep 1.2
+    [ "$(lastf42)" = "FOCUS SET Listen bearbeiten" ] || fail "Einstellungen: ◀ landet nicht auf dem gewählten Bereich ($(lastf42))"
+    adb shell input keyevent KEYCODE_DPAD_RIGHT; sleep 1.2
+    [ "$(lastf42)" = "FOCUS Senderliste bearbeiten öffnen" ] || fail "Einstellungen: ▶ landet nicht wieder auf demselben Knopf ($(lastf42))"
+    no=$(count "SORT_OPEN"); nc=$(count "SORT_CLOSE")
+    adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 3
+    [ "$(count "SORT_OPEN")" -gt "$no" ] || fail "Einstellungen: Senderliste bearbeiten öffnet nicht"
+    adb shell input keyevent KEYCODE_DPAD_DOWN; sleep 1; adb shell input keyevent KEYCODE_DPAD_LEFT; sleep 1
+    qa | grep -o 'FOCUS .*' | tail -1 | grep -q "^FOCUS SET " && fail "Senderliste bearbeiten: ◀ springt in die Einstellungen dahinter ($(lastf42))"
+    adb shell input keyevent KEYCODE_BACK; sleep 2
+    [ "$(count "SORT_CLOSE")" -gt "$nc" ] || fail "Einstellungen: Zurück schließt „Senderliste bearbeiten“ nicht"
+    [ "$(lastf42)" = "FOCUS Senderliste bearbeiten öffnen" ] || fail "Einstellungen: nach „Senderliste bearbeiten“ nicht wieder auf dem Knopf ($(lastf42))"
+    shot "test42-zurueck"
+    nz=$(count "SET_CLOSE"); adb shell input keyevent KEYCODE_BACK; sleep 1.5
+    [ "$(lastf42)" = "FOCUS SET Listen bearbeiten" ] || fail "Einstellungen: Zurück geht nicht auf den gewählten Bereich ($(lastf42))"
+    [ "$(count "SET_CLOSE")" -eq "$nz" ] || fail "Einstellungen: ein Zurück schließt schon alles"
+    set_close || fail "Einstellungen: Zurück auf dem Bereich schließt nicht"
+  else fail "Einstellungen: „Senderliste bearbeiten öffnen“ nicht erreichbar ($(lastf42))"; fi
+else fail "Einstellungen: Bereich „Listen bearbeiten“ nicht erreichbar ($(lastf42))"; fi
+# Senderliste: ◀ zu den Gruppen und mit ▶ wieder hinein = derselbe Sender
+adb shell am start -S -n $PKG/.MainActivity --es aze_test_device tv --es aze_test_playlist "http://10.0.2.2:8090/list.m3u" >/dev/null; sleep 9
+adb shell input keyevent KEYCODE_BACK; sleep 2
+adb shell input keyevent KEYCODE_DPAD_DOWN; sleep 0.8; adb shell input keyevent KEYCODE_DPAD_DOWN; sleep 1
+i1=$(qa | grep -o 'LIST_ITEM_FOCUS .*' | tail -1); n1=$(count "LIST_ITEM_FOCUS")
+adb shell input keyevent KEYCODE_DPAD_LEFT; sleep 1.5; adb shell input keyevent KEYCODE_DPAD_RIGHT; sleep 2
+[ "$(count "LIST_ITEM_FOCUS")" -gt "$n1" ] && [ "$(qa | grep -o 'LIST_ITEM_FOCUS .*' | tail -1)" = "$i1" ] || fail "Senderliste: nach Gruppen und zurück nicht wieder auf demselben Sender (vorher „$i1“, jetzt „$(qa | grep -o 'LIST_ITEM_FOCUS .*' | tail -1)“)"
+alive || fail "Test 42: App nicht mehr da"
+hang_check "Dieselbe Stelle" "$T42"
 
 log "== Absturz-Prüfung"
 alive || fail "App ist am Ende nicht mehr da"

@@ -65,7 +65,7 @@ fun AudioSyncPanel(app: AppController, channel: Channel, onClose: () -> Unit) {
             Modifier
                 .padding(bottom = 18.dp, start = 12.dp, end = 12.dp)
                 .widthIn(max = 760.dp)
-                .windowCard(Tints.Sky, radius = 20.dp)
+                .windowCard(Tints.Sky, radius = 24.dp)
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -199,7 +199,7 @@ fun EpgMapDialog(app: AppController, channel: Channel, onClose: () -> Unit) {
                 shown.isEmpty() ->
                     Text(if (filter.isBlank()) "Kein ähnlicher Name gefunden – über „Suchen …“ den Sender suchen." else "Nichts gefunden.", color = Palette.TextMuted, fontSize = 14.sp)
                 else -> LazyColumn(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    items(shown, key = { it.id }) { e ->
+                    items(shown) { e ->
                         Focusable(onClick = {
                             app.setEpgMapping(channel, e.id)
                             onClose()
@@ -209,7 +209,7 @@ fun EpgMapDialog(app: AppController, channel: Channel, onClose: () -> Unit) {
                                 Modifier
                                     .fillMaxWidth()
                                     .then(
-                                        if (focused) Modifier.focusGlow(RoundedCornerShape(10.dp), Tints.Orange)
+                                        if (focused) Modifier.focusGlow(RoundedCornerShape(14.dp), Tints.Orange)
                                         else Modifier.background(if (sel) Palette.Raised else androidx.compose.ui.graphics.Color.Transparent, RoundedCornerShape(10.dp)),
                                     )
                                     .padding(horizontal = 12.dp, vertical = 7.dp),

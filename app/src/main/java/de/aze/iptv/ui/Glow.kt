@@ -181,7 +181,15 @@ internal val LocalWindowTint = androidx.compose.runtime.staticCompositionLocalOf
 /** Inhalt im Fenster-Look zeichnen (für Fenster, die nicht über [GlowDialog] laufen) */
 @Composable
 internal fun WindowLook(tint: Color, content: @Composable () -> Unit) {
-    androidx.compose.runtime.CompositionLocalProvider(LocalWindowTint provides tint, content = content)
+    androidx.compose.runtime.CompositionLocalProvider(LocalWindowTint provides tint, LocalFocusArea provides null, content = content)
+}
+
+/** Jedes Fenster geht gleich auf: 160 ms weich, minimal wachsend (nur gezeichnet – bedienbar ist es sofort) */
+@Composable
+internal fun Modifier.popIn(): Modifier {
+    val p = remember { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(Unit) { p.animateTo(1f, tween(160)) }
+    return this.graphicsLayer { alpha = 0.2f + 0.8f * p.value; val s = 0.965f + 0.035f * p.value; scaleX = s; scaleY = s }
 }
 
 /** Fenster-Karte im Startauswahl-Stil */
@@ -198,6 +206,7 @@ internal fun GlowDialog(tint: Color = Palette.Accent, onDismiss: () -> Unit, min
                 Modifier
                     .widthIn(min = minOf(minWidth.value, cfg.screenWidthDp - 32f).dp, max = maxWidth)
                     .heightIn(max = (cfg.screenHeightDp - 24).dp)
+                    .popIn()
                     .windowCard(tint)
                     .verticalScroll(rememberScrollState())
                     .padding(22.dp),
