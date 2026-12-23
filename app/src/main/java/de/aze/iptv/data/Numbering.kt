@@ -26,7 +26,7 @@ object Numbering {
         }
 
         val orderSet = layout.groupOrder.toHashSet()
-        val orderedKeys = layout.groupOrder.filter { byGroup.containsKey(it) } +
+        val orderedKeys = layout.groupOrder.distinct().filter { byGroup.containsKey(it) } +
             byGroup.keys.filter { it !in orderSet }
 
         return orderedKeys.map { k ->
@@ -66,7 +66,7 @@ object Numbering {
         val order = ArrayList<NumberedChannel>(unique.size + favoriteKeys.size)
         val groups = ArrayList<ChannelGroup>()
 
-        val favorites = favoriteKeys.mapNotNull { unique[it] }
+        val favorites = favoriteKeys.distinct().mapNotNull { unique[it] }
         val favoriteSet = favorites.map { it.key }.toHashSet()
         val favList = favorites.map { NumberedChannel(number++, it, true) }
         all.addAll(favList)
