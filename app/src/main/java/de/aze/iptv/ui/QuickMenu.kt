@@ -80,7 +80,7 @@ private fun quickTint(icon: LineIcon): Color = when (icon) {
 enum class QuickGroup {
     /** gilt für den laufenden Sender (Ton, Bild, Programm) */
     CHANNEL,
-    /** Ansehen (Fußball, Spiele, Multi-View) */
+    /** Ansehen (Fußball, Liveticker, Fußball heute) */
     WATCH,
     /** selten gebraucht – steht unter „Mehr …“ */
     MORE,
@@ -274,6 +274,18 @@ internal object QuickLayout {
         return items.mapIndexed { i, it -> Triple(it, pos[it.title]?.second ?: defaultSection(it.group), pos[it.title]?.first ?: (100_000 + i)) }
             .sortedWith(compareBy({ SECTIONS.indexOf(it.second) }, { it.third }))
             .map { it.first to it.second }
+    }
+    /**
+     * Aziz 23.12.: „Spiele“ heißt jetzt „Fußball heute“ und steht an der Stelle von Multi-View, Multi-View unter „Mehr …“.
+     * Gilt auch für eine eigene Reihenfolge; nur einmal (danach kommt „Spiele“ darin nicht mehr vor).
+     */
+    fun migrate(layout: String): String {
+        val old = parse(layout)
+        if (old.none { it.first == "Spiele" }) return layout
+        val swap = old.any { it.first == "Multi-View" && it.second == 'L' }
+        val new = if (!swap) old.map { (t, s) -> (if (t == "Spiele") "Fußball heute" else t) to s }
+            else old.filter { it.first != "Spiele" }.map { (t, s) -> (if (t == "Multi-View") "Fußball heute" else t) to s } + ("Multi-View" to 'M')
+        return new.joinToString("\n") { it.first + "|" + it.second }
     }
     fun save(now: List<Pair<String, Char>>, layout: String): String {
         val present = now.map { it.first }.toSet()

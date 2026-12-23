@@ -5,6 +5,7 @@ package de.aze.iptv.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -131,6 +132,9 @@ fun DiscoverScreen(app: AppController, onOpenRef: (de.aze.iptv.data.VodRef) -> U
     var online by remember { mutableStateOf(false) }
     val field = remember { FocusRequester() }
     val chipFocus = remember { FocusRequester() }
+    /** Kategorien-Leiste über den Reihen (Aziz 23.12.: „nicht nachvollziehbar, dass unten noch andere Kategorien sind“) */
+    val catFocus = remember { List(6) { FocusRequester() } }
+    val curRow = remember { androidx.compose.runtime.mutableIntStateOf(0) }
     // Leiste unten nur mit Fernbedienung und genug Höhe (sonst verdeckt sie die Cover)
     val infoBar = !Device.isTouch && androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp >= 500
     /** markierter Treffer – Beschreibung und Grund stehen unten in der Leiste */
@@ -227,7 +231,13 @@ fun DiscoverScreen(app: AppController, onOpenRef: (de.aze.iptv.data.VodRef) -> U
             // Nur der Schalter – keine Vorschläge, kein „Zuletzt gesucht“: Stichworte gibt Aziz selbst ein, niemand soll
             // daraus etwas schließen können (Aziz 14.12.)
             val g = groups
-            Text(
+            if (asked.length >= 2 && !g.isNullOrEmpty()) CategoryBar(
+                g, current = { if (Device.isTouch) listState.firstVisibleItemIndex else curRow.intValue }, focus = catFocus, online = online,
+                // ◀ ▶ in der Leiste: die Reihe darunter kommt gleich mit
+                onFocused = { i -> curRow.intValue = i; if (!Device.isTouch) scope.launch { runCatching { listState.animateScrollToItem(i) } } },
+                onOpen = { i -> if (Device.isTouch) scope.launch { runCatching { listState.animateScrollToItem(i) } } else moveTo(i, idxFor(i)) },
+                toField = { runCatching { field.requestFocus() } },
+            ) else Text(
                 when {
                     // erstes Einlesen (Aziz 17.12.): Hinweis, dass es dauert, und wie weit es ist
                     entries == null && query.isBlank() -> "Die erste Suche dauert etwas länger: Die App liest einmal alle Inhalte ein. · $progress"
@@ -235,8 +245,7 @@ fun DiscoverScreen(app: AppController, onOpenRef: (de.aze.iptv.data.VodRef) -> U
                     asked.length < 2 -> "${entries!!.size} Inhalte durchsuchbar. Gib ein Stichwort oder Thema ein."
                     g == null -> "Suche …"
                     g.isEmpty() && online -> "Suche im Internet …"
-                    g.isEmpty() -> "Nichts Passendes gefunden." + if (!adult) " (Erwachsenen-Inhalte sind ausgeschlossen.)" else ""
-                    else -> "${g.sumOf { it.hits.size }} Treffer – sortiert nach Übereinstimmung" + if (online) " · suche zusätzlich im Internet …" else ""
+                    else -> "Nichts Passendes gefunden." + if (!adult) " (Erwachsenen-Inhalte sind ausgeschlossen.)" else ""
                 },
                 color = Palette.TextMuted, fontSize = 14.sp, modifier = Modifier.qaPos("DISCOVERY_STATUS"),
             )
@@ -296,8 +305,8 @@ fun DiscoverScreen(app: AppController, onOpenRef: (de.aze.iptv.data.VodRef) -> U
                                 androidx.compose.runtime.DisposableEffect(gi, i) { cardFocus[gi to i] = fr; onDispose { if (cardFocus[gi to i] === fr) cardFocus.remove(gi to i) } }
                                 val back = focusBack?.let { it.first == grp.title && it.second == Discovery.hitKey(h) } == true
                                 val want = back || focusNew?.let { it.first == grp.title && it.second == i } == true
-                                HitCard(h, Modifier.focusRequester(fr).rowKeys(gi, i, lastInRow, g.size, { a, b -> moveTo(a, b) }, ::idxFor) { runCatching { field.requestFocus() } },
-                                    onFocused = { info.value = h; lastIdx[gi] = i; if (de.aze.iptv.BuildConfig.TEST_HOOKS) qaLog("DISCOVERY_FOKUS $gi $i") }) {
+                                HitCard(h, Modifier.focusRequester(fr).rowKeys(gi, i, lastInRow, g.size, { a, b -> moveTo(a, b) }, ::idxFor) { if (runCatching { catFocus[0].requestFocus() }.isFailure) runCatching { field.requestFocus() } },
+                                    onFocused = { info.value = h; lastIdx[gi] = i; curRow.intValue = gi; if (de.aze.iptv.BuildConfig.TEST_HOOKS) qaLog("DISCOVERY_FOKUS $gi $i") }) {
                                     // Film/Serie: Ansicht merken, damit „Zurück“ genau hierher führt
                                     if (h.e.ref != null) Discovery.saved = Discovery.Saved(
                                         query, g, shown.toMap(), listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset,
@@ -318,8 +327,8 @@ fun DiscoverScreen(app: AppController, onOpenRef: (de.aze.iptv.data.VodRef) -> U
                             if (grp.hits.size > n) item(key = "weiter") {
                                 val fr = remember { FocusRequester() }
                                 androidx.compose.runtime.DisposableEffect(gi, n) { cardFocus[gi to n] = fr; onDispose { if (cardFocus[gi to n] === fr) cardFocus.remove(gi to n) } }
-                                MoreCard(grp.hits.size - n, Modifier.focusRequester(fr).rowKeys(gi, n, lastInRow, g.size, { a, b -> moveTo(a, b) }, ::idxFor) { runCatching { field.requestFocus() } },
-                                    onFocused = { lastIdx[gi] = n }) {
+                                MoreCard(grp.hits.size - n, Modifier.focusRequester(fr).rowKeys(gi, n, lastInRow, g.size, { a, b -> moveTo(a, b) }, ::idxFor) { if (runCatching { catFocus[0].requestFocus() }.isFailure) runCatching { field.requestFocus() } },
+                                    onFocused = { lastIdx[gi] = n; curRow.intValue = gi }) {
                                     qaLog("DISCOVERY_WEITER ${grp.title} ${n + PAGE}")
                                     focusNew = grp.title to n
                                     shown[grp.title] = n + PAGE
@@ -410,6 +419,72 @@ private fun Chip(label: String, tint: androidx.compose.ui.graphics.Color, qa: St
                 .then(if (focused) Modifier.focusGlow(RoundedCornerShape(16.dp), tint) else Modifier.background(tint.copy(alpha = 0.12f), RoundedCornerShape(16.dp)))
                 .padding(horizontal = 12.dp, vertical = 6.dp),
         )
+    }
+}
+
+/** kurze Namen für die Leiste (die Reihe selbst behält ihre volle Überschrift) */
+private fun shortTitle(t: String): String = when {
+    t.startsWith("Dokus") -> "Dokus"
+    t.startsWith("Im Fernsehen") -> "Im Fernsehen"
+    else -> t
+}
+
+/**
+ * Alle gefundenen Kategorien auf einen Blick, mit Anzahl; die gerade gezeigte ist hervorgehoben.
+ * ▲ aus der ersten Reihe führt hierher, ◀ ▶ blättert die Reihen mit, OK/▼ geht in die Reihe, ▲ ins Suchfeld.
+ */
+@Composable
+private fun CategoryBar(
+    groups: List<Discovery.Group>, current: () -> Int, focus: List<FocusRequester>, online: Boolean,
+    onFocused: (Int) -> Unit, onOpen: (Int) -> Unit, toField: () -> Unit,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth().qaPos("DISCOVERY_STATUS")) {
+        Row(
+            Modifier.weight(1f, fill = false).horizontalScroll(androidx.compose.foundation.rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            groups.take(focus.size).forEachIndexed { i, grp ->
+                val tint = when (grp.title) { "Filme" -> Tints.Film; "Serien" -> Tints.Series; else -> if (grp.title.startsWith("Im ")) Tints.Live else Tints.Orange }
+                val here = current() == i
+                val shape = RoundedCornerShape(16.dp)
+                Focusable(
+                    onClick = { qaLog("DISCOVERY_KATEGORIE $i"); onOpen(i) }, onFocus = { onFocused(i) }, qaName = "DC ${grp.title}",
+                    modifier = Modifier.focusRequester(focus[i]).onPreviewKeyEvent { ev ->
+                        val down = ev.type == androidx.compose.ui.input.key.KeyEventType.KeyDown
+                        when (ev.key) {
+                            androidx.compose.ui.input.key.Key.DirectionDown -> { if (down) onOpen(i); true }
+                            androidx.compose.ui.input.key.Key.DirectionUp -> { if (down) toField(); true }
+                            androidx.compose.ui.input.key.Key.DirectionLeft -> i == 0
+                            androidx.compose.ui.input.key.Key.DirectionRight -> i >= groups.size - 1
+                            else -> false
+                        }
+                    },
+                ) { focused ->
+                    Row(
+                        Modifier
+                            .then(
+                                if (focused) Modifier.focusGlow(shape, tint)
+                                else Modifier.background(tint.copy(alpha = if (here) 0.34f else 0.10f), shape)
+                                    .border(1.dp, tint.copy(alpha = if (here) 0.9f else 0.28f), shape),
+                            )
+                            .padding(horizontal = 13.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp),
+                    ) {
+                        Text(
+                            shortTitle(grp.title), color = if (focused) Palette.OnFocus else if (here) Palette.Text else Palette.TextSoft,
+                            fontSize = 14.sp, lineHeight = 18.sp, fontWeight = if (here || focused) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1,
+                        )
+                        Text("${grp.hits.size}", color = if (focused) Palette.OnFocus else Palette.TextMuted, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 1)
+                    }
+                }
+            }
+        }
+        val hint = when {
+            online -> "sucht weiter im Internet …"
+            !Device.isTouch && groups.size > 1 -> "▲▼ Kategorie wechseln"
+            else -> null
+        }
+        if (hint != null) Text(hint, color = Palette.TextMuted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

@@ -20,6 +20,12 @@ class TopicsTest {
         assertTrue("doku" in f.keys)
     }
 
+    @Test fun filmDescriptionDoesNotMakeADocumentary() {
+        val f = fp("Die letzte Spur", "Thriller", "Ein Agent enthüllt geheime Dokumente; der Hintergrund bleibt lange unklar.")
+        assertTrue("doku" !in f.keys)
+        assertTrue("doku" in fp("Tiefsee", "", "Die Dokumentation zeigt das Leben am Meeresgrund.").keys)
+    }
+
     @Test fun swingerQueryFindsRelatedDocsButNotRandomDocs() {
         val q = Topics.query("Dokumentationen über Swinger-Paare")
         assertTrue(q.direct.containsAll(listOf("doku", "partnerschaft")))

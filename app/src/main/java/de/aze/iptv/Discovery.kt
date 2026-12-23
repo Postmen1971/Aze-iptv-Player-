@@ -200,7 +200,7 @@ object Discovery {
                                 adult = de.aze.iptv.data.AdultFilter.isAdult(v.name) || (cn.isNotBlank() && VodLibrary.adultCategory(cn)),
                                 hasDesc = meta != null && meta.overview.isNotBlank(),
                                 ref = VodRef(src.id, series, v.id, v.name, v.poster, v.rating, v.year, v.ext, v.cat),
-                                desc = meta?.overview?.takeIf { it.isNotBlank() }?.take(140),
+                                desc = meta?.overview?.takeIf { it.isNotBlank() }?.let { if (it.length > 140) it.take(139).trimEnd(' ', ',', '.') + "…" else it },
                                 titleKey = p.title, year = p.year?.toIntOrNull(),
                             )
                         }

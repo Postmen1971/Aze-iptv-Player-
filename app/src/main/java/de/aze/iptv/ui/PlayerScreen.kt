@@ -1743,7 +1743,7 @@ fun PlayerScreen(
             // tracksVersion lesen, damit die Werte nach einem Spurwechsel neu angezeigt werden.
             @Suppress("UNUSED_VARIABLE") val v = tracksVersion
             // Neu gestaltet (Aziz 30.11.): oben/links die Kacheln für den Sender (Ton, Bild, Programm) und zum Ansehen
-            // (Fußball, Spiele, Multi-View), Seltenes unter „Mehr …“, darunter „Wechseln zu“ Filme/Serien/Einstellungen.
+            // (Fußball, Liveticker, Fußball heute), Seltenes unter „Mehr …“, darunter „Wechseln zu“ Filme/Serien/Einstellungen.
             val items = listOfNotNull(
                 QuickItem("Ton", if (useVlc) vlcHandle.audioLabel() else TrackHelper.currentLabel(player, C.TRACK_TYPE_AUDIO, "Standard"), LineIcon.SOUND, QuickGroup.CHANNEL) {
                     if (useVlc) vlcHandle.nextAudio()
@@ -1773,14 +1773,9 @@ fun PlayerScreen(
                 QuickItem("Liveticker", de.aze.iptv.data.LiveTicker.label(app.tickerMode), LineIcon.FOOTBALL, QuickGroup.WATCH) {
                     app.updateTickerMode(de.aze.iptv.data.LiveTicker.next(app.tickerMode))
                 },
-                if (app.footballShown) QuickItem("Spiele", "heute", LineIcon.CALENDAR, QuickGroup.WATCH) {
+                if (app.footballShown) QuickItem("Fußball heute", "alle Spiele", LineIcon.CALENDAR, QuickGroup.WATCH) {
                     quickMenu = false
                     football = true
-                } else null,
-                if (app.multiViewOn) QuickItem("Multi-View", "Beta · 2 Sender", LineIcon.MULTIVIEW, QuickGroup.WATCH) {
-                    quickMenu = false
-                    mvSecond = null
-                    multiView = true
                 } else null,
                 // gilt nur für diesen Sender: kein Ton (z. B. Dolby auf Chromecast) → Ton in der App umwandeln
                 if (!useVlc && curCh != null) QuickItem("Dolby-Ton umwandeln", if (curCh.key in app.dolbyChannels) "an · nur hier" else "aus", LineIcon.CONVERT, QuickGroup.MORE) {
@@ -1810,6 +1805,12 @@ fun PlayerScreen(
                 QuickItem("Infoleiste", if (app.nameDisplay == 3) "an" else "aus", LineIcon.INFOBAR, QuickGroup.MORE) {
                     app.updateNameDisplay(if (app.nameDisplay == 3) 0 else 3)
                 },
+                // Aziz 23.12.: Multi-View unter „Mehr …“, an seiner Stelle steht „Fußball heute“
+                if (app.multiViewOn) QuickItem("Multi-View", "Beta · 2 Sender", LineIcon.MULTIVIEW, QuickGroup.MORE) {
+                    quickMenu = false
+                    mvSecond = null
+                    multiView = true
+                } else null,
                 // Sender suchen auch hier (Aziz 13.12.)
                 QuickItem("Sender suchen", "öffnen ›", LineIcon.SEARCH, QuickGroup.NAV) {
                     quickMenu = false

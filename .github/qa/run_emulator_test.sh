@@ -1015,7 +1015,8 @@ swipe_r() { adb shell input swipe 60 $((SH/2)) $((SW/2)) $((SH/2)) 300; sleep 1.
 seen_log() { [ "$(count "$1")" -gt "$2" ]; }
 # Multi-View
 bar; tap "⋯ Menü" && sleep 2
-if tap "QM Multi-View"; then
+# Aziz 23.12.: Multi-View steht unter „Mehr …“
+if tap "QM Mehr" && sleep 1 && tap "QM Multi-View"; then
   sleep 4; shot "test13-multiview"
   N=$(count "MV_PICK 2")
   tap "MV Bild 2" || fail "Touch: Multi-View – Bild 2 nicht antippbar"
@@ -2439,8 +2440,15 @@ adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 2.5
 shot "test34-sendungsinfo"
 [ "$(count "mit Beschreibung")" -gt "$nm" ] || note "Test 34" "keine Beschreibung angezeigt ($(qa | grep -o 'SENDUNG_INFO .*' | tail -1)) – EPG evtl. noch nicht geladen"
 # andere Tasten schließen nicht, nur Zurück
-adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 1; adb shell input keyevent KEYCODE_DPAD_RIGHT; sleep 1
+adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 1; adb shell input keyevent KEYCODE_DPAD_RIGHT; sleep 2
 [ "$(count "SENDUNG_INFO zu")" -eq "$nz" ] || fail "Sendungs-Info: schließt schon bei OK/▶ (soll nur bei Zurück)"
+# Aziz 23.12.: ▶ = nächste Sendung, ◀ = zurück bis zur laufenden
+if [ "$(count "mit Beschreibung")" -gt "$nm" ]; then
+  qa | grep -o 'SENDUNG_INFO .*' | tail -1 | grep -q "Nachrichten" || fail "Sendungs-Info: ▶ zeigt nicht die nächste Sendung ($(qa | grep -o 'SENDUNG_INFO .*' | tail -1))"
+  shot "test34-naechste-sendung"
+  adb shell input keyevent KEYCODE_DPAD_LEFT; sleep 2; adb shell input keyevent KEYCODE_DPAD_LEFT; sleep 1
+  qa | grep -o 'SENDUNG_INFO .*' | tail -1 | grep -q "Testfilm am Abend" || fail "Sendungs-Info: ◀ führt nicht zur laufenden Sendung zurück ($(qa | grep -o 'SENDUNG_INFO .*' | tail -1))"
+fi
 adb shell input keyevent KEYCODE_BACK; sleep 1.5
 [ "$(count "SENDUNG_INFO zu")" -gt "$nz" ] || fail "Sendungs-Info: Zurück schließt nicht"
 adb shell wm size reset; adb shell wm density reset
@@ -2539,6 +2547,16 @@ if focus_to "QM Entdecken" KEYCODE_DPAD_DOWN 3 || focus_to "QM Entdecken" KEYCOD
         adb shell input keyevent KEYCODE_DPAD_UP; sleep 1.5
         [ "$(qa | grep -o 'DISCOVERY_FOKUS .*' | tail -1)" = "$f1" ] || fail "Entdecken: ▲ kommt nicht an dieselbe Stelle zurück (war „$f1“, jetzt „$(qa | grep -o 'DISCOVERY_FOKUS .*' | tail -1)“)"
       else note "Entdecken" "nur eine Reihe – ▲▼-Prüfung übersprungen"; fi
+      # Aziz 23.12.: Leiste mit allen Kategorien – ▲ aus der ersten Reihe, ▶ nächste Kategorie, OK geht in die Reihe
+      adb shell input keyevent KEYCODE_DPAD_UP; sleep 1
+      qa | grep -o "FOCUS .*" | tail -1 | grep -q "^FOCUS DC " || fail "Entdecken: ▲ führt nicht in die Kategorien-Leiste ($(qa | grep -o 'FOCUS .*' | tail -1))"
+      if [ "$rows" -ge 2 ]; then
+        adb shell input keyevent KEYCODE_DPAD_RIGHT; sleep 1.5; shot "test36-kategorien"
+        adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 1.5
+        qa | grep -o 'DISCOVERY_FOKUS .*' | tail -1 | grep -q "^DISCOVERY_FOKUS 1 " || fail "Entdecken: Kategorie öffnen führt nicht in ihre Reihe ($(qa | grep -o 'DISCOVERY_FOKUS .*' | tail -1))"
+        adb shell input keyevent KEYCODE_DPAD_UP; sleep 1.5
+      else adb shell input keyevent KEYCODE_DPAD_DOWN; sleep 1.5; fi
+      [ "$(qa | grep -o 'DISCOVERY_FOKUS .*' | tail -1)" = "$f1" ] || fail "Entdecken: aus der Kategorien-Leiste nicht zurück an dieselbe Stelle ($(qa | grep -o 'DISCOVERY_FOKUS .*' | tail -1))"
       adb shell input keyevent KEYCODE_DPAD_LEFT; sleep 1
       [ "$(qa | grep -o 'DISCOVERY_FOKUS .*' | tail -1)" = "$f0" ] || note "Entdecken" "◀ nicht zurück auf die erste Kachel ($(qa | grep -o 'DISCOVERY_FOKUS .*' | tail -1))"
       no=$(count "DISCOVERY_OEFFNET")
@@ -2719,9 +2737,9 @@ nz=$(count "FUSSBALL_ZURUECK"); ns=$(count "POS SPIEL_FENSTER sender"); na=$(cou
 adb shell am start -S -n $PKG/.MainActivity --es aze_test_device tv --es aze_test_play_url "http://10.0.2.2:8090/ok.ts" \
   --es aze_test_ticker "http://10.0.2.2:8090" --ei aze_test_ticker_mode 0 >/dev/null
 wait_for "FIRST_FRAME" $((nf+1)) 40 >/dev/null; sleep 3
-# echter Weg wie am Fernseher: OK lang → Schnellmenü → „Spiele heute“
+# echter Weg wie am Fernseher: OK lang → Schnellmenü → „Fußball heute“
 adb shell input keyevent --longpress KEYCODE_DPAD_CENTER; sleep 2.5
-if focus_to "QM Spiele" KEYCODE_DPAD_RIGHT 10; then
+if focus_to "QM Fußball heute" KEYCODE_DPAD_RIGHT 10; then
   adb shell input keyevent KEYCODE_DPAD_CENTER
   if wait_for "FUSSBALL_ZURUECK" $((nz+1)) 60 >/dev/null; then
     sleep 1; shot "test40-liste"
@@ -2752,7 +2770,7 @@ if focus_to "QM Spiele" KEYCODE_DPAD_RIGHT 10; then
     else fail "Fußball heute: Spiel ohne Sender nicht erreichbar ($(qa | grep -o 'FOCUS .*' | tail -1))"; fi
     adb shell input keyevent KEYCODE_BACK; sleep 2
   else fail "Fußball heute: Spiele laden nicht"; fi
-else fail "Fußball heute: „Spiele heute“ im Schnellmenü nicht erreichbar ($(qa | grep -o 'FOCUS .*' | tail -1))"; fi
+else fail "Fußball heute: Kachel im Schnellmenü nicht erreichbar ($(qa | grep -o 'FOCUS .*' | tail -1))"; fi
 adb shell wm size reset; adb shell wm density reset
 alive || fail "Test 40: App nicht mehr da"
 hang_check "Fußball heute" "$T40"

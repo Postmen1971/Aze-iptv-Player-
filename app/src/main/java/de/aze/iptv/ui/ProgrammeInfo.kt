@@ -44,18 +44,26 @@ import kotlinx.coroutines.launch
  */
 @Composable
 internal fun ProgrammeInfo(app: AppController, cur: NumberedChannel, onClose: () -> Unit) {
-    val now = System.currentTimeMillis()
-    val pr = remember(cur.channel.key) { app.epg.now(cur.channel, now) }
-    val next = remember(cur.channel.key) { app.epg.next(cur.channel, now) }
-    var detail by remember { mutableStateOf<ProgrammeDetail?>(null) }
-    var loaded by remember { mutableStateOf(false) }
-    LaunchedEffect(cur.channel.key) {
+    val now = remember(cur.channel.key) { System.currentTimeMillis() }
+    // Aziz 23.12.: ▶ = die nächste Sendung mit Beschreibung (immer weiter), ◀ = zurück bis zur laufenden
+    val list = remember(cur.channel.key) { app.epg.programmes(cur.channel).orEmpty().filter { it.stop > now } }
+    var idx by remember(cur.channel.key) { mutableStateOf(0) }
+    val pr = list.getOrNull(idx)
+    val next = list.getOrNull(idx + 1)
+    fun step(d: Int) { val n = (idx + d).coerceIn(0, (list.size - 1).coerceAtLeast(0)); if (n != idx) idx = n }
+    var detail by remember(cur.channel.key, idx) { mutableStateOf<ProgrammeDetail?>(null) }
+    var loaded by remember(cur.channel.key, idx) { mutableStateOf(false) }
+    val scroll = rememberScrollState()
+    LaunchedEffect(cur.channel.key, idx) {
+        scroll.scrollTo(0)
+        // schnell weitergedrückt: nur die Sendung nachlesen, auf der man stehen bleibt
+        if (idx > 0) kotlinx.coroutines.delay(150)
         detail = pr?.let { runCatching { app.programmeDetail(cur.channel, it) }.getOrNull() }
         loaded = true
         qaLog("SENDUNG_INFO ${cur.channel.name} · ${pr?.title ?: "ohne Programm"} · ${if (detail?.desc.isNullOrEmpty()) "ohne Beschreibung" else "mit Beschreibung"}")
     }
     val hm = remember { java.text.SimpleDateFormat("HH:mm", java.util.Locale.GERMANY) }
-    val scroll = rememberScrollState()
+    val dm = remember { java.text.SimpleDateFormat("dd.MM.", java.util.Locale.GERMANY) }
     val scope = rememberCoroutineScope()
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { repeat(10) { if (runCatching { focus.requestFocus() }.isSuccess) return@LaunchedEffect; kotlinx.coroutines.delay(30) } }
@@ -74,12 +82,21 @@ internal fun ProgrammeInfo(app: AppController, cur: NumberedChannel, onClose: ()
                     LineIcon.EPG, Tints.Orange,
                     title = pr?.title ?: "Keine Programmdaten",
                     kicker = "${cur.number}  ${cur.channel.name}",
-                    sub = pr?.let { "${hm.format(it.start)} – ${hm.format(it.stop)} · noch ${((it.stop - now) / 60_000).coerceAtLeast(0)} min" },
+                    sub = pr?.let {
+                        val span = "${hm.format(it.start)} – ${hm.format(it.stop)}"
+                        val wait = (it.start - now) / 60_000
+                        when {
+                            it.start <= now -> "$span · noch ${((it.stop - now) / 60_000).coerceAtLeast(0)} min"
+                            wait < 90 -> "$span · beginnt in ${wait + 1} min"
+                            dm.format(it.start) == dm.format(now) -> span
+                            else -> "${dm.format(it.start)} · $span"
+                        }
+                    },
                 )
                 pr?.let { p ->
                     val bar = androidx.compose.foundation.shape.RoundedCornerShape(2.dp)
                     Box(Modifier.fillMaxWidth().height(4.dp).background(Palette.Line, bar)) {
-                        Box(Modifier.fillMaxWidth(p.progress(now)).height(4.dp).background(Tints.Orange, bar))
+                        Box(Modifier.fillMaxWidth(if (p.start <= now) p.progress(now) else 0f).height(4.dp).background(Tints.Orange, bar))
                     }
                 }
                 val d = detail
@@ -92,6 +109,8 @@ internal fun ProgrammeInfo(app: AppController, cur: NumberedChannel, onClose: ()
                 Box(
                     Modifier
                         .weight(1f, fill = false)
+                        // Fenster wird beim Weiterschalten nicht ständig kleiner und größer
+                        .heightIn(min = 120.dp)
                         .focusRequester(focus)
                         .focusable()
                         .onPreviewKeyEvent { e ->
@@ -99,6 +118,8 @@ internal fun ProgrammeInfo(app: AppController, cur: NumberedChannel, onClose: ()
                             when (e.key) {
                                 Key.DirectionDown -> { scope.launch { scroll.animateScrollBy(140f) }; true }
                                 Key.DirectionUp -> { scope.launch { scroll.animateScrollBy(-140f) }; true }
+                                Key.DirectionRight -> { step(1); true }
+                                Key.DirectionLeft -> { step(-1); true }
                                 // alles andere außer Zurück tut nichts (Fenster bleibt offen, bis Zurück)
                                 Key.Back -> false
                                 else -> true
@@ -123,7 +144,18 @@ internal fun ProgrammeInfo(app: AppController, cur: NumberedChannel, onClose: ()
                         Text(n.title, color = Palette.TextSoft, fontSize = Type.Label, maxLines = 1)
                     }
                 }
-                Text(if (scroll.maxValue > 0) "▲▼ blättern · Zurück schließt" else "Zurück schließt", color = Palette.TextMuted, fontSize = Type.Small)
+                if (Device.isTouch && list.size > 1) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (idx > 0) TvButton("Vorherige Sendung", onClick = { step(-1) })
+                    if (next != null) TvButton("Nächste Sendung", onClick = { step(1) })
+                }
+                val keys = !Device.isTouch && list.size > 1
+                Text(
+                    when {
+                        keys && scroll.maxValue > 0 -> "◀ ▶ andere Sendung · ▲▼ blättern · Zurück schließt"
+                        keys -> "◀ ▶ andere Sendung · Zurück schließt"
+                        scroll.maxValue > 0 -> "▲▼ blättern · Zurück schließt"
+                        else -> "Zurück schließt"
+                    }, color = Palette.TextMuted, fontSize = Type.Small)
             }
         }
     }

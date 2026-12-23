@@ -140,6 +140,9 @@ object Topics {
         return found.mapValues { it.value.size }
     }
 
+    /** Wörter, die auch in einer Beschreibung eindeutig eine Doku meinen */
+    private val DOKU_SURE = Regex("dokumentarfilm|dokumentation|dokumentarserie|dokureihe|\\bdoku\\b|documentary|belgesel|\\breportage")
+
     /**
      * Thematischer Fingerabdruck: Thema → Relevanz 0..1. Titel zählt dreifach, Kategorie/Genre doppelt, Beschreibung
      * einfach; ab Gewicht 3 ist ein Thema voll da.
@@ -148,7 +151,14 @@ object Topics {
         val w = HashMap<Int, Float>()
         hits(title).forEach { (t, c) -> w[t] = (w[t] ?: 0f) + 3f * c }
         if (category.isNotBlank()) hits(category).forEach { (t, c) -> w[t] = (w[t] ?: 0f) + 2f * c }
-        if (desc.isNotBlank()) hits(desc).forEach { (t, c) -> w[t] = (w[t] ?: 0f) + 1f * c }
+        if (desc.isNotBlank()) {
+            val doku = index["doku"]
+            hits(desc).forEach { (t, c) ->
+                // Aziz 23.12. (Foto): Spielfilme standen unter „Dokus“, weil in der Beschreibung „Hintergrund“, „enthüllt“ oder
+                // „geheime Dokumente“ vorkam. Aus der Beschreibung zählt nur, was eindeutig eine Doku meint.
+                if (t != doku || DOKU_SURE.containsMatchIn(VodSearch.normalize(desc))) w[t] = (w[t] ?: 0f) + 1f * c
+            }
+        }
         return w.entries.associate { all[it.key].id to minOf(1f, it.value / 3f) }
     }
 

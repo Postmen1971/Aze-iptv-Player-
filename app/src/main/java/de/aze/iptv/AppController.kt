@@ -1461,7 +1461,7 @@ class AppController(context: Context, outerScope: CoroutineScope) : de.aze.iptv.
     }
 
     /** eigene Reihenfolge im Schnellmenü (OK lang auf einem Eintrag → anordnen, Aziz 16.12.) */
-    var quickLayout by mutableStateOf(store.quickLayout)
+    var quickLayout by mutableStateOf(de.aze.iptv.ui.QuickLayout.migrate(store.quickLayout))
         private set
 
     fun updateQuickLayout(v: String) {

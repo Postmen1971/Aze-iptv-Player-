@@ -386,7 +386,7 @@ class Handler(BaseHTTPRequestHandler):
         elif action == "get_series":
             import time as _t
             now = int(_t.time())
-            data = [{"series_id": i, "name": (SHOW_SERIES[(show_idx(i) + 5) % 16] if SHOWCASE else "Testserie %d" % i), "cover": base + "/poster/s%d.jpg" % i,
+            data = [{"series_id": i, "name": (SHOW_SERIES[(show_idx(i) + 5) % 16] if SHOWCASE else "Abenteuer im Wald" if i == 11 else "Testserie %d" % i), "cover": base + "/poster/s%d.jpg" % i,
                      "rating": "8.0", "category_id": str(i % 6 + 1), "last_modified": str(now - i * 7200)} for i in range(1, 601)]
             if cat: data = [d for d in data if d["category_id"] == cat]
         elif action == "get_vod_info":
