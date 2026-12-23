@@ -169,7 +169,7 @@ jobs:
     runs-on: ubuntu-24.04
     # 80 statt 60: seit 02.12. zusätzlich der Durcheinander-Test (Fernbedienung + Monkey auf Handy und Tablet);
     # 100 seit 20.12.: Kurztest (betroffene Tests) läuft vor dem großen Lauf
-    timeout-minutes: 100
+    timeout-minutes: 140   # Kurztest (bis 25 min) + großer Lauf (~85 min)
     steps:
       - uses: actions/checkout@v4
 
