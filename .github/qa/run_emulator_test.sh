@@ -1348,7 +1348,7 @@ log "== Test 18: Einstellungen öffnen zugeklappt (nur App-Update offen) – auf
 adb shell wm size 540x960; adb shell wm density 160; sleep 2
 p0=$(count "POS Handy-Eingabe starten|"); a0=$(count "SEC_AUF"); z0=$(count "SEC_ZU"); pA0=$(count "POS Ändern|")
 adb shell am start -S -n $PKG/.MainActivity --es aze_test_device tv --ez aze_test_settings true --ez aze_test_sections_closed true >/dev/null; sleep 6
-adb shell input keyevent KEYCODE_DPAD_DOWN; sleep 0.6; adb shell input keyevent KEYCODE_DPAD_DOWN; sleep 1.5
+focus_to "SET Playlists" KEYCODE_DPAD_DOWN 5 || fail "Einstellungen: „Playlists“ links nicht erreichbar"; sleep 1
 shot "test18-zugeklappt"
 [ "$(count "POS Handy-Eingabe starten|")" -eq "$p0" ] || fail "Einstellungen: „Playlist vom Handy eingeben“ ist beim Öffnen schon aufgeklappt"
 adb shell input keyevent KEYCODE_DPAD_RIGHT; sleep 1

@@ -356,6 +356,7 @@ fun Focusable(
                         area.origin?.takeIf { it.isAttached && c.isAttached }?.let { o ->
                             val p = o.localPositionOf(c, androidx.compose.ui.geometry.Offset.Zero)
                             rescueToken.x = p.x; rescueToken.y = p.y
+                            rescueToken.w = c.size.width.toFloat(); rescueToken.h = c.size.height.toFloat()
                         }
                     }
                 },

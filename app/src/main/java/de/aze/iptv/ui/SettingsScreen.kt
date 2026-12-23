@@ -272,6 +272,11 @@ fun SettingsScreen(app: AppController, onClose: () -> Unit, onOpenVod: (de.aze.i
                 .onPreviewKeyEvent { e ->
                     if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionLeft) leftAt[0] = android.os.SystemClock.uptimeMillis()
                     if (e.type == KeyEventType.KeyDown) FocusRescue.current(paneArea)?.let { paneSpot[0] = it }
+                    // ◀ ohne Nachbarn in derselben Zeile: hinaus auf den gewählten Bereich (nicht schräg auf irgendeinen Knopf)
+                    if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionLeft && !narrow) {
+                        val s = FocusRescue.current(paneArea)
+                        if (s != null && !FocusRescue.hasLeft(s)) { runCatching { catFocus.requestFocus() }; return@onPreviewKeyEvent true }
+                    }
                     // Zurück: erst links auf den gewählten Bereich, von dort schließt es die Einstellungen
                     if (e.key == Key.Back && !narrow && !Device.isTouch) {
                         if (e.type == KeyEventType.KeyDown) backDown[0] = true

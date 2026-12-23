@@ -793,7 +793,9 @@ fun PlayerScreen(
         if (coverOpen) { coverWasOpen = true; return@LaunchedEffect }
         if (!coverWasOpen || !active) return@LaunchedEffect
         coverWasOpen = false
-        withFrameNanos { }
+        // die Seite darüber gibt die Markierung selbst zurück (ReturnFocus) – hier nur, falls das nicht ging
+        delay(160)
+        if (android.os.SystemClock.uptimeMillis() - FocusRescue.gaveBackAt < 400) return@LaunchedEffect
         if (overlay) overlayKick++ else runCatching { focus.requestFocus() }
     }
     val vlcHandle = remember { VlcHandle() }

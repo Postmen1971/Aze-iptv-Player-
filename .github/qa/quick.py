@@ -14,7 +14,7 @@ import sys
 SCRIPT = ".github/qa/run_emulator_test.sh"
 want = {w.strip() for w in re.split(r"[ ,;]+", sys.argv[1] if len(sys.argv) > 1 else "") if w.strip()}
 # Tests, die auf einem früheren aufbauen (z. B. Test 13 tippt Film-Cover an, die erst Test 10 lädt)
-DEPS = {"13": ["10"]}
+DEPS = {"13": ["10"], "29": ["26"]}
 for w in list(want):
     want.update(DEPS.get(w.rstrip("abcdefghijklmnopqrstuvwxyz"), []))
 lines = open(SCRIPT, encoding="utf-8").read().split("\n")

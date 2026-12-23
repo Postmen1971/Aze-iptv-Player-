@@ -17,6 +17,8 @@ class FocusSpot {
     var area: FocusArea? = null
     var x = 0f
     var y = 0f
+    var w = 0f
+    var h = 0f
 }
 
 /** Seite, die sich die Markierung merkt; [origin] = ihr Inhalt (Lage unabhängig vom Blättern) */
@@ -111,11 +113,18 @@ object FocusRescue {
                 name != null -> alive.firstOrNull { it.name == name } ?: s.takeIf { it in alive }
                 else -> s.takeIf { it in alive }
             } ?: continue
-            if (runCatching { t.req.requestFocus() }.isSuccess) { qaLog("ZURUECK_STELLE ${t.name}"); return true }
+            if (runCatching { t.req.requestFocus() }.isSuccess) { gaveBackAt = android.os.SystemClock.uptimeMillis(); qaLog("ZURUECK_STELLE ${t.name}"); return true }
         }
         return false
     }
     fun isThere(s: FocusSpot) = s in alive
+    /** steht links von [s] in derselben Zeile noch etwas? (sonst sucht Compose schräg nach oben oder unten) */
+    fun hasLeft(s: FocusSpot): Boolean = alive.any { o ->
+        o !== s && o.area === s.area && o.x + o.w <= s.x + 2f && o.y < s.y + s.h * 0.75f && o.y + o.h > s.y + s.h * 0.25f
+    }
+    /** wann zuletzt eine Markierung zurückgegeben wurde */
+    var gaveBackAt = 0L
+        private set
     /** was auf dieser Seite gerade markiert ist */
     fun current(area: Any): FocusSpot? = focusedNow.firstOrNull { it is FocusSpot && it.area === area } as FocusSpot?
     /** nächster noch vorhandener Eintrag derselben Seite ([area]) zu der Stelle, an der zuletzt etwas markiert war */
