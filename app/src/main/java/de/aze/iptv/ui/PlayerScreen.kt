@@ -106,10 +106,14 @@ fun PlayerScreen(
     onOpenSettings: () -> Unit,
     onOpenVod: (series: Boolean) -> Unit = {},
     /**
-     * false = Einstellungen/PIN liegen darüber. Das Programm läuft weiter (beim Zurückkommen ist das Bild sofort da),
-     * aber der Player holt sich dann weder Fokus noch Zurück-Taste.
+     * false = Einstellungen/PIN/Startbild liegen darüber: der Player holt sich dann weder Fokus noch Zurück-Taste.
      */
     active: Boolean = true,
+    /**
+     * Einstellungen oder PIN verdecken das Bild (Aziz 24.12.: „soll im Hintergrund nicht der Sender weiterlaufen“ – der Ton
+     * stört, und es bremst): Sender anhalten, Entschlüssler und Verbindung freigeben, beim Zurückkommen neu starten.
+     */
+    covered: Boolean = false,
     /** Startauswahl eingestellt (Aziz 02.12.): Zurück aus den Gruppen führt dorthin statt die App zu beenden */
     onHome: (() -> Unit)? = null,
 ) {
@@ -368,6 +372,8 @@ fun PlayerScreen(
     val reconnectProven = remember { HashSet<String>() }
     /** Sender, bei denen Neuverbinden bei zähem Nachschub nichts gebracht hat → so lange keine weiteren Versuche */
     val slowBlockedUntil = remember { HashMap<String, Long>() }
+    /** Sender angehalten, weil eine ganze Seite darüber liegt (Einstellungen, Entdecken) – alle Wächter ruhen */
+    val parkedNow = remember { booleanArrayOf(false) }
     LaunchedEffect(player) {
         var lastFrames = -1L
         var lastPos = -1L
@@ -407,6 +413,12 @@ fun PlayerScreen(
         var brakeTries = 0
         while (true) {
             delay(1_000)
+            if (parkedNow[0]) {
+                lastFrames = -1L; lastPos = -1L; lastBuffered = -1L; lastAhead = -1L
+                frozen = 0; starved = 0; jump = 0; healthy = 0; noFirst = 0; suppressed = 0
+                gap = 0; stallSec = 0; verdictAt = 0L
+                continue
+            }
             val now = System.currentTimeMillis()
             val nowEr = android.os.SystemClock.elapsedRealtime()
             val f = probe.frames
@@ -660,6 +672,8 @@ fun PlayerScreen(
     var search by remember { mutableStateOf(false) }
     // AZE Deep Discovery (Aziz 14.12.): Themensuche über TV, Filme und Serien
     var discover by remember { mutableStateOf(false) }
+    val parked = covered || discover
+    parkedNow[0] = parked
     // VLC-Bilder: aktueller Sender + verlassene, die gerade im Hintergrund angehalten werden
     val vlcSlots = remember { androidx.compose.runtime.mutableStateListOf<VlcSlot>() }
     val vlcSlotSerial = remember { intArrayOf(0) }
@@ -1015,6 +1029,22 @@ fun PlayerScreen(
             zapInfo = false
         }
     }
+    // Seite über dem Bild auf: anhalten; wieder zu: Sender neu starten (letztes Bild steht bis dahin)
+    val wasParked = remember { booleanArrayOf(false) }
+    LaunchedEffect(parked, player) {
+        if (parked) {
+            wasParked[0] = true
+            retryJob?.cancel()
+            zapHold[0] = false
+            player.stop()
+            qaLog("LIVE_PAUSE")
+        } else if (wasParked[0]) {
+            wasParked[0] = false
+            qaLog("LIVE_WEITER")
+            // dort gerade ein anderer Sender gewählt? Den startet schon der Senderwechsel unten
+            if (app.current?.channel?.key == startedKey) resumeTick++
+        }
+    }
     LaunchedEffect(currentKey, player, resumeTick, useVlc, relinkTick, restartTick, multiView) {
         val ch = app.current?.channel ?: run {
             // kein Sender (nach einem Erwachsenen-Sender): das letzte Bild darf nicht stehen bleiben
@@ -1076,7 +1106,7 @@ fun PlayerScreen(
         probe.restart()
         // App im Hintergrund (Home-Taste): nichts starten, sonst läuft der Ton hinter anderen Apps
         // im Hintergrund nichts festhalten (Entschlüssler für andere Apps freigeben)
-        if (inBackground) { zapHold[0] = false; player.stop(); return@LaunchedEffect }
+        if (inBackground || parkedNow[0]) { zapHold[0] = false; player.stop(); return@LaunchedEffect }
         if (YouTube.isYouTube(ch.url)) {
             // YouTube läuft in einem eigenen Player; Media3 leeren.
             player.clearMediaItems()
@@ -1121,7 +1151,7 @@ fun PlayerScreen(
             return@LaunchedEffect
         }
         // im Hintergrund nichts festhalten (Entschlüssler für andere Apps freigeben)
-        if (inBackground) { zapHold[0] = false; player.stop(); return@LaunchedEffect }
+        if (inBackground || parkedNow[0]) { zapHold[0] = false; player.stop(); return@LaunchedEffect }
         resolvedUrl = url
         if (useVlc) return@LaunchedEffect
         // Bevorzugte Tonsprache und Untertitel-Wahl gelten für jeden neuen Sender.
@@ -1181,7 +1211,7 @@ fun PlayerScreen(
 
     // YouTube: Manche Geräte (z. B. Fire TV) zeigen das Video der WebView auf einer Ebene HINTER der App
     // ("durchgestanzt"). Dann muss alles darüber durchsichtig sein – sonst Ton ohne Bild.
-    val ytActive = curCh != null && YouTube.isYouTube(curCh.url) && !inBackground
+    val ytActive = curCh != null && YouTube.isYouTube(curCh.url) && !inBackground && !parked
     DisposableEffect(ytActive) {
         val w = activity?.window
         if (ytActive && w != null) {
@@ -1428,7 +1458,7 @@ fun PlayerScreen(
         if (preview) Box(Modifier.fillMaxSize().background(Palette.Ground))
         // VLC (Aziz 14.12.): verlassene Sender erst im Hintergrund anhalten, dann entfernen – das Entfernen einer
         // VLC-Bildfläche, die noch ein 4K-Bild ausgibt, blockierte die App („App reagierte nicht“ nach TRT 4K)
-        val vlcWanted = if (useVlc && !multiView && ytUrl == null && !inBackground) resolvedUrl?.let { (currentKey ?: "") to it } else null
+        val vlcWanted = if (useVlc && !multiView && ytUrl == null && !inBackground && !parked) resolvedUrl?.let { (currentKey ?: "") to it } else null
         LaunchedEffect(vlcWanted) {
             val id = vlcWanted?.let { it.first + "|" + it.second }
             for (i in vlcSlots.indices) if (!vlcSlots[i].retired && vlcSlots[i].id != id) vlcSlots[i] = vlcSlots[i].copy(retired = true)
@@ -1466,7 +1496,7 @@ fun PlayerScreen(
         } else if (ytUrl != null) {
             // Im Hintergrund wird der YouTube-Player entfernt, damit kein Ton weiterläuft.
             // Gleiche WebView für alle YouTube-Sender (kein key) – das Umschalten geht so deutlich schneller
-            if (!inBackground && !app.youtubeExternal) {
+            if (!inBackground && !parked && !app.youtubeExternal) {
                 YouTubeView(
                     url = ytUrl,
                     modifier = Modifier.fillMaxSize(),

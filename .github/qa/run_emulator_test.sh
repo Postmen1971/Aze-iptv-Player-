@@ -2849,6 +2849,43 @@ adb shell input keyevent KEYCODE_DPAD_LEFT; sleep 1.5; adb shell input keyevent 
 alive || fail "Test 42: App nicht mehr da"
 hang_check "Dieselbe Stelle" "$T42"
 
+log "== Test 43: Sender hält in Einstellungen und Entdecken an und läuft danach weiter (Aziz 24.12.)"
+T43=$(date +%H:%M:%S)
+f=$(count "FIRST_FRAME")
+adb shell am start -S -n $PKG/.MainActivity --es aze_test_device tv --ez aze_test_pin false --es aze_test_play_url "http://10.0.2.2:8090/ok.ts" >/dev/null
+# $1 = Name: Sender muss stehen (keine Messzeilen), $2 = Zahl der LIVE_PAUSE vorher
+steht43() {
+  wait_for "LIVE_PAUSE" $(($2+1)) 10 >/dev/null || fail "$1: Sender wird nicht angehalten"
+  sleep 2; local t0 t1; t0=$(ticks | wc -l); sleep 5; t1=$(ticks | wc -l)
+  [ "$t1" -eq "$t0" ] || fail "$1: Sender läuft im Hintergrund weiter ($((t1-t0)) Messzeilen in 5 s)"
+}
+laeuft43() {
+  wait_for "LIVE_WEITER" $(($2+1)) 10 >/dev/null || fail "$1: Sender startet nach dem Schließen nicht"
+  local i; for i in $(seq 1 15); do sleep 1; ticks | tail -1 | grep -qE "st=3 .*img=[1-9].*first=true" && return 0; done
+  fail "$1: nach dem Schließen kein laufendes Bild ($(ticks | tail -1 | grep -o 'TICK.*'))"
+}
+if wait_for "FIRST_FRAME" $((f+1)) 60 >/dev/null; then
+  sleep 4
+  p=$(count "LIVE_PAUSE"); w=$(count "LIVE_WEITER"); s=$(count "SET_PANE")
+  adb shell input keyevent KEYCODE_PROG_BLUE
+  wait_for "SET_PANE" $((s+1)) 15 >/dev/null || fail "Test 43: Einstellungen gehen nicht auf"
+  steht43 "Einstellungen" "$p"
+  set_close || fail "Test 43: Einstellungen gehen nicht zu"
+  laeuft43 "Einstellungen" "$w"; shot "test43-nach-einstellungen"
+  p=$(count "LIVE_PAUSE"); w=$(count "LIVE_WEITER"); nd=$(count "DISCOVERY auf"); nz=$(count "DISCOVERY zu")
+  adb shell input keyevent KEYCODE_PROG_GREEN; sleep 2
+  focus_to "QM Ton" KEYCODE_DPAD_UP 2 >/dev/null
+  if focus_to "QM Entdecken" KEYCODE_DPAD_DOWN 3 || focus_to "QM Entdecken" KEYCODE_DPAD_RIGHT 6; then
+    adb shell input keyevent KEYCODE_DPAD_CENTER
+    wait_for "DISCOVERY auf" $((nd+1)) 10 >/dev/null || fail "Test 43: Entdecken geht nicht auf"
+    steht43 "Entdecken" "$p"
+    for i in 1 2 3; do adb shell input keyevent KEYCODE_BACK; sleep 2; [ "$(count "DISCOVERY zu")" -gt "$nz" ] && break; done
+    laeuft43 "Entdecken" "$w"
+  else fail "Test 43: „Entdecken“ im Schnellmenü nicht erreichbar ($(qa | grep -o 'FOCUS .*' | tail -1))"; fi
+else fail "Test 43: Test-Sender startet nicht"; fi
+alive || fail "Test 43: App nicht mehr da"
+hang_check "Sender anhalten" "$T43"
+
 log "== Absturz-Prüfung"
 alive || fail "App ist am Ende nicht mehr da"
 if adb logcat -d -b crash | grep -q "$PKG"; then

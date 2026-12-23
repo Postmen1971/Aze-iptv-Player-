@@ -468,6 +468,7 @@ class MainActivity : ComponentActivity() {
                                 }
                             },
                             active = screen == Screen.PLAYER && !splash,
+                            covered = screen == Screen.SETTINGS || screen == Screen.PIN,
                             onHome = goHome,
                         )
                     }
