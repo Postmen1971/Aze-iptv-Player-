@@ -165,15 +165,20 @@ fun ListEditor(
     }
 
     val groups = app.editGroups
+    var showChannels by remember { mutableStateOf(pickKey != null) }
     // andere Kategorie gewählt → Senderliste wieder von oben (dann ist der erste Sender sofort fokussierbar)
     LaunchedEffect(selectedKey) { runCatching { channelState.scrollToItem(0) } }
     val selected = groups.firstOrNull { it.key == selectedKey } ?: groups.firstOrNull()
     val hidden = app.hiddenChannels
 
-    Column(Modifier.fillMaxSize().glowScreen().padding(horizontal = 20.dp, vertical = 16.dp)) {
+    Column(Modifier.fillMaxSize().glowScreen().padding(horizontal = if (rememberFit().slim) 12.dp else 20.dp, vertical = if (rememberFit().low) 8.dp else 16.dp)) {
         // Kopfzeile: auf schmalen Bildschirmen (Handy, Hochformat) Knöpfe unter den Titel, sonst daneben –
         // vorher wurde der Hinweistext so schmal, dass die Kopfzeile den ganzen Bildschirm füllte (Sender-Spalte 0 px hoch)
         val narrow = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 800
+        val fit = rememberFit()
+        // Handy hochkant: eine Spalte nach der anderen über die ganze Breite (nebeneinander blieben je ~150 dp)
+        val single = fit.upright && fit.slim
+        BackHandler(enabled = single && showChannels) { showChannels = false }
         val buttons: @Composable () -> Unit = {
             if (!sortOnly) TvButton(if (sorting) "Sortieren beenden" else "Sortieren", selected = sorting, onClick = {
                 sorting = !sorting
@@ -185,6 +190,7 @@ fun ListEditor(
             }
             TvButton("Fertig", onClick = onClose)
         }
+        val titleText = title
         val title: @Composable () -> Unit = {
             Text(title, color = Palette.Text, fontSize = if (narrow) 20.sp else 24.sp, fontWeight = FontWeight.SemiBold)
             // Hinweis „… ist aufgenommen“ nur, solange der Sender aus dem Sender-Fenster noch aufgenommen ist (1.0.394: stand nach dem Ablegen noch da)
@@ -204,7 +210,13 @@ fun ListEditor(
                 maxLines = if (narrow) 2 else 3, overflow = TextOverflow.Ellipsis,
             )
         }
-        if (narrow) {
+        if (fit.low) {
+            // Handy quer: Titel und Knöpfe in EINER Zeile, der Platz gehört den Listen
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(titleText, color = Palette.Text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, modifier = Modifier.weight(1f))
+                Row(Modifier.weight(2.6f, fill = false).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) { buttons() }
+            }
+        } else if (narrow) {
             title()
             Row(
                 Modifier.padding(top = 6.dp).horizontalScroll(rememberScrollState()),
@@ -225,7 +237,7 @@ fun ListEditor(
         val groupW = (screenW * 0.42f).coerceIn(160.dp, 380.dp)
         Row(Modifier.fillMaxSize().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(if (narrow) 8.dp else 16.dp)) {
             // ---- Kategorien ----
-            Column(Modifier.width(groupW).fillMaxHeight().floatPanel(radius = 24.dp).padding(if (narrow) 5.dp else 10.dp)) {
+            if (!single || !showChannels) Column((if (single) Modifier.fillMaxWidth() else Modifier.width(groupW)).fillMaxHeight().floatPanel(radius = 24.dp).padding(if (narrow) 5.dp else 10.dp)) {
                 Text("Kategorien (${groups.count { !it.hidden }}/${groups.size} sichtbar)", color = Palette.TextSoft, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(6.dp))
                 // Alle Kategorien auf einmal ab-/anwählen (Aziz 01.12.: wie „Alle auswählen“ bei Filmen & Serien) –
                 // z. B. alles abwählen und dann nur die gewünschten wieder anhaken. ▲ aus der ersten Kategorie.
@@ -266,20 +278,21 @@ fun ListEditor(
                                 }
                             },
                             onMoveEnd = { movingGroup = null; qaLog("SORT_END ${g.name} ${app.editGroups.indexOfFirst { it.key == g.key }}") },
-                            onOpen = { selectedKey = g.key },
+                            onOpen = { selectedKey = g.key; showChannels = true },
                             onRename = { renaming = g.key },
                         )
                     }
                 }
             }
             // ---- Sender der gewählten Kategorie ----
-            Column(
+            if (!single || showChannels) Column(
                 Modifier.weight(1f).fillMaxHeight()
                     .onGloballyPositioned { c -> panelInfo = "Bildschirm ${screenW.value.toInt()} dp · Kategorien ${groupW.value.toInt()} dp · Sender-Spalte ${c.size.width} px × ${c.size.height} px" }
                     .floatPanel(radius = 24.dp).padding(if (narrow) 5.dp else 10.dp),
             ) {
                 val g = selected
                 if (g != null) {
+                    if (single) TvButton("‹ Kategorien", modifier = Modifier.padding(start = 4.dp, top = 4.dp), onClick = { showChannels = false })
                     Text(
                         "${g.name} – ${g.channels.count { it.key !in hidden }}/${g.channels.size} Sender sichtbar" + if (g.hidden) " (Kategorie ausgeblendet)" else "",
                         color = Palette.TextSoft, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(6.dp),
@@ -387,7 +400,7 @@ private fun ManageRow(
         ) { focused ->
             val shape = RoundedCornerShape(14.dp)
             // Handy hochkant: die Spalten sind schmal – kleiner Schalter, weniger Rand, damit der Name lesbar bleibt
-            val tiny = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 600
+            val tiny = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 600 && !rememberFit().upright
             Row(
                 Modifier
                     .fillMaxWidth()

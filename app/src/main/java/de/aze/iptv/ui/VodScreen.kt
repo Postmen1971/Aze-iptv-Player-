@@ -873,15 +873,23 @@ private fun Browse(
     // Tablet/Handy: Leiste oben zum Wechseln (auf dem Fernseher über ◀ im Seitenmenü)
     if (touchDevice) {
         Row(
-            Modifier.fillMaxWidth().background(Palette.PanelBrush).horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            Modifier.fillMaxWidth().background(Palette.PanelBrush).horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(if (rememberFit().slim) 4.dp else 8.dp), verticalAlignment = Alignment.CenterVertically,
         ) {
-            TvButton("📺 Live-TV", onClick = onExit)
+            val slimBar = rememberFit().slim
+            if (slimBar) RoundTouch(LineIcon.TV, "📺 Live-TV", onClick = onExit) else TvButton("📺 Live-TV", onClick = onExit)
             TvButton("Filme", selected = !series, onClick = { query = null; onSwitch(false) })
             TvButton("Serien", selected = series, onClick = { query = null; onSwitch(true) })
-            TvButton("🔍 $kind suchen", onClick = { openSearch() })
-            TvButton("Entdecken", icon = LineIcon.STAR, onClick = onDiscover)
-            TvButton("⚙ Einstellungen", onClick = onOpenSettings)
+            // Handy hochkant: runde Symbole, damit alles ohne Wischen in eine Zeile passt
+            if (slimBar) {
+                RoundTouch(LineIcon.SEARCH, "🔍 $kind suchen", onClick = { openSearch() })
+                RoundTouch(LineIcon.STAR, "Entdecken", onClick = onDiscover)
+                RoundTouch(LineIcon.SETTINGS, "⚙ Einstellungen", onClick = onOpenSettings)
+            } else {
+                TvButton("🔍 $kind suchen", onClick = { openSearch() })
+                TvButton("Entdecken", icon = LineIcon.STAR, onClick = onDiscover)
+                TvButton("⚙ Einstellungen", onClick = onOpenSettings)
+            }
         }
     }
     val gridArea: @Composable (Modifier) -> Unit = { mod ->
@@ -2098,11 +2106,18 @@ private fun DetailView(
                 // Film (und Serie auf niedrigen Bildschirmen): ganze Spalte scrollbar. Serie sonst: Folgenliste scrollt selbst.
                 val colMod = if (!series || compact) Modifier.weight(1f).verticalScroll(rememberScrollState()) else Modifier.weight(1f)
                 Column(colMod, verticalArrangement = Arrangement.spacedBy(if (compact) 7.dp else 10.dp)) {
-                    Text(
-                        item.name, color = Palette.Text, fontSize = if (compact) 20.sp else if (series) 30.sp else 34.sp,
-                        fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                        lineHeight = if (compact) 24.sp else if (series) 34.sp else 38.sp,
-                    )
+                    // Handy hochkant: Cover neben dem Titel (vorher fehlte es dort ganz)
+                    Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (narrow) Box(
+                            Modifier.width(96.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(14.dp))
+                                .background(Palette.Raised).border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(14.dp)),
+                        ) { CoverImage(item.poster, item.name, series, Modifier.fillMaxSize()) }
+                        Text(
+                            item.name, color = Palette.Text, fontSize = if (narrow) 22.sp else if (compact) 20.sp else if (series) 30.sp else 34.sp,
+                            fontWeight = FontWeight.SemiBold, maxLines = if (narrow) 4 else 2, overflow = TextOverflow.Ellipsis,
+                            lineHeight = if (narrow) 27.sp else if (compact) 24.sp else if (series) 34.sp else 38.sp,
+                        )
+                    }
                     // Bewertungen (IMDb falls Schlüssel, die des Anbieters – meist TMDB) und Eckdaten in einer Zeile
                     val meta = listOfNotNull(i?.year ?: item.year, i?.duration?.let { shortDuration(it) }, i?.genre).filter { it.isNotBlank() }.joinToString("  ·  ")
                     // Auflösung (Aziz 08.12.): Film – gemessen beim letzten Abspielen, sonst Anbieter, sonst Titel;
@@ -3416,7 +3431,7 @@ private fun VodPlayer(
                     // Aziz 11.12. (Foto): rechts kleine Angaben zu Bild und Ton – Größe, Bilder/s, Ton
                     val tvv = tracksVersion
                     val info = remember(tvv, videoSize) { streamInfo(player) }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.qaPos("VOD_INFO ${info.joinToString(" ")}")) {
+                    if (!rememberFit().slim) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.qaPos("VOD_INFO ${info.joinToString(" ")}")) {
                         info.forEach { ResBadge(it, height = 24.dp) }
                     }
                 }
@@ -3451,16 +3466,11 @@ private fun VodPlayer(
                     if (duration > 0) Text("−" + fmtTime(duration - (target ?: position)) + "  ·  " + fmtTime(duration), color = Palette.TextSoft, fontSize = 14.sp)
                 }
                 if (showUi) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
-                        // auf schmalen Bildschirmen (Tablet) seitlich wischbar statt abgeschnitten
-                        modifier = Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()),
-                    ) {
+                    val playerButtons: @Composable () -> Unit = {
                         TvButton("✕", onClick = { exit() })
                         TvButton("⟲ 10 s", onClick = { uiTick++; nudge(-1, 0) })
                         TvButton(if (isPlaying) "⏸ Pause" else "▶ Weiter", modifier = Modifier.focusRequester(playFocus), onClick = { uiTick++; togglePause() })
                         TvButton("30 s ⟳", onClick = { uiTick++; nudge(+1, 4) })
-                        Spacer(Modifier.width(12.dp))
                         TvButton("Ton", onClick = { picker = C.TRACK_TYPE_AUDIO })
                         TvButton("Untertitel", onClick = { picker = C.TRACK_TYPE_TEXT })
                         TvButton("Bild: ${aspect.label}", onClick = {
@@ -3468,6 +3478,15 @@ private fun VodPlayer(
                             aspect = AspectMode.entries[(aspect.ordinal + 1) % AspectMode.entries.size]
                         })
                     }
+                    // Handy hochkant: umbrechen – alle Knöpfe zu sehen; sonst eine Zeile (seitlich wischbar)
+                    if (Device.isTouch && rememberFit().slim) androidx.compose.foundation.layout.FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { playerButtons() }
+                    else Row(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()),
+                    ) { playerButtons() }
                     GlyphText(
                         Device.hint("◀ ▶ spulen (halten = schneller) · OK Pause · 0–9 springt auf 0–90 %", "Leiste antippen oder ziehen · doppelt tippen = ±10 s"),
                         color = Palette.TextMuted, fontSize = 12.sp,
@@ -3489,7 +3508,7 @@ private fun VodPlayer(
             Column(
                 Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(end = 32.dp, bottom = 130.dp)
+                    .padding(end = if (rememberFit().slim) 16.dp else 32.dp, bottom = if (rememberFit().low) 14.dp else 130.dp)
                     .width(320.dp)
                     // Aziz 08.12.: Fenster im neuen Look (Farbe wie „Ton“ im Schnellmenü)
                     .windowCard(Tints.Sky, radius = 24.dp)

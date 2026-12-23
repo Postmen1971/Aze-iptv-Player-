@@ -1,5 +1,6 @@
 package de.aze.iptv.ui
 
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -216,7 +217,7 @@ fun QuickMenu(
         toggleMore = { moreOpen = !moreOpen; touched++ }, touched = { touched++ },
         first = first, moreFirst = moreFirst, moreEntry = moreEntry,
         startMove = if (onLayout != null) ::startMove else null,
-        moving = moving, req = ::req, moveBy = ::moveBy, drop = ::drop,
+        close = onClose, moving = moving, req = ::req, moveBy = ::moveBy, drop = ::drop,
         custom = QuickLayout.parse(layout).isNotEmpty(),
     )
     Box(
@@ -316,6 +317,7 @@ private class QuickCtx(
     val req: (String) -> FocusRequester = { FocusRequester() },
     val moveBy: (Int) -> Unit = {},
     val drop: () -> Unit = {},
+    val close: () -> Unit = {},
     /** eigene Reihenfolge gespeichert – Seitenleiste ohne die festen Überschriften */
     val custom: Boolean = false,
 ) {
@@ -339,13 +341,17 @@ private fun Modifier.keepTaps(): Modifier = this.pointerInput(Unit) { detectTapG
 @Composable
 private fun BoxScope.QuickBar(c: QuickCtx) {
     val touch = Device.isTouch
+    val fit = rememberFit()
+    val side = if (touch && fit.slim) 14.dp else 20.dp
     Column(
         modifier = Modifier
             .align(Alignment.BottomCenter)
             .fillMaxWidth()
+            // hochkant bleibt das Bild oben frei; passt nicht alles darunter, scrollt das Menü
+            .then(if (touch) Modifier.heightIn(max = if (fit.upright) fit.h.dp - fit.videoH else fit.h.dp).verticalScroll(rememberScrollState()) else Modifier)
             // nach oben auslaufendes Dunkel, damit Schrift auf jedem Bild lesbar ist
             .background(Brush.verticalGradient(listOf(Color.Transparent, Palette.PanelDark.copy(alpha = 0.86f), Palette.PanelDark.copy(alpha = 0.95f))))
-            .padding(start = 20.dp, end = 20.dp, top = 48.dp, bottom = 14.dp),
+            .padding(start = side, end = side, top = if (touch && (fit.upright || fit.low)) 18.dp else 48.dp, bottom = 14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         if (c.moreOpen && c.more.isNotEmpty()) MorePanel(c)
@@ -362,10 +368,11 @@ private fun BoxScope.QuickBar(c: QuickCtx) {
                 if (touch) MoveButtons(c, "◀", "▶")
             }
             // Handy hochkant: kein Platz für den Bedien-Hinweis (lief rechts aus dem Bild)
-            else if (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 600) GlyphText(
+            else if (!fit.slim) GlyphText(
                 Device.hint("◀ ▶ wählen · OK ändert · OK lang = verschieben · Zurück schließt", "Antippen = ändern · lang drücken = verschieben"),
                 color = Palette.TextMuted, fontSize = 11.sp, maxLines = 1,
             )
+            CloseX(onClick = c.close)
         }
         val off = Modifier.focusProperties { canFocus = !c.moreOpen }
         // Aziz 13.12.: alle Kacheln auf EINER Seite – Breite aus dem Platz berechnet (etwas kleiner als vorher),
@@ -373,8 +380,13 @@ private fun BoxScope.QuickBar(c: QuickCtx) {
         val count = c.main.size + if (c.more.isNotEmpty()) 1 else 0
         val gap = 8.dp
         BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val fit = if (count > 0) (maxWidth - gap * (count - 1)) / count else maxWidth
-            val tileW = fit.coerceIn(84.dp, if (touch) 104.dp else 108.dp)
+            val oneRow = if (count > 0) (maxWidth - gap * (count - 1)) / count else maxWidth
+            // Handy/Tablet: Raster über die ganze Breite – so viele Kacheln je Reihe, wie gut lesbar passen
+            val least = if (fit.low) 80.dp else 98.dp
+            val cols = if (count > 0) ((maxWidth + gap) / (least + gap)).toInt().coerceIn(3, maxOf(3, count)) else 1
+            val tileW = if (touch) ((maxWidth - gap * (cols - 1)) / cols - 0.5.dp).coerceAtMost(150.dp) else oneRow.coerceIn(84.dp, 108.dp)
+            // bleibt „Mehr …“ allein in der letzten Reihe, füllt es sie aus
+            val moreW = if (touch && count % cols == 1) (tileW * cols + gap * (cols - 1)) else tileW
             val tiles: @Composable () -> Unit = {
                 c.main.forEachIndexed { i, item ->
                     androidx.compose.runtime.key(item.title) {
@@ -391,7 +403,7 @@ private fun BoxScope.QuickBar(c: QuickCtx) {
                 }
                 if (c.more.isNotEmpty()) {
                     QuickTile(
-                        title = "Mehr …", value = if (c.moreOpen) "geöffnet" else "${c.more.size} weitere", icon = LineIcon.MORE, width = tileW,
+                        title = "Mehr …", value = if (c.moreOpen) "geöffnet" else "${c.more.size} weitere", icon = LineIcon.MORE, width = moreW,
                         modifier = off.focusRequester(c.moreEntry).then(if (c.main.isEmpty()) Modifier.focusRequester(c.first) else Modifier),
                         qaName = "QM Mehr", onFocus = c.touched, open = c.moreOpen,
                         onClick = { if (c.moving == null) c.toggleMore() },
@@ -442,7 +454,7 @@ private fun QuickTile(
         Column(
             modifier = Modifier
                 .width(width)
-                .height(if (Device.isTouch) 92.dp else 82.dp)
+                .height(if (Device.isTouch && LocalConfiguration.current.screenHeightDp >= 480) 92.dp else 82.dp)
                 .graphicsLayer { val sc = if (focused) 1.06f else 1f; scaleX = sc; scaleY = sc }
                 .glowCard(tint, focused = focused, shape = shape, strength = if (open) 1.5f else 0.9f)
                 .movingFrame(moving, shape)
@@ -492,7 +504,7 @@ private fun ColumnScope.MorePanel(c: QuickCtx) {
     Column(
         modifier = Modifier
             .align(Alignment.End)
-            .width(300.dp)
+            .then(if (Device.isTouch && LocalConfiguration.current.screenWidthDp < 600) Modifier.fillMaxWidth() else Modifier.width(300.dp))
             .keepTaps()
             .glowCard(Tints.Grey, shape = RoundedCornerShape(18.dp), strength = 1.1f)
             .padding(10.dp),

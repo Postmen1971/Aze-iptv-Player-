@@ -196,13 +196,15 @@ fun FootballGuide(
         )
         return
     }
-    val low = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 480
+    val fit = rememberFit()
+    val low = fit.low
+    val tightRow = Device.isTouch && fit.slim
     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f))) {
         Column(
             Modifier
                 .glideIn()
                 .fillMaxHeight()
-                .fillMaxWidth(0.64f)
+                .fillMaxWidth(if (fit.upright && fit.slim) 1f else if (fit.upright) 0.9f else if (Device.isTouch && fit.w < 760) 0.8f else 0.64f)
                 .padding(if (low) 5.dp else 10.dp)
                 .floatPanel(Tints.Green, alpha = 0.97f)
                 .padding(horizontal = if (low) 12.dp else 16.dp, vertical = if (low) 8.dp else 14.dp),
@@ -215,6 +217,7 @@ fun FootballGuide(
                     val live = ms.count { it.live }
                     if (live > 0) CountPill("$live live")
                 }
+                CloseX(onClick = onClose)
             }
             // flacher Bildschirm (Handy quer): Platz für die Spiele statt für die Bedienhilfe
             if (!low) Text(Device.hint("OK = TV-Plan mit Vorschau · OK lang = Übersicht · Zurück schließt", "Spiel antippen = TV-Plan mit Vorschau · lange tippen = Übersicht · Zurück schließt"), color = Palette.TextMuted, fontSize = 13.sp)
@@ -265,9 +268,9 @@ fun FootballGuide(
                                 Modifier
                                     .fillMaxWidth()
                                     .then(if (focused) Modifier.focusGlow(RoundedCornerShape(14.dp)) else Modifier.background(Color.White.copy(alpha = 0.04f), RoundedCornerShape(14.dp)))
-                                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                                    .padding(horizontal = 8.dp, vertical = if (Device.isTouch) 9.dp else 6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                horizontalArrangement = Arrangement.spacedBy(if (tightRow) 8.dp else 10.dp),
                             ) {
                                 // Uhrzeit als Feld, laufende Spiele rot (Entwurf „6-Fußball“)
                                 Box(
@@ -282,8 +285,8 @@ fun FootballGuide(
                                     )
                                 }
                                 Text(
-                                    "${m.home} – ${m.away}", color = fg, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+                                    if (tightRow) "${m.home}\n${m.away}" else "${m.home} – ${m.away}", color = fg, fontSize = if (tightRow) 14.sp else 15.sp, fontWeight = FontWeight.SemiBold,
+                                    lineHeight = 19.sp, maxLines = if (tightRow) 2 else 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
                                 )
                                 m.score?.let { Text(it, color = fg, fontSize = 17.sp, fontWeight = FontWeight.Bold) }
                                 Text(
@@ -294,7 +297,7 @@ fun FootballGuide(
                                     },
                                     color = if (n > 0 && !focused) Tints.Green else soft, fontSize = 12.sp, maxLines = 1,
                                     textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                                    modifier = Modifier.widthIn(min = 76.dp)
+                                    modifier = Modifier.widthIn(min = if (tightRow) 0.dp else 76.dp)
                                         .background(if (focused) Color.White.copy(alpha = 0.16f) else if (n > 0) Tints.Green.copy(alpha = 0.13f) else Color.White.copy(alpha = 0.05f), RoundedCornerShape(10.dp))
                                         .padding(horizontal = 10.dp, vertical = 4.dp),
                                 )
@@ -360,8 +363,9 @@ private fun MatchPopup(
     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.5f)), contentAlignment = Alignment.Center) { WindowLook(Tints.Green) {
         Column(
             Modifier
+                .padding(horizontal = 12.dp, vertical = 8.dp)
                 .widthIn(max = 500.dp)
-                .heightIn(max = 440.dp)
+                .heightIn(max = if (Device.isTouch) 600.dp else 440.dp)
                 .windowCard(Tints.Green)
                 .qaPos("SPIEL_FENSTER ${if (pick != null) "aehnlich" else if (onlyText) "leer" else "sender"}")
                 // Handy quer: Inhalt kann höher sein als der Bildschirm → scrollen, damit „Schließen“ erreichbar bleibt
@@ -369,10 +373,10 @@ private fun MatchPopup(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            WindowHeader(
+            Row(verticalAlignment = Alignment.Top) { Box(Modifier.weight(1f)) { WindowHeader(
                 LineIcon.FOOTBALL, Tints.Green, "${match.home} – ${match.away}",
                 sub = match.league + " · " + (if (match.live) "läuft (${match.status})" else time.format(Date(match.kickoff)) + " Uhr"),
-            )
+            ) }; CloseX(onClick = onClose) }
             val picked = pick
             if (picked != null) {
                 val similarOwn = remember(picked) { findSimilar(picked) }
@@ -496,6 +500,7 @@ fun MatchZapPanel(
     onClose: () -> Unit,
 ) {
     BackHandler(onBack = onClose)
+    val fit = rememberFit()
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     var job by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     val startIndex = channels.indexOfFirst { it.channel.key == app.current?.channel?.key }.coerceAtLeast(0)
@@ -506,16 +511,18 @@ fun MatchZapPanel(
     }
     Column(
         modifier
-            .fillMaxHeight()
-            .width(310.dp)
-            .glideIn(fromRight = true)
+            .then(if (fit.upright) Modifier.fillMaxWidth().height(fit.h.dp - fit.videoH) else Modifier.fillMaxHeight().width(310.dp))
+            .glideIn(fromRight = !fit.upright)
             .padding(10.dp)
             .floatPanel(Tints.Green)
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Text(title, color = Palette.Text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        GlyphText(Device.hint("▲▼ Sender wechseln · Zurück schließt", "Sender antippen · Zurück schließt"), color = Palette.TextMuted, fontSize = 12.sp)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(title, color = Palette.Text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            CloseX(onClick = onClose)
+        }
+        GlyphText(Device.hint("▲▼ Sender wechseln · Zurück schließt", "Sender antippen"), color = Palette.TextMuted, fontSize = 12.sp)
         LazyColumn(
             state = androidx.compose.foundation.lazy.rememberLazyListState(initialFirstVisibleItemIndex = (startIndex - 3).coerceAtLeast(0)),
             verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -607,6 +614,49 @@ private fun ListingZap(
     val leftW = minOf(260.dp, listsW * 0.48f)
     val rightW = minOf(280.dp, listsW - leftW)
     val lowScreen = cfg.screenHeightDp < 480
+    val fit = rememberFit()
+    if (fit.upright) {
+        Column(Modifier.fillMaxSize().padding(top = fit.videoH).padding(10.dp).floatPanel(Tints.Green).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("${match.home} – ${match.away}", color = Palette.Text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    app.current?.let { Text("${it.number}  ${it.channel.name}", color = Palette.TextMuted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                }
+                CloseX("Zurück", onClick = onBack)
+            }
+            GlyphText("Sender laut liveonsat – antippen", color = Palette.TextMuted, fontSize = 12.sp)
+            androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                itemsIndexed(listed) { i, l ->
+                    TvButton((if (app.losLearned.containsKey(l.lowercase())) "★ " else "") + l, selected = i == sel, onClick = { sel = i; leftFocus = i })
+                }
+            }
+            Text("In deiner Liste", color = Palette.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            GlyphText("Tippen = zeigen · nochmal tippen = Vollbild + ★ merken", color = Palette.TextMuted, fontSize = 12.sp)
+            if (candidates.isEmpty()) Text("„${name ?: ""}“ gibt es in deiner Liste nicht – oben einen anderen Sender wählen.", color = Palette.TextSoft, fontSize = 14.sp)
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                itemsIndexed(candidates, key = { i, nc -> "$i|" + nc.channel.key }) { _, nc ->
+                    val playing = app.current?.channel?.key == nc.channel.key
+                    Focusable(
+                        modifier = Modifier.fillMaxWidth(), qaName = "TP ${nc.channel.name}",
+                        onClick = { if (playing) { merke(nc); onFull(candidates) } else app.play(nc) },
+                        onLongClick = { merke(nc); if (!playing) app.play(nc) },
+                    ) { focused ->
+                        Row(
+                            Modifier.fillMaxWidth().height(50.dp).rowFocus(focused, playing, RoundedCornerShape(14.dp)).padding(horizontal = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            NumberTile(nc.number, focused, playing)
+                            Text(nc.channel.name, color = Palette.Text, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                            if (nc.channel.key == learnedKey) GlyphText("★", color = Palette.Highlight, fontSize = 14.sp)
+                            else if (nc.channel.key in sharedKeys) GlyphText("✓", color = Palette.Highlight, fontSize = 14.sp)
+                            if (playing) PlayingBars(focused)
+                        }
+                    }
+                }
+            }
+        }
+        return
+    }
     Box(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxHeight().padding(start = 24.dp, top = 24.dp, bottom = 24.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             // Links: Sender laut liveonsat
@@ -614,8 +664,11 @@ private fun ListingZap(
                 Modifier.fillMaxHeight().width(leftW).floatPanel(Tints.Green, radius = 24.dp).padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(5.dp),
             ) {
-                Text("${match.home} – ${match.away}", color = Palette.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                GlyphText("Sender laut liveonsat · ▶ oder OK = rechts", color = Palette.TextMuted, fontSize = 12.sp)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("${match.home} – ${match.away}", color = Palette.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    CloseX("Zurück", onClick = onBack)
+                }
+                GlyphText(Device.hint("Sender laut liveonsat · ▶ oder OK = rechts", "Sender laut liveonsat – antippen"), color = Palette.TextMuted, fontSize = 12.sp)
                 LazyColumn(
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                     modifier = Modifier.onPreviewKeyEvent { e ->
@@ -661,7 +714,7 @@ private fun ListingZap(
                 verticalArrangement = Arrangement.spacedBy(5.dp),
             ) {
                 Text("In deiner Liste", color = Palette.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                GlyphText("★ gemerkt · ✓ von anderen bestätigt · ◀ zurück", color = Palette.TextMuted, fontSize = 12.sp)
+                GlyphText(Device.hint("★ gemerkt · ✓ von anderen bestätigt · ◀ zurück", "★ gemerkt · ✓ von anderen bestätigt"), color = Palette.TextMuted, fontSize = 12.sp)
                 val hint = remember(name, candidates) { name?.let { Football.otherCountryHint(it, candidates.firstOrNull()?.channel) } }
                 if (hint != null) Text(hint, color = Palette.Accent, fontSize = 12.sp)
                 if (candidates.isEmpty()) {
@@ -728,10 +781,10 @@ private fun ListingZap(
                 Modifier.padding(top = 10.dp).floatPanel(Tints.Green, radius = 16.dp).padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(3.dp),
             ) {
-                Text("OK  = Sender in der Vorschau zeigen", color = Palette.TextSoft, fontSize = 13.sp)
-                GlyphText("OK nochmal  = Vollbild + ★ merken", color = Palette.TextSoft, fontSize = 13.sp)
-                GlyphText("OK lang  = nur ★ merken", color = Palette.Highlight, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                GlyphText("◀ zurück zur linken Liste · ZURÜCK = Spiel", color = Palette.TextMuted, fontSize = 12.sp)
+                Text(Device.hint("OK  = Sender in der Vorschau zeigen", "Tippen = Sender in der Vorschau zeigen"), color = Palette.TextSoft, fontSize = 13.sp)
+                GlyphText(Device.hint("OK nochmal  = Vollbild + ★ merken", "nochmal tippen = Vollbild + ★ merken"), color = Palette.TextSoft, fontSize = 13.sp)
+                GlyphText(Device.hint("OK lang  = nur ★ merken", "lange tippen = nur ★ merken"), color = Palette.Highlight, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                if (!Device.isTouch) GlyphText("◀ zurück zur linken Liste · ZURÜCK = Spiel", color = Palette.TextMuted, fontSize = 12.sp)
             }
         }
     }

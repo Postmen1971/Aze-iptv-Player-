@@ -1,5 +1,6 @@
 package de.aze.iptv.ui
 
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
@@ -76,10 +77,10 @@ internal fun ProgrammeInfo(app: AppController, cur: NumberedChannel, onClose: ()
                     .heightIn(max = (cfg.screenHeightDp - 32).dp)
                     .popIn()
                     .windowCard(Tints.Orange)
-                    .padding(24.dp),
+                    .padding(if (cfg.screenWidthDp < 600 || cfg.screenHeightDp < 480) 16.dp else 24.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                WindowHeader(
+                Row(verticalAlignment = Alignment.Top) { Box(Modifier.weight(1f)) { WindowHeader(
                     LineIcon.EPG, Tints.Orange,
                     title = pr?.title ?: "Keine Programmdaten",
                     kicker = "${cur.number}  ${cur.channel.name}",
@@ -93,7 +94,7 @@ internal fun ProgrammeInfo(app: AppController, cur: NumberedChannel, onClose: ()
                             else -> "${dm.format(it.start)} · $span"
                         }
                     },
-                )
+                ) }; CloseX { qaLog("SENDUNG_INFO zu"); onClose() } }
                 pr?.let { p ->
                     val bar = androidx.compose.foundation.shape.RoundedCornerShape(2.dp)
                     Box(Modifier.fillMaxWidth().height(4.dp).background(Palette.Line, bar)) {
@@ -150,7 +151,7 @@ internal fun ProgrammeInfo(app: AppController, cur: NumberedChannel, onClose: ()
                     if (next != null) TvButton("Nächste Sendung", onClick = { step(1) })
                 }
                 val keys = !Device.isTouch && list.size > 1
-                Text(
+                if (!Device.isTouch) Text(
                     when {
                         keys && scroll.maxValue > 0 -> "◀ ▶ andere Sendung · ▲▼ blättern · Zurück schließt"
                         keys -> "◀ ▶ andere Sendung · Zurück schließt"

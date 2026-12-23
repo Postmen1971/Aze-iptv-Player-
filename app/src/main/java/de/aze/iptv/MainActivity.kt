@@ -1,5 +1,8 @@
 package de.aze.iptv
 
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.WindowInsets
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
@@ -451,7 +454,9 @@ class MainActivity : ComponentActivity() {
                     }
                     splash = false
                 }
-                androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
+                // Handy: nichts unter dem Kamera-Ausschnitt (Android 15 zeichnet sonst darunter)
+                val cut = if (de.aze.iptv.ui.Device.isTouch) Modifier.background(androidx.compose.ui.graphics.Color.Black).windowInsetsPadding(WindowInsets.displayCutout) else Modifier
+                androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().then(cut)) {
                     // Live-TV bleibt unter PIN und Einstellungen bestehen: kein Abbau/Neuaufbau des Players,
                     // beim Zurückkommen ist das Bild sofort da. Nur Filme & Serien (eigener Player) ersetzen ihn.
                     // Filme & Serien und die Startauswahl: kein Live-TV im Hintergrund (Aziz 02.12.: „sobald man in Filme

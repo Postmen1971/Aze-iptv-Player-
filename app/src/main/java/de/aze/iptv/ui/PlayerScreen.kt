@@ -1,5 +1,7 @@
 package de.aze.iptv.ui
 
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.layout.widthIn
 import android.view.KeyEvent as AndroidKeyEvent
 import androidx.annotation.OptIn
 import androidx.compose.foundation.background
@@ -1440,8 +1442,11 @@ fun PlayerScreen(
             android.content.res.Configuration.ORIENTATION_PORTRAIT
         // Bildformat dieses Senders (im Schnellmenü gewählt) – sonst das allgemeine aus den Einstellungen
         val aspect = app.aspectFor(app.current?.channel?.key).let { if (portrait && (it == AspectMode.STRETCH || it == AspectMode.ZOOM)) AspectMode.FIT else it }
-        val preview = football && footballPreview
-        val previewModifier = Modifier.align(Alignment.TopEnd).padding(top = 24.dp, end = 24.dp)
+        val fit = rememberFit()
+        // Handy/Tablet hochkant: ist eine Liste oder das Menü offen, rückt das Bild nach oben und bleibt zu sehen
+        val sheet = fit.upright && !multiView && !teletext && (overlay || search || quickMenu || matchZap != null)
+        val preview = (football && footballPreview) || sheet
+        val previewModifier = if (fit.upright) Modifier.align(Alignment.TopCenter).fillMaxWidth().aspectRatio(16f / 9f) else Modifier.align(Alignment.TopEnd).padding(top = 24.dp, end = 24.dp)
             .width(footballPreviewWidth(androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp)).aspectRatio(16f / 9f)
         val videoModifier = if (preview) previewModifier else if (aspect.ratio != null) {
             Modifier.align(Alignment.Center).aspectRatio(aspect.ratio)
@@ -1499,7 +1504,7 @@ fun PlayerScreen(
             if (!inBackground && !parked && !app.youtubeExternal) {
                 YouTubeView(
                     url = ytUrl,
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = if (preview) previewModifier else Modifier.fillMaxSize(),
                     onPlaying = { noPicture = false },
                     onError = { ytError = "$it · OK = in YouTube-App öffnen" },
                 )
@@ -1674,36 +1679,42 @@ fun PlayerScreen(
                 delay(6_000)
                 touchBar = false
             }
+            // Aziz 24.12.: Symbole mit Beschriftung; hochkant unten (Daumen), quer oben rechts
+            val zap: @Composable () -> Unit = {
+                RoundTouch(LineIcon.UP, "▲", Palette.Text) { touchTick++; app.step(+1) }
+                RoundTouch(LineIcon.DOWN, "▼", Palette.Text) { touchTick++; app.step(-1) }
+            }
+            val up = fit.upright
             Column(
-                Modifier.align(Alignment.TopEnd).padding(12.dp)
-                    .background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(12.dp)).padding(8.dp),
-                horizontalAlignment = Alignment.End,
+                Modifier.align(if (up) Alignment.BottomCenter else Alignment.TopEnd).padding(10.dp)
+                    .then(if (up) Modifier.fillMaxWidth().widthIn(max = 560.dp) else Modifier)
+                    .floatPanel(alpha = 0.90f).padding(horizontal = 8.dp, vertical = 8.dp),
+                horizontalAlignment = if (up) Alignment.CenterHorizontally else Alignment.End,
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                // bricht auf schmalen Bildschirmen (Hochformat) um – vorher lagen „Einstellungen“ und „Beenden“ außerhalb
-                val narrowBar = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 720
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TvButton("☰ Sender", onClick = { touchBar = false; overlay = true })
-                    if (app.footballShown) TvButton("⚽ Heute", onClick = { touchBar = false; football = true })
-                    TvButton("⋯ Menü", onClick = { touchBar = false; quickMenu = true })
-                    if (!narrowBar) {
-                        TvButton("⚙ Einstellungen", onClick = { touchBar = false; onOpenSettings() })
-                        TvButton("✕ Beenden", danger = true, onClick = { activity?.finish() })
-                    }
+                if (up) Row(Modifier.fillMaxWidth().padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        app.current?.let { "${it.number}  ${it.channel.name}" } ?: "", color = Palette.Text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+                    )
+                    zap()
                 }
-                if (narrowBar) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TvButton("⚙ Einstellungen", onClick = { touchBar = false; onOpenSettings() })
-                    TvButton("✕ Beenden", danger = true, onClick = { activity?.finish() })
+                Row(if (up) Modifier.fillMaxWidth() else Modifier) {
+                    BarTouch(LineIcon.MENU, "Sender", "☰ Sender", Tints.Live, up) { touchBar = false; overlay = true }
+                    if (app.footballShown) BarTouch(LineIcon.FOOTBALL, "Heute", "⚽ Heute", Tints.Green, up) { touchBar = false; football = true }
+                    BarTouch(LineIcon.MORE, "Menü", "⋯ Menü", Tints.Sky, up) { touchBar = false; quickMenu = true }
+                    BarTouch(LineIcon.SETTINGS, "Einstellungen", "⚙ Einstellungen", Tints.Grey, up) { touchBar = false; onOpenSettings() }
+                    BarTouch(LineIcon.EXIT, "Beenden", "✕ Beenden", Palette.Error, up) { activity?.finish() }
                 }
-                GlyphText("Wischen ▲▼ = Sender wechseln · nach rechts = Senderliste · doppelt tippen = letzter Sender", color = Color.White.copy(alpha = 0.8f), fontSize = 12.sp)
+                GlyphText(
+                    "Wischen ▲▼ = Sender wechseln · nach rechts = Senderliste · doppelt tippen = letzter Sender", color = Palette.TextMuted, fontSize = 11.sp,
+                    modifier = Modifier.padding(horizontal = 6.dp).widthIn(max = 420.dp),
+                )
             }
-            Column(
-                Modifier.align(Alignment.CenterEnd).padding(end = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(18.dp),
-            ) {
-                TvButton("  ▲  ", onClick = { touchTick++; app.step(+1) })
-                TvButton("  ▼  ", onClick = { touchTick++; app.step(-1) })
-            }
+            if (!up) Column(
+                Modifier.align(Alignment.CenterEnd).padding(end = 14.dp, top = if (fit.low) 90.dp else 0.dp).floatPanel(alpha = 0.90f).padding(4.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) { zap() }
         }
 
         if (football) {
@@ -1718,7 +1729,7 @@ fun PlayerScreen(
         matchZap?.let { (title, list) ->
             MatchZapPanel(
                 app = app, title = title, channels = list,
-                modifier = Modifier.align(Alignment.CenterEnd),
+                modifier = Modifier.align(if (fit.upright) Alignment.BottomCenter else Alignment.CenterEnd),
                 onClose = { matchZap = null },
             )
         }
@@ -1746,6 +1757,7 @@ fun PlayerScreen(
                 } else teletextWeb = created
             }
             teletextWeb?.let { TeletextView(web = it, modifier = Modifier.fillMaxSize()) }
+            if (touchDevice) Box(Modifier.align(Alignment.TopEnd).padding(6.dp).background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(50))) { CloseX { teletext = false } }
             if (skorLoading) {
                 Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f)), contentAlignment = Alignment.Center) {
                     Column(

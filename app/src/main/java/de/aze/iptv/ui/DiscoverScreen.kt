@@ -2,6 +2,7 @@
 
 package de.aze.iptv.ui
 
+import androidx.compose.foundation.layout.imePadding
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -192,9 +193,11 @@ fun DiscoverScreen(app: AppController, onOpenRef: (de.aze.iptv.data.VodRef) -> U
             else { if (ev.type == androidx.compose.ui.input.key.KeyEventType.KeyUp) close(); true }
         },
     ) {
-        Column(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Entdecken", color = Palette.Text, fontSize = 23.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        val slim = Device.isTouch && rememberFit().slim
+        Column(
+            Modifier.fillMaxSize().then(if (Device.isTouch) Modifier.imePadding() else Modifier).padding(horizontal = if (slim) 14.dp else 28.dp, vertical = if (slim) 10.dp else 18.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            val searchBox: @Composable (Modifier) -> Unit = { mod ->
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
@@ -212,7 +215,7 @@ fun DiscoverScreen(app: AppController, onOpenRef: (de.aze.iptv.data.VodRef) -> U
                         focusedContainerColor = Palette.PanelDark, unfocusedContainerColor = Palette.PanelDark,
                     ),
                     shape = RoundedCornerShape(28.dp),
-                    modifier = Modifier.weight(1f).searchGlow(fieldFocused, Palette.Accent).focusRequester(field)
+                    modifier = mod.searchGlow(fieldFocused, Palette.Accent).focusRequester(field)
                         .onFocusChanged { fieldFocused = it.isFocused; if (it.isFocused) qaLog("DISCOVERY_FELD fokus") }
                         // ▼ aus dem Suchfeld: in die erste Reihe (nicht irgendwohin nach Lage)
                         .onPreviewKeyEvent { ev ->
@@ -224,9 +227,24 @@ fun DiscoverScreen(app: AppController, onOpenRef: (de.aze.iptv.data.VodRef) -> U
                             else { if (ev.type == androidx.compose.ui.input.key.KeyEventType.KeyDown) moveTo(0, idxFor(0)); true }
                         },
                 )
+            }
+            val adultChip: @Composable () -> Unit = {
                 Box(Modifier.focusRequester(chipFocus)) { Chip(if (adult) "Erwachsene: an" else "Erwachsene: aus", Tints.Orange, "D Erwachsene") { app.toggleDiscoverAdult() } }
+            }
+            // Handy hochkant: Suchfeld in eigener Zeile über die ganze Breite
+            if (slim) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Entdecken", color = Palette.Text, fontSize = 23.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.weight(1f))
+                    adultChip()
+                    CloseX(onClick = close)
+                }
+                searchBox(Modifier.fillMaxWidth())
+            } else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("Entdecken", color = Palette.Text, fontSize = 23.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                searchBox(Modifier.weight(1f))
+                adultChip()
                 // Fernseher: die Zurück-Taste schließt – der Knopf nur zum Antippen
-                if (Device.isTouch) WindowLook(Tints.Series) { TvButton("Schließen", onClick = close) }
+                CloseX(onClick = close)
             }
             // Nur der Schalter – keine Vorschläge, kein „Zuletzt gesucht“: Stichworte gibt Aziz selbst ein, niemand soll
             // daraus etwas schließen können (Aziz 14.12.)

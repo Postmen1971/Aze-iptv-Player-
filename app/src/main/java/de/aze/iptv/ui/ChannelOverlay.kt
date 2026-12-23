@@ -209,9 +209,13 @@ fun ChannelOverlay(
     }
 
     // Tablet/Handy: nach rechts wischen = eine Ebene weiter (Sender → Gruppen → Menü), nach links = zurück
+    val fit = rememberFit()
+    // hochkant: das Bild steht oben, die Liste darunter; aufs Bild tippen schließt sie
+    if (fit.upright) Box(Modifier.fillMaxWidth().height(fit.videoH).clickable(interactionSource = null, indication = null, onClick = onClose))
     Row(
         modifier = Modifier
             .fillMaxSize()
+            .padding(top = if (fit.upright) fit.videoH else 0.dp)
             .glideIn()
             .onFocusChanged { onFocusInside(it.hasFocus) }
             .pointerInput(Unit) {
@@ -238,6 +242,9 @@ fun ChannelOverlay(
                 // Aziz 16.12.: „Playlist: Alle“ weg – die Playlists klappt man jetzt in der Gruppenliste auf und zu
                 multi = false,
                 floating = true,
+                room = if (fit.upright) fit.h - fit.videoH.value.toInt() else null,
+                wide = fit.upright && fit.slim,
+                onClose = onClose,
                 playlistLabel = app.playlistName(filter),
                 onTv = { showMenu = false },
                 onVod = onVod,
@@ -258,10 +265,10 @@ fun ChannelOverlay(
         val olCfg = androidx.compose.ui.platform.LocalConfiguration.current
         val edge = if (olCfg.screenHeightDp < 480) 5.dp else 10.dp
         val portraitList = Device.portraitLayouts && olCfg.screenWidthDp < 600 && olCfg.screenHeightDp > olCfg.screenWidthDp
-        Column(
+        if (!(showMenu && fit.upright && fit.slim)) Column(
             modifier = Modifier
                 .fillMaxHeight()
-                .then(if (portraitList) Modifier.fillMaxWidth(if (showMenu) 1f else 0.8f) else Modifier.widthIn(min = 262.dp).fillMaxWidth(0.30f))
+                .then(if (fit.upright) Modifier.weight(1f).padding(end = 10.dp) else if (portraitList) Modifier.fillMaxWidth(if (showMenu) 1f else 0.8f) else Modifier.widthIn(min = 262.dp).fillMaxWidth(0.30f))
                 // Aziz 22.12.: schwebende, runde Fläche – Sender und Gruppen gleich
                 .padding(start = 10.dp, top = edge, bottom = edge)
                 .floatPanel()
@@ -272,6 +279,7 @@ fun ChannelOverlay(
                 Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 4.dp, top = 4.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("Gruppen", color = Palette.Text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                     CountPill("${groups.size}")
+                    if (Device.isTouch) { Spacer(Modifier.width(6.dp)); RoundTouch(LineIcon.MENU, "☰ Menü") { showMenu = true }; CloseX(onClick = onClose) }
                 }
                 val rows = GroupSections.rows(sections, collapsed)
                 // Ziel für den Fokus: die gewählte Gruppe – ist ihre Playlist zugeklappt, deren Kopfzeile
@@ -428,7 +436,7 @@ fun ChannelOverlay(
                             Text(group.sourceName, color = Palette.TextMuted, fontSize = 12.sp, maxLines = 1)
                         }
                     }
-                    if (Device.isTouch) TouchHeadButton("▶") { switchGroup(+1) }
+                    if (Device.isTouch) { TouchHeadButton("▶") { switchGroup(+1) }; if (portraitList || fit.upright) { Spacer(Modifier.weight(1f)); CloseX(onClick = onClose) } }
                     else GlyphText("▶", color = Palette.TextMuted, fontSize = 12.sp)
                     }
                     // eigener kleiner Baustein: beim Blättern wird nur diese Zahl neu gezeichnet, nicht der ganze Kopf
@@ -698,7 +706,7 @@ fun ChannelOverlay(
             }
         }
         // Rest bleibt Bild; Tippen schließt die Liste.
-        Box(modifier = Modifier.weight(1f).fillMaxHeight().clickable(onClick = onClose)) {
+        if (!fit.upright) Box(modifier = Modifier.weight(1f).fillMaxHeight().clickable(onClick = onClose)) {
             if (app.loading) {
                 Text(
                     "Senderliste wird aktualisiert …",
@@ -871,6 +879,11 @@ internal fun SideMenu(
     onDiscover: (() -> Unit)? = null,
     /** über dem laufenden Bild: schwebende, runde Fläche wie Senderliste und Gruppen (Aziz 22.12.) */
     floating: Boolean = false,
+    /** Höhe, die da ist (dp), wenn es nicht der ganze Bildschirm ist */
+    room: Int? = null,
+    /** Handy hochkant: über die ganze Breite statt als schmale Leiste */
+    wide: Boolean = false,
+    onClose: (() -> Unit)? = null,
 ) {
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) {
@@ -890,7 +903,7 @@ internal fun SideMenu(
     }
     // Passt das Menü nicht in die Höhe (Fernseher 540 dp, seit „Entdecken“ dazukam – Aziz 16.12.: „Menü abgeschnitten“),
     // werden die Einträge etwas enger; reicht das nicht (Handy quer), scrollt das Menü.
-    val screenH = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp - (if (floating) 20 else 0)
+    val screenH = (room ?: androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp) - (if (floating) 20 else 0)
     val count = entries.size + 1 + (if (onQuit != null) 1 else 0)
     val pad = Device.touchPad.value
     fun need(row: Float, top: Int, head: Int, bottom: Int) = top + 36 + head + bottom + count * (row + pad) + (count + 1) * 4
@@ -902,7 +915,7 @@ internal fun SideMenu(
     Column(
         modifier = Modifier
             .fillMaxHeight()
-            .width(236.dp)
+            .then(if (wide) Modifier.fillMaxWidth().padding(end = 10.dp) else Modifier.width(236.dp))
             // Hintergrund wie die Startauswahl (weiches Leuchten oben links)
             .then(if (floating) Modifier.padding(start = 10.dp, top = if (screenH < 460) 5.dp else 10.dp, bottom = if (screenH < 460) 5.dp else 10.dp).floatPanel() else Modifier.glowScreen())
             // Rundlauf (Aziz 12.12.): ▼ auf dem letzten Eintrag → erster, ▲ auf dem ersten → letzter
@@ -927,6 +940,7 @@ internal fun SideMenu(
                 Text("Aze-IPTV", color = Palette.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                 AzeClock(11.sp)
             }
+            if (wide && onClose != null) { Spacer(Modifier.weight(1f)); CloseX(onClick = onClose) }
         }
 
         @Composable

@@ -153,6 +153,7 @@ fun MultiViewScreen(
     }
     val ctxMv = LocalContext.current
     val touchDevice = Device.isTouch
+    val upright = rememberFit().upright
 
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { qaLog("MV_CLOSE") } }
     BackHandler(enabled = !picker) { onExit(slots[active] ?: slots.firstOrNull { it != null }) }
@@ -238,7 +239,12 @@ fun MultiViewScreen(
             }
         }
         when (layout) {
-            MvLayout.SIDE -> Row(
+            MvLayout.SIDE -> if (upright) Column(
+                Modifier.fillMaxSize().padding(8.dp).padding(bottom = 90.dp), verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically),
+            ) {
+                slotWithTitle(0, Modifier.fillMaxWidth())
+                slotWithTitle(1, Modifier.fillMaxWidth())
+            } else Row(
                 Modifier.fillMaxSize().padding(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -669,7 +675,8 @@ private fun MvPicker(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 IconDisc(LineIcon.MULTIVIEW, Tints.Blue, 38.dp)
-                Text(title, color = Palette.Text, fontSize = 17.sp, fontWeight = FontWeight.Medium, maxLines = 2)
+                Text(title, color = Palette.Text, fontSize = 17.sp, fontWeight = FontWeight.Medium, maxLines = 2, modifier = Modifier.weight(1f))
+                CloseX(onClick = onClose)
             }
             SectionLabel(if (group == null) "Gruppen" else groups.getOrNull(group!!)?.name ?: "", modifier = Modifier.padding(top = 6.dp, bottom = 4.dp))
             // Touch: zurück zu den Gruppen ohne Zurück-Taste

@@ -1,5 +1,7 @@
 package de.aze.iptv.ui
 
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.ime
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -104,12 +106,17 @@ fun SearchOverlay(app: AppController, onClose: () -> Unit) {
         if (FocusRescue.tick > 0) lastKey?.let { k -> runCatching { rowFocus[k]?.requestFocus() } }
     }
 
-    Row(modifier = Modifier.fillMaxSize()) {
+    val fit = rememberFit()
+    // hochkant: Bild oben, Suche darunter – solange die Tastatur offen ist, bekommt die Suche den ganzen Platz
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val typing = androidx.compose.foundation.layout.WindowInsets.ime.getBottom(density) > 0
+    val top = if (fit.upright && !typing) fit.videoH else 0.dp
+    if (top > 0.dp) Box(Modifier.fillMaxWidth().height(top).clickable(interactionSource = null, indication = null, onClick = onClose))
+    Row(modifier = Modifier.fillMaxSize().padding(top = top).then(if (Device.isTouch) Modifier.imePadding() else Modifier)) {
         Column(
             modifier = Modifier
                 .fillMaxHeight()
-                .widthIn(min = 300.dp)
-                .fillMaxWidth(0.38f)
+                .then(if (fit.upright) Modifier.fillMaxWidth() else Modifier.widthIn(min = if (Device.isTouch) 340.dp else 300.dp).fillMaxWidth(0.38f))
                 // Aziz 08.12.: im neuen Look – Leiste mit Farbschimmer, Kopf mit Symbol im Farbkreis
                 .glideIn()
                 .padding(10.dp)
@@ -120,7 +127,7 @@ fun SearchOverlay(app: AppController, onClose: () -> Unit) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 IconDisc(LineIcon.SEARCH, Tints.Sky, 36.dp)
                 Text("Sender suchen", color = Palette.Text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                WindowLook(Tints.Sky) { TvButton("Schließen", onClick = onClose) }
+                if (Device.isTouch) CloseX(onClick = onClose) else WindowLook(Tints.Sky) { TvButton("Schließen", onClick = onClose) }
             }
             SearchField(
                 value = query,
@@ -162,7 +169,7 @@ fun SearchOverlay(app: AppController, onClose: () -> Unit) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(44.dp)
+                                .height(if (Device.isTouch) 50.dp else 44.dp)
                                 .rowFocus(focused, playing, RoundedCornerShape(14.dp))
                                 .padding(horizontal = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,

@@ -1,5 +1,7 @@
 package de.aze.iptv.ui
 
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -318,6 +320,8 @@ fun Modifier.rowFocus(focused: Boolean, playing: Boolean, rowShape: androidx.com
 fun isOkKey(key: Key): Boolean =
     key == Key.DirectionCenter || key == Key.Enter || key == Key.NumPadEnter
 
+private val NOT_PRESSED: androidx.compose.runtime.State<Boolean> = mutableStateOf(false)
+
 /**
  * Fokussierbares Element für Fernbedienung und Touch.
  * OK kurz = onClick, OK lang gedrückt = onLongClick. Bei Touch: Tippen bzw. lange Tippen.
@@ -344,6 +348,12 @@ fun Focusable(
     if (qaName != null && de.aze.iptv.BuildConfig.TEST_HOOKS) {
         androidx.compose.runtime.LaunchedEffect(qaName) { if (focused) qaLog("FOCUS $qaName") }
     }
+    // Handy/Tablet (Aziz 24.12.): der helle Rahmen gehört zur Fernbedienung – mit dem Finger gibt es keinen „markierten“
+    // Knopf. Stattdessen gibt der Knopf beim Drücken sichtbar nach.
+    val touchUi = Device.isTouch
+    val press = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val pressed = if (touchUi) press.collectIsPressedAsState() else NOT_PRESSED
+    val fingers = touchUi && androidx.compose.ui.platform.LocalInputModeManager.current.inputMode == androidx.compose.ui.input.InputMode.Touch
     var longFired by remember { mutableStateOf(false) }
     // Nur auf OK reagieren, wenn der Tastendruck auch hier begonnen hat
     // (sonst würde das Loslassen eines langen OK, das ein Menü geöffnet hat, sofort etwas auslösen).
@@ -362,6 +372,13 @@ fun Focusable(
                 },
             )
             .then(qaMod)
+            .then(
+                // Test: Knöpfe, die für den Finger zu klein sind
+                if (!touchUi || !de.aze.iptv.BuildConfig.TEST_HOOKS || qaName == null) Modifier else Modifier.onSizeChanged { s ->
+                    val d = android.content.res.Resources.getSystem().displayMetrics.density
+                    if (s.height > 0 && s.height < 40 * d) qaLog("KLEIN $qaName ${(s.height / d).toInt()} dp")
+                },
+            )
             .onFocusChanged {
                 focused = it.isFocused
                 if (it.isFocused) FocusRescue.gained(rescueToken) else FocusRescue.released(rescueToken)
@@ -390,9 +407,13 @@ fun Focusable(
                     else -> false
                 }
             }
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick),
+            .then(
+                if (touchUi) Modifier.combinedClickable(interactionSource = press, indication = null, onClick = onClick, onLongClick = onLongClick)
+                else Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick),
+            )
+            .then(if (touchUi) Modifier.graphicsLayer { if (pressed.value) { alpha = 0.72f; scaleX = 0.97f; scaleY = 0.97f } } else Modifier),
     ) {
-        content(focused)
+        content(focused && !fingers)
     }
 }
 

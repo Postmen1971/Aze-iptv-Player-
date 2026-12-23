@@ -190,7 +190,8 @@ open_list() { for t in 1 2 3; do local N; N=$(count "LIST_OPEN"); bar; tap "☰ 
 list_open() { [ "$(qa | grep -E ": LIST_(OPEN|CLOSED)" | tail -1 | grep -c LIST_OPEN)" -eq 1 ]; }
 bar() {
   local WH; WH=$(scr); local W=${WH%x*} H=${WH#*x}
-  if list_open; then adb shell input tap $((W-15)) $((H/2)); sleep 1.5; fi
+  # hochkant steht das Bild oben (aufs Bild tippen schließt die Liste), quer liegt es rechts daneben
+  if list_open; then if [ "$H" -gt "$W" ]; then adb shell input tap $((W/2)) $((W/4)); else adb shell input tap $((W-15)) $((H/2)); fi; sleep 1.5; fi
   local l; l=$(qa | grep -F -e "POS ☰ Sender|" -e "GONE ☰ Sender" | tail -1)
   case "$l" in *"POS ☰ Sender|"*) return 0 ;; esac
   adb shell input tap $((W/2)) $((H*2/3)); sleep 2
@@ -2885,6 +2886,69 @@ if wait_for "FIRST_FRAME" $((f+1)) 60 >/dev/null; then
 else fail "Test 43: Test-Sender startet nicht"; fi
 alive || fail "Test 43: App nicht mehr da"
 hang_check "Sender anhalten" "$T43"
+
+log "== Test 44: Handy klein (hoch und quer) und Tablet hochkant – jede Seite auf, Knöpfe da, mit ✕ wieder zu (Aziz 24.12.)"
+T44=$(date +%H:%M:%S)
+# $1 = Name, $2 = Größe, $3 = Gerät
+zu44() { # Seite mit dem ✕ schließen; $2 = Seite
+  local n; n=$(count "GONE Schließen"); tap "Schließen" && sleep 1
+  [ "$(count "GONE Schließen")" -gt "$n" ] || { fail "$1: „$2“ lässt sich nicht mit ✕ schließen"; adb shell input keyevent KEYCODE_BACK; sleep 1; }
+}
+menue44() { bar; tap "⋯ Menü" || { fail "$1: „Menü“ nicht antippbar"; return 1; }; sleep 1.5; }
+rundgang44() {
+  local n="$1" f b
+  adb shell wm size "$2"; adb shell wm density 160; sleep 2
+  f=$(count "FIRST_FRAME")
+  adb shell am start -S -n $PKG/.MainActivity --es aze_test_device "$3" --ez aze_test_portrait true --ez aze_test_pin false --es aze_test_play_url "http://10.0.2.2:8090/ok.ts" >/dev/null
+  wait_for "FIRST_FRAME" $((f+1)) 60 >/dev/null || { fail "$n: Sender startet nicht"; return; }
+  sleep 3; log "$n: Bildschirm $(scr)"
+  bar; shot "test44-$n-knopfleiste"
+  for b in "☰ Sender" "⋯ Menü" "⚙ Einstellungen" "✕ Beenden" "▲" "▼"; do pos_visible "$b" || fail "$n: Knopf „$b“ nicht zu sehen"; done
+  if open_list; then sleep 1; shot "test44-$n-senderliste"
+    adb shell input swipe 60 $(( $(scr | cut -dx -f2) * 3 / 4 )) $(( $(scr | cut -dx -f1) * 2 / 3 )) $(( $(scr | cut -dx -f2) * 3 / 4 )) 300; sleep 1.5; shot "test44-$n-gruppen"
+    if tap "☰ Menü"; then sleep 1; shot "test44-$n-seitenmenue"; else fail "$n: ☰ über den Gruppen nicht antippbar"; fi
+    adb shell input keyevent KEYCODE_BACK; sleep 1
+  else fail "$n: Senderliste geht nicht auf"; fi
+  if open_list; then b=$(count "LIST_CLOSED"); W44=$(scr)
+    if [ "${W44#*x}" -gt "${W44%x*}" ]; then tap "Schließen"; else adb shell input tap $(( ${W44%x*} - 15 )) $(( ${W44#*x} / 2 )); fi; sleep 1
+    [ "$(count "LIST_CLOSED")" -gt "$b" ] || fail "$n: Senderliste schließt nicht"
+  fi
+  if menue44 "$n"; then shot "test44-$n-schnellmenue"
+    for b in "QM Ton" "QM Fußball heute" "QM Mehr"; do pos_visible "$b" || fail "$n: Schnellmenü – „$b“ nicht zu sehen"; done
+    tap "QM Mehr" && { sleep 1; shot "test44-$n-mehr"; tap "QM Mehr"; sleep 1; }
+    zu44 "$n" "Schnellmenü"
+  fi
+  if menue44 "$n" && tap "QM Sender suchen"; then sleep 2; shot "test44-$n-suche-tastatur"; adb shell input text "test"; sleep 1.5; adb shell input keyevent KEYCODE_BACK; sleep 1.5; shot "test44-$n-suche"; zu44 "$n" "Sender suchen"; fi
+  bar; if tap "⚽ Heute"; then sleep 7; shot "test44-$n-fussball"
+    if qhas "POS F 0"; then tap "F 0"; sleep 3; shot "test44-$n-tvplan"; tap "Zurück" || tap "Schließen" || adb shell input keyevent KEYCODE_BACK; sleep 1; fi
+    zu44 "$n" "Fußball heute"
+  else fail "$n: „Heute“ nicht antippbar"; fi
+  if menue44 "$n" && tap "QM Entdecken"; then sleep 2; adb shell input keyevent KEYCODE_BACK; sleep 1; qa | grep -E "DISCOVERY (auf|zu)" | tail -1 | grep -q "auf" && { shot "test44-$n-entdecken"; zu44 "$n" "Entdecken"; }; fi
+  bar; if tap "⚙ Einstellungen"; then sleep 2; shot "test44-$n-einstellungen"
+    open_pane "Playlists" && { sleep 1; shot "test44-$n-playlists"; }
+    pos_visible "‹ Bereiche" && tap "‹ Bereiche"
+    if open_pane "Listen bearbeiten"; then tap "TAB Live-TV"; sleep 1
+      if tap "Senderliste bearbeiten öffnen"; then sleep 2; shot "test44-$n-bearbeiten"; tap "›" && { sleep 1; shot "test44-$n-bearbeiten-sender"; }
+        tap "Fertig" || fail "$n: Senderliste bearbeiten – „Fertig“ nicht antippbar"; fi; fi
+  else fail "$n: „Einstellungen“ nicht antippbar"; fi
+  adb shell am start -S -n $PKG/.MainActivity --es aze_test_device "$3" --ez aze_test_portrait true --es aze_test_xtream "http://10.0.2.2:8090" --ez aze_test_vod true >/dev/null
+  sleep 9; shot "test44-$n-filme"
+  for b in "📺 Live-TV" "Filme" "Serien" "🔍 Film suchen" "Entdecken" "⚙ Einstellungen"; do pos_visible "$b" || log "$n: Filme – „$b“ nicht zu sehen"; done
+  local kxy; kxy=$(qa | grep -F "POS K DE | Filme Action|" | tail -1 | awk -F'|' '{print $(NF-3), $(NF-2)}')
+  qhas "POS V 1|" || { [ -n "$kxy" ] && adb shell input tap $kxy; sleep 4; }
+  shot "test44-$n-cover"
+  if tap "V 1"; then sleep 4; shot "test44-$n-film"
+    if tap "Abspielen" || tap "Von vorn"; then sleep 7; adb shell input tap $(( $(scr | cut -dx -f1) / 2 )) $(( $(scr | cut -dx -f2) / 3 )); sleep 1; shot "test44-$n-player"; else fail "$n: „Abspielen“ nicht antippbar"; fi
+  else fail "$n: Cover nicht antippbar"; fi
+  alive || fail "$n: App nicht mehr da"
+}
+rundgang44 "klein-hoch" 360x640 phone
+rundgang44 "klein-quer" 640x360 phone
+rundgang44 "tablet-hoch" 800x1280 tablet
+note "Zu kleine Tippflächen" "$(qa | grep -o 'KLEIN .*' | sort | uniq -c | sort -rn | head -40)"
+adb shell am start -S -n $PKG/.MainActivity >/dev/null; sleep 3
+adb shell wm size reset; adb shell wm density reset
+hang_check "Handy und Tablet" "$T44"
 
 log "== Absturz-Prüfung"
 alive || fail "App ist am Ende nicht mehr da"
