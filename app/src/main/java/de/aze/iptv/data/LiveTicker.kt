@@ -50,6 +50,17 @@ object LiveTicker {
     fun label(mode: Int) = if (mode == OFF) "aus" else "an"
     fun next(mode: Int) = if (mode == OFF) GOALS else OFF
 
+    /** längste einstellbare Verzögerung und Schrittweite (Sekunden) */
+    const val MAX_DELAY = 120
+    const val DELAY_STEP = 5
+
+    /**
+     * Meldungen mit ihrer Wartezeit (Aziz 24.12.: je Liga). Halbzeit-/Endstände mehrerer Ligen stehen in EINER Karte –
+     * haben die Ligen verschiedene Verzögerungen, wird die Karte danach aufgeteilt.
+     */
+    fun delayed(n: Notice, delays: Map<String, Int>): List<Pair<Int, Notice>> =
+        n.matches.groupBy { delays[it.league] ?: 0 }.map { (sec, ms) -> sec to if (ms.size == n.matches.size) n else Notice(n.kind, ms, n.home, n.was) }
+
     enum class Kind { GOAL, REVOKED, HALF, END }
 
     /**

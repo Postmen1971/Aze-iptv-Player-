@@ -140,4 +140,17 @@ class LiveTickerTest {
         assertEquals("an", LiveTicker.label(LiveTicker.GOALS))
         assertEquals("aus", LiveTicker.label(LiveTicker.OFF))
     }
+
+    @Test
+    fun verzoegerungJeLiga() {
+        val a = m("1", "1:0"); val b = m("2", "0:0", league = "Süper Lig"); val c = m("3", "2:2")
+        val half = LiveTicker.Notice(LiveTicker.Kind.HALF, listOf(a, b, c))
+        // gleiche (keine) Verzögerung: eine Karte
+        assertEquals(listOf(0 to half), LiveTicker.delayed(half, emptyMap()))
+        // verschieden: je Verzögerung eine Karte
+        val d = LiveTicker.delayed(half, mapOf("Süper Lig" to 40, "Bundesliga" to 15)).associate { it.first to it.second.matches.map { x -> x.id } }
+        assertEquals(mapOf(15 to listOf("1", "3"), 40 to listOf("2")), d)
+        val goal = LiveTicker.Notice(GOAL, listOf(b), true)
+        assertEquals(listOf(40 to goal), LiveTicker.delayed(goal, mapOf("Süper Lig" to 40)))
+    }
 }

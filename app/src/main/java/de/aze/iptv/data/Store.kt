@@ -572,6 +572,13 @@ class Store(context: Context) {
         get() = prefs.getString("tickerLeagues", null)?.split('\n')?.filter { it.isNotBlank() }?.toSet()
         set(v) = prefs.edit().apply { if (v == null) remove("tickerLeagues") else putString("tickerLeagues", v.joinToString("\n")) }.apply()
 
+    /** Liveticker: Verzögerung je Liga in Sekunden (Aziz 24.12.); Zeilen „Liga<Tab>Sekunden“, nur wo eine eingestellt ist */
+    var tickerDelays: Map<String, Int>
+        get() = prefs.getString("tickerDelays", null).orEmpty().split('\n').mapNotNull { l ->
+            val p = l.split('\t'); p.getOrNull(1)?.toIntOrNull()?.takeIf { it > 0 }?.let { p[0] to it }
+        }.toMap()
+        set(v) = prefs.edit().putString("tickerDelays", v.filterValues { it > 0 }.entries.joinToString("\n") { "${it.key}\t${it.value}" }).apply()
+
     /** Liveticker: auch Halbzeit- und Endstände einblenden (Aziz 22.12.) */
     var tickerBreaks: Boolean
         get() = prefs.getBoolean("tickerBreaks", true)

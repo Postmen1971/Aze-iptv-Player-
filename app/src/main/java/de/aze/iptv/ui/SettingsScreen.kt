@@ -3033,6 +3033,7 @@ private val SETTINGS_INDEX = listOf(
     Triple("Lippensynchron (Ton-Bild)", "ton bild synchron lippen verzögerung versatz audio", "Bild & Ton"),
     Triple("Bild-im-Bild", "bild im bild pip kleines fenster handy tablet verlassen", "Bild & Ton"),
     Triple("Untertitel übersetzen", "untertitel übersetzen deutsch sprache englisch türkisch arabisch russisch japanisch chinesisch", "Filme & Serien"),
+    Triple("Liveticker: Verzögerung", "liveticker verzögerung verspätung zu früh tor spoiler sekunden liga delay", "Fußball"),
     Triple("Liveticker: Ligen wählen", "liga ligen liveticker europa belgien schottland österreich schweiz griechenland polen", "Fußball"),
     Triple("Fußball & Liveticker ausblenden", "fußball fussball liveticker ticker tor skortext spiele heute ausblenden einblenden", "Fußball"),
     Triple("Zappen in der Gruppe", "zappen umschalten gruppe hoch runter", "Fernbedienung"),
@@ -3176,6 +3177,22 @@ internal fun ConfirmDialog(question: String, detail: String, yes: String, danger
     LaunchedEffect(Unit) { runCatching { noFocus.requestFocus() } }
 }
 
+/** Eine Zeile „Liga  −  30 s  +“; [sec] null = die Ligen sind verschieden eingestellt */
+@Composable
+private fun DelayRow(name: String, sec: Int?, qa: String, onStep: (Int) -> Unit) {
+    val step = de.aze.iptv.data.LiveTicker.DELAY_STEP
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(name, color = Palette.Text, fontSize = 15.sp, fontWeight = if (qa == "alle") FontWeight.SemiBold else FontWeight.Normal, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        TvButton("  −  ", modifier = Modifier.qaPos("VERZUG- $qa"), onClick = { onStep(-step) })
+        Text(
+            when (sec) { null -> "verschieden"; 0 -> "aus"; else -> "$sec s" },
+            color = if (sec == 0) Palette.TextMuted else Palette.Highlight, fontSize = if (sec == null) 13.sp else 17.sp, fontWeight = FontWeight.SemiBold,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 1, modifier = Modifier.width(84.dp),
+        )
+        TvButton("  +  ", modifier = Modifier.qaPos("VERZUG+ $qa"), onClick = { onStep(step) })
+    }
+}
+
 /** Fußball & Liveticker (Aziz 14.12.): eigener Bereich – ab Werk an, aus = überall ausgeblendet */
 @Composable
 private fun FootballSettingsSection(app: AppController) {
@@ -3212,5 +3229,25 @@ private fun FootballSettingsSection(app: AppController) {
             TvSwitch(name, null, name in app.tickerLeagues) { app.toggleTickerLeague(name) }
         }
         TvButton("Nur die großen Ligen", onClick = { app.resetTickerLeagues() })
+    }
+    // Verzögerung je Liga (Aziz 24.12.)
+    if (app.tickerMode != de.aze.iptv.data.LiveTicker.OFF) Section("Liveticker: Verzögerung") {
+        Text(
+            "Warum? Das Bild kommt über das Internet meist 20 bis 60 Sekunden später an als das echte Spiel. " +
+                "Der Liveticker ist schneller – dann siehst du „TOR!“, bevor das Tor im Bild fällt.",
+            color = Palette.TextSoft, fontSize = 14.sp, lineHeight = 20.sp,
+        )
+        Text(
+            "So stellst du es ein: Kommt die Einblendung zu früh, erhöhe die Sekunden bei dieser Liga. Kommt sie zu spät, " +
+                "verringere sie. Jede Liga hat ihren eigenen Wert, weil jeder Sender anders weit hinterherläuft.",
+            color = Palette.TextMuted, fontSize = 13.sp, lineHeight = 19.sp,
+        )
+        val shown = de.aze.iptv.data.Football.leagueNames.filter { it in app.tickerLeagues }
+        if (shown.isEmpty()) Text("Noch keine Liga gewählt – siehe „Liveticker: Ligen“.", color = Palette.TextMuted, fontSize = 13.sp)
+        else {
+            val same = shown.map { app.tickerDelays[it] ?: 0 }.distinct().singleOrNull()
+            DelayRow("Alle Ligen", same, "alle") { d -> app.updateTickerDelay(shown, (same ?: shown.maxOf { app.tickerDelays[it] ?: 0 }) + d) }
+            for (name in shown) DelayRow(name, app.tickerDelays[name] ?: 0, name) { d -> app.updateTickerDelay(listOf(name), (app.tickerDelays[name] ?: 0) + d) }
+        }
     }
 }

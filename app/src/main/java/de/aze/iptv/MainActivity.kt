@@ -189,6 +189,7 @@ class MainActivity : ComponentActivity() {
                 de.aze.iptv.data.Football.testHost = host
                 app.tickerPollMs = 4_000L
                 app.updateTickerMode(intent.getIntExtra("aze_test_ticker_mode", 2))
+                app.updateTickerDelay(de.aze.iptv.data.Football.leagueNames, intent.getIntExtra("aze_test_ticker_delay", 0))
             }
             if (intent?.hasExtra("aze_test_quickstyle") == true) app.updateQuickStyle(intent.getIntExtra("aze_test_quickstyle", 0))
             // Test: Abspielprogramm erzwingen (vlc / media3 / auto) – für den VLC-Abbau-Test (Aziz 14.12.)

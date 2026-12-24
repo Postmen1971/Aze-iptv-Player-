@@ -2827,8 +2827,27 @@ else fail "Liveticker: aberkanntes Tor wird nicht gemeldet"; fi
 if wait_for ": TICKER_HALBZEIT" $((nh+1)) 60 >/dev/null; then sleep 9; shot "test41-halbzeit"; else fail "Liveticker: Halbzeitstand wird nicht gemeldet"; fi
 if wait_for ": TICKER_ENDE" $((ne+1)) 60 >/dev/null; then sleep 6; shot "test41-ende"; else fail "Liveticker: Endstand wird nicht gemeldet"; fi
 sleep 9
+# (Verzögerung je Liga wird unten geprüft)
 [ "$(count ": TICKER_ABERKANNT")" -eq $((na+1)) ] && [ "$(count ": TICKER_HALBZEIT")" -eq $((nh+1)) ] && [ "$(count ": TICKER_ENDE")" -eq $((ne+1)) ] || fail "Liveticker: Meldung doppelt"
 curl -s --max-time 5 http://127.0.0.1:8090/ticker-reset >/dev/null || true
+# Verzögerung je Liga (Aziz 24.12.): die Einblendung kommt erst nach den eingestellten Sekunden
+nw=$(count ": TICKER_WARTET"); nt=$(count ": TICKER_TOR ")
+adb shell am start -S -n $PKG/.MainActivity --es aze_test_device tv --es aze_test_play_url "http://10.0.2.2:8090/ok.ts" \
+  --es aze_test_ticker "http://10.0.2.2:8090" --ei aze_test_ticker_mode 1 --ei aze_test_ticker_delay 15 >/dev/null
+if wait_for ": TICKER_WARTET 15 s" $((nw+1)) 60 >/dev/null; then
+  sleep 5; [ "$(count ": TICKER_TOR ")" -eq "$nt" ] || fail "Liveticker: Tor kommt trotz Verzögerung sofort"
+  wait_for ": TICKER_TOR " $((nt+1)) 25 >/dev/null || fail "Liveticker: Tor kommt nach der Verzögerung nicht"
+else fail "Liveticker: Verzögerung wird nicht angewendet"; fi
+# Einstellungen → Fußball → „Liveticker: Verzögerung“
+adb shell am start -S -n $PKG/.MainActivity --es aze_test_device phone --ez aze_test_portrait true --ez aze_test_pin false --ez aze_test_settings true --es aze_test_ticker "http://10.0.2.2:8090" --ei aze_test_ticker_mode 1 >/dev/null; sleep 8
+if open_pane "Fußball" && sleep 1 && tap "SEC Liveticker: Verzögerung"; then
+  sleep 1; shot "test41-verzoegerung"
+  adb shell input swipe 270 700 270 300 400; sleep 1.5; shot "test41-verzoegerung-ligen"
+  nv=$(count "TICKER_VERZUG 1 5")
+  tap "VERZUG+ Bundesliga" && sleep 1
+  [ "$(count "TICKER_VERZUG 1 5")" -gt "$nv" ] || fail "Liveticker: Verzögerung für die Bundesliga lässt sich nicht erhöhen"
+  shot "test41-verzoegerung-5s"
+else fail "Liveticker: „Verzögerung“ in den Einstellungen nicht erreichbar"; fi
 adb shell am start -S -n $PKG/.MainActivity --ei aze_test_ticker_mode 0 --es aze_test_ticker "http://10.0.2.2:8090" >/dev/null; sleep 3
 adb shell wm size reset; adb shell wm density reset
 alive || fail "Test 41: App nicht mehr da"

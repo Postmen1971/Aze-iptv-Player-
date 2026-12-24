@@ -1692,6 +1692,17 @@ class AppController(context: Context, outerScope: CoroutineScope) : de.aze.iptv.
         store.tickerLeagues = null
     }
 
+    /** Liveticker: Verzögerung je Liga in Sekunden (Aziz 24.12.) – das IPTV-Bild läuft hinterher, die Karte käme sonst vor dem Tor */
+    var tickerDelays by mutableStateOf(store.tickerDelays)
+        private set
+
+    fun updateTickerDelay(leagues: Collection<String>, sec: Int) {
+        val s = sec.coerceIn(0, de.aze.iptv.data.LiveTicker.MAX_DELAY)
+        tickerDelays = if (s == 0) tickerDelays - leagues.toSet() else tickerDelays + leagues.associateWith { s }
+        store.tickerDelays = tickerDelays
+        de.aze.iptv.ui.qaLog("TICKER_VERZUG ${leagues.size} $s")
+    }
+
     var tickerBreaks by mutableStateOf(store.tickerBreaks)
         private set
     fun updateTickerBreaks(on: Boolean) { tickerBreaks = on; store.tickerBreaks = on }

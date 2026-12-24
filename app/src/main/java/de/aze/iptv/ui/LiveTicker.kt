@@ -39,6 +39,7 @@ import de.aze.iptv.data.Football
 import de.aze.iptv.data.LiveTicker
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
@@ -63,6 +64,21 @@ internal fun LiveTickerLayer(app: AppController, showBar: Boolean, showGoal: Boo
     LaunchedEffect(mode) {
         if (mode == LiveTicker.OFF) { app.tickerMatches = emptyList(); goals.clear(); return@LaunchedEffect }
         val tracker = LiveTicker.Tracker()
+        fun show(n: LiveTicker.Notice) {
+            when (n.kind) {
+                LiveTicker.Kind.GOAL -> { goals.add(n); qaLog("TICKER_TOR ${LiveTicker.line(n.match)}") }
+                LiveTicker.Kind.REVOKED -> {
+                    // steht die Tor-Meldung noch (an), ist sie jetzt falsch → weg damit
+                    goals.removeAll { it.kind == LiveTicker.Kind.GOAL && it.match.id == n.match.id }
+                    goals.add(n)
+                    qaLog("TICKER_ABERKANNT ${LiveTicker.line(n.match)} vorher ${n.was} (${detail[n] ?: "?"})")
+                }
+                else -> if (app.tickerBreaks) {
+                    goals.add(n)
+                    n.matches.forEach { qaLog("TICKER_${if (n.kind == LiveTicker.Kind.HALF) "HALBZEIT" else "ENDE"} ${LiveTicker.line(it)}") }
+                }
+            }
+        }
         while (true) {
             var wait = 60_000L
             if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
@@ -71,23 +87,24 @@ internal fun LiveTickerLayer(app: AppController, showBar: Boolean, showGoal: Boo
                     val leagues = app.tickerLeagues
                     val big = LiveTicker.big(list, leagues)
                     for (n in tracker.update(big)) {
-                        when (n.kind) {
-                            LiveTicker.Kind.GOAL -> { goals.add(n); qaLog("TICKER_TOR ${LiveTicker.line(n.match)}") }
-                            LiveTicker.Kind.REVOKED -> {
-                                // steht die Tor-Meldung noch (an), ist sie jetzt falsch → weg damit
-                                goals.removeAll { it.kind == LiveTicker.Kind.GOAL && it.match.id == n.match.id }
-                                val old = scorers[n.match.id].orEmpty()
-                                val new = withContext(Dispatchers.IO) { runCatching { Football.incidents(n.match.id) }.getOrNull() }
-                                if (new != null) {
-                                    LiveTicker.revoked(old, new, n.home)?.let { detail[n] = "${it.name}, ${it.minute}'" }
-                                    scorers[n.match.id] = new
-                                }
-                                goals.add(n)
-                                qaLog("TICKER_ABERKANNT ${LiveTicker.line(n.match)} vorher ${n.was} (${detail[n] ?: "?"})")
+                        if (n.kind == LiveTicker.Kind.REVOKED) {
+                            // Schütze gleich nachsehen (nicht erst nach der Verzögerung – dann kennt die Quelle ihn nicht mehr)
+                            val old = scorers[n.match.id].orEmpty()
+                            val new = withContext(Dispatchers.IO) { runCatching { Football.incidents(n.match.id) }.getOrNull() }
+                            if (new != null) {
+                                LiveTicker.revoked(old, new, n.home)?.let { detail[n] = "${it.name}, ${it.minute}'" }
+                                scorers[n.match.id] = new
                             }
-                            else -> if (app.tickerBreaks) {
-                                goals.add(n)
-                                n.matches.forEach { qaLog("TICKER_${if (n.kind == LiveTicker.Kind.HALF) "HALBZEIT" else "ENDE"} ${LiveTicker.line(it)}") }
+                        }
+                        // Verzögerung je Liga (Aziz 24.12.): erst zeigen, wenn das Tor auch im Bild gefallen ist
+                        for ((sec, part) in LiveTicker.delayed(n, app.tickerDelays)) {
+                            if (sec == 0) show(part) else {
+                                qaLog("TICKER_WARTET $sec s ${LiveTicker.line(part.match)}")
+                                launch {
+                                    delay(sec * 1_000L)
+                                    // inzwischen im Hintergrund: überholt
+                                    if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) show(part) else detail.remove(part)
+                                }
                             }
                         }
                     }

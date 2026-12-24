@@ -1459,3 +1459,9 @@ Tippen = zeigen · nochmal tippen = Vollbild + ★ merken	Tap = show · tap agai
 Heute	Today	Bugün
 Menü	Menu	Menü
 Spiel antippen = TV-Plan mit Vorschau · lange tippen = Übersicht	Tap a match = TV plan with preview · long tap = overview	Maça dokun = önizlemeli TV planı · uzun dokun = genel bakış
+Liveticker: Verzögerung	Live ticker: delay	Canlı skor: gecikme
+Warum? Das Bild kommt über das Internet meist 20 bis 60 Sekunden später an als das echte Spiel. Der Liveticker ist schneller – dann siehst du „TOR!“, bevor das Tor im Bild fällt.	Why? Over the internet the picture usually arrives 20 to 60 seconds behind the real match. The live ticker is faster – so you would see “GOAL!” before the goal happens on screen.	Neden? Görüntü internetten genelde gerçek maçtan 20–60 saniye sonra gelir. Canlı skor daha hızlıdır – golü ekranda görmeden “GOL!” yazısını görürsün.
+So stellst du es ein: Kommt die Einblendung zu früh, erhöhe die Sekunden bei dieser Liga. Kommt sie zu spät, verringere sie. Jede Liga hat ihren eigenen Wert, weil jeder Sender anders weit hinterherläuft.	How to set it: if the notice comes too early, raise the seconds for that league. If it comes too late, lower them. Each league has its own value because every channel lags differently.	Nasıl ayarlanır: Bildirim çok erken geliyorsa o ligin saniyesini artır, geç geliyorsa azalt. Her ligin kendi değeri vardır, çünkü her kanal farklı gecikir.
+Noch keine Liga gewählt – siehe „Liveticker: Ligen“.	No league selected yet – see “Live ticker: leagues”.	Henüz lig seçilmedi – “Canlı skor: ligler” bölümüne bak.
+Alle Ligen	All leagues	Tüm ligler
+verschieden	mixed	farklı
