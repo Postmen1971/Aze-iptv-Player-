@@ -3414,7 +3414,7 @@ private fun VodPlayer(
         if ((showUi || target != null || !isPlaying) && !nextHint) {
             // nur Handy: hochkant ohne die Angaben zum Bild (Titel braucht den Platz), wenig Rand
             val pf = rememberFit()
-            val tight = Device.isTouch && pf.slim
+            val tight = pf.upright && pf.slim
             val edge = if (Device.isTouch && (pf.slim || pf.low)) 16.dp else 32.dp
             Column(
                 Modifier
