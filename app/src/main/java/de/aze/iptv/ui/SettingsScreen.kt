@@ -3219,17 +3219,6 @@ private fun FootballSettingsSection(app: AppController) {
             app.tickerBreaks,
         ) { app.updateTickerBreaks(!app.tickerBreaks) }
     }
-    // Ligen für den Liveticker wählen (Aziz 19.12.)
-    if (app.tickerMode != de.aze.iptv.data.LiveTicker.OFF) Section("Liveticker: Ligen") {
-        Text(
-            "Von welchen Ligen sollen Tore eingeblendet werden? Ab Werk nur die großen Ligen.",
-            color = Palette.TextMuted, fontSize = 13.sp,
-        )
-        for (name in de.aze.iptv.data.Football.leagueNames) {
-            TvSwitch(name, null, name in app.tickerLeagues) { app.toggleTickerLeague(name) }
-        }
-        TvButton("Nur die großen Ligen", onClick = { app.resetTickerLeagues() })
-    }
     // Verzögerung je Liga (Aziz 24.12.)
     if (app.tickerMode != de.aze.iptv.data.LiveTicker.OFF) Section("Liveticker: Verzögerung") {
         Text(
@@ -3249,5 +3238,16 @@ private fun FootballSettingsSection(app: AppController) {
             DelayRow("Alle Ligen", same, "alle") { d -> app.updateTickerDelay(shown, (same ?: shown.maxOf { app.tickerDelays[it] ?: 0 }) + d) }
             for (name in shown) DelayRow(name, app.tickerDelays[name] ?: 0, name) { d -> app.updateTickerDelay(listOf(name), (app.tickerDelays[name] ?: 0) + d) }
         }
+    }
+    // Ligen für den Liveticker wählen (Aziz 19.12.)
+    if (app.tickerMode != de.aze.iptv.data.LiveTicker.OFF) Section("Liveticker: Ligen") {
+        Text(
+            "Von welchen Ligen sollen Tore eingeblendet werden? Ab Werk nur die großen Ligen.",
+            color = Palette.TextMuted, fontSize = 13.sp,
+        )
+        for (name in de.aze.iptv.data.Football.leagueNames) {
+            TvSwitch(name, null, name in app.tickerLeagues) { app.toggleTickerLeague(name) }
+        }
+        TvButton("Nur die großen Ligen", onClick = { app.resetTickerLeagues() })
     }
 }

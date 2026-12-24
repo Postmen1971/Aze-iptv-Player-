@@ -2840,9 +2840,9 @@ if wait_for ": TICKER_WARTET 15 s" $((nw+1)) 60 >/dev/null; then
 else fail "Liveticker: Verzögerung wird nicht angewendet"; fi
 # Einstellungen → Fußball → „Liveticker: Verzögerung“
 adb shell am start -S -n $PKG/.MainActivity --es aze_test_device phone --ez aze_test_portrait true --ez aze_test_pin false --ez aze_test_settings true --es aze_test_ticker "http://10.0.2.2:8090" --ei aze_test_ticker_mode 1 >/dev/null; sleep 8
-if open_pane "Fußball" && sleep 1 && tap "SEC Liveticker: Verzögerung"; then
-  sleep 1; shot "test41-verzoegerung"
-  adb shell input swipe 270 700 270 300 400; sleep 1.5; shot "test41-verzoegerung-ligen"
+# (im Test-Build sind alle Abschnitte schon aufgeklappt)
+if open_pane "Fußball" && sleep 1 && tap "VERZUG+ alle"; then
+  tap "VERZUG- alle"; sleep 1; shot "test41-verzoegerung"
   nv=$(count "TICKER_VERZUG 1 5")
   tap "VERZUG+ Bundesliga" && sleep 1
   [ "$(count "TICKER_VERZUG 1 5")" -gt "$nv" ] || fail "Liveticker: Verzögerung für die Bundesliga lässt sich nicht erhöhen"
@@ -2964,7 +2964,10 @@ rundgang44() {
     tap "QM Mehr" && { sleep 1; shot "test44-$n-mehr"; tap "QM Mehr"; sleep 1; }
     zu44 "$n" "Schnellmenü"
   fi
-  if menue44 "$n" && tap "QM Sender suchen"; then sleep 2; shot "test44-$n-suche-tastatur"; adb shell input text "test"; sleep 1.5; adb shell input keyevent KEYCODE_BACK; sleep 1.5; shot "test44-$n-suche"; zu44 "$n" "Sender suchen"; fi
+  if menue44 "$n" && tap "QM Sender suchen"; then sleep 2; shot "test44-$n-suche-tastatur"; adb shell input text "test"; sleep 1.5
+    # Zurück nur, solange die Tastatur offen ist – sonst schließt es schon die Suche
+    adb shell dumpsys input_method | grep -q "mInputShown=true" && { adb shell input keyevent KEYCODE_BACK; sleep 1.5; }
+    shot "test44-$n-suche"; zu44 "$n" "Sender suchen"; fi
   bar; if tap "⚽ Heute"; then sleep 7; shot "test44-$n-fussball"
     if qhas "POS F 0"; then tap "F 0"; sleep 3; shot "test44-$n-tvplan"; tap "Zurück" || tap "Schließen" || adb shell input keyevent KEYCODE_BACK; sleep 1; fi
     zu44 "$n" "Fußball heute"
