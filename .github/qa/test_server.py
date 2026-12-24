@@ -200,6 +200,11 @@ class Handler(BaseHTTPRequestHandler):
             return self.ntfy_get(path)
         if path == "player_api.php":
             return self.xtream()
+        if path == "sender-reset":
+            # „zäh“ und „gesperrt“ gelten nur für die erste Verbindung – frühere Tests (Kurztest, Zappen) hatten sie verbraucht
+            SLOW_CONNS[0] = 0
+            REJECT_UNTIL[0] = 0.0
+            return self.send_body(b"ok", "text/plain")
         if path in ("ticker-reset", "ticker-reset-var"):
             global TICKER_N, TICKER_VAR
             TICKER_N = 0

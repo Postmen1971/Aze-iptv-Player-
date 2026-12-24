@@ -379,6 +379,7 @@ note "Test 4c Dauerlauf" "nahtlose Übergänge: $t · längste Lücke ohne Bild:
 shot "test4c-dauerlauf"
 
 log "== Test 4d: zäher Nachschub (nach 12 s nur noch 0,25-fach) – neu verbinden statt lange auf Tröpfchen warten"
+curl -s -m 5 http://127.0.0.1:8090/sender-reset >/dev/null || true
 ln=$(count "LANGSAM_NEU")
 channel 8
 wait_for "FIRST_FRAME Test 8" 1 60
@@ -395,6 +396,7 @@ note "Test 4d Zäher Nachschub" "neu verbunden: ${l}× · längste Lücke ohne B
 shot "test4d-zaeher-nachschub"
 
 log "== Test 4e: Anbieter sperrt den Sender 20 s lang (HTTP 403) – Wächter wartet, Hinweis in der Ecke, Bild kommt gleich danach"
+curl -s -m 5 http://127.0.0.1:8090/sender-reset >/dev/null || true
 w=$(count "WATCHDOG")
 channel 9
 wait_for "ABGELEHNT HTTP 403 Test 9" 1 25 && shot "test4e-gesperrt-hinweis"
