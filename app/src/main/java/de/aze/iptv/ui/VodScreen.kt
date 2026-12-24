@@ -1,4 +1,4 @@
-@file:kotlin.OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@file:kotlin.OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 
 package de.aze.iptv.ui
 
