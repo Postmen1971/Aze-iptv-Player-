@@ -83,7 +83,7 @@ internal fun RowScope.BarTouch(icon: LineIcon, label: String, name: String, tint
         ) {
             IconDisc(icon, tint, 34.dp, focused = focused)
             Text(
-                label, color = Palette.Text, fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.Medium,
+                label, color = Palette.Text, fontSize = if (fill && LocalConfiguration.current.screenWidthDp < 420) 10.sp else 11.sp, letterSpacing = 0.sp, lineHeight = 13.sp, fontWeight = FontWeight.Medium,
                 maxLines = 1, overflow = TextOverflow.Ellipsis, softWrap = false, textAlign = TextAlign.Center,
             )
         }

@@ -435,7 +435,7 @@ private fun Chip(label: String, tint: androidx.compose.ui.graphics.Color, qa: St
             label, color = if (focused) Palette.OnFocus else Palette.TextSoft, fontSize = 13.sp, maxLines = 1,
             modifier = Modifier
                 .then(if (focused) Modifier.focusGlow(RoundedCornerShape(16.dp), tint) else Modifier.background(tint.copy(alpha = 0.12f), RoundedCornerShape(16.dp)))
-                .padding(horizontal = 12.dp, vertical = 6.dp),
+                .padding(horizontal = 12.dp, vertical = 6.dp + Device.touchPad / 2),
         )
     }
 }

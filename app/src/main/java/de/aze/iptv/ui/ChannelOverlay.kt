@@ -436,12 +436,13 @@ fun ChannelOverlay(
                             Text(group.sourceName, color = Palette.TextMuted, fontSize = 12.sp, maxLines = 1)
                         }
                     }
-                    if (Device.isTouch) { TouchHeadButton("▶") { switchGroup(+1) }; if (portraitList || fit.upright) { Spacer(Modifier.weight(1f)); CloseX(onClick = onClose) } }
+                    if (Device.isTouch) { TouchHeadButton("▶") { switchGroup(+1) } }
                     else GlyphText("▶", color = Palette.TextMuted, fontSize = 12.sp)
                     }
                     // eigener kleiner Baustein: beim Blättern wird nur diese Zahl neu gezeichnet, nicht der ganze Kopf
                     // (Handy hochkant: kein Platz – dort blieb vom Gruppennamen nur „Vi…“)
                     if (group.channels.isNotEmpty() && !portraitList && !(Device.isTouch && olCfg.screenWidthDp < 600)) ListPos({ listPos }, group.channels.size)
+                    if (portraitList || fit.upright) CloseX(onClick = onClose)
                 }
             }
             Spacer(Modifier.height(4.dp))

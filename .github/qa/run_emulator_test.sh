@@ -2899,9 +2899,10 @@ rundgang44() {
   local n="$1" f b
   adb shell wm size "$2"; adb shell wm density 160; sleep 2
   f=$(count "FIRST_FRAME")
-  adb shell am start -S -n $PKG/.MainActivity --es aze_test_device "$3" --ez aze_test_portrait true --ez aze_test_pin false --es aze_test_play_url "http://10.0.2.2:8090/ok.ts" >/dev/null
+  adb shell am start -S -n $PKG/.MainActivity --es aze_test_device "$3" --ez aze_test_portrait $4 --ez aze_test_pin false --es aze_test_play_url "http://10.0.2.2:8090/ok.ts" >/dev/null
   wait_for "FIRST_FRAME" $((f+1)) 60 >/dev/null || { fail "$n: Sender startet nicht"; return; }
   sleep 3; log "$n: Bildschirm $(scr)"
+  case "$n" in *quer*) is_landscape || fail "$n: Bildschirm ist nicht quer";; esac
   bar; shot "test44-$n-knopfleiste"
   for b in "☰ Sender" "⋯ Menü" "⚙ Einstellungen" "✕ Beenden" "▲" "▼"; do pos_visible "$b" || fail "$n: Knopf „$b“ nicht zu sehen"; done
   if open_list; then sleep 1; shot "test44-$n-senderliste"
@@ -2929,11 +2930,12 @@ rundgang44() {
     pos_visible "‹ Bereiche" && tap "‹ Bereiche"
     if open_pane "Listen bearbeiten"; then tap "TAB Live-TV"; sleep 1
       if tap "Senderliste bearbeiten öffnen"; then sleep 2; shot "test44-$n-bearbeiten"; tap "›" && { sleep 1; shot "test44-$n-bearbeiten-sender"; }
+        pos_visible "Fertig" || fail "$n: „Fertig“ nicht zu sehen"
         tap "Fertig" || fail "$n: Senderliste bearbeiten – „Fertig“ nicht antippbar"; fi; fi
   else fail "$n: „Einstellungen“ nicht antippbar"; fi
-  adb shell am start -S -n $PKG/.MainActivity --es aze_test_device "$3" --ez aze_test_portrait true --es aze_test_xtream "http://10.0.2.2:8090" --ez aze_test_vod true >/dev/null
+  adb shell am start -S -n $PKG/.MainActivity --es aze_test_device "$3" --ez aze_test_portrait $4 --es aze_test_xtream "http://10.0.2.2:8090" --ez aze_test_vod true >/dev/null
   sleep 9; shot "test44-$n-filme"
-  for b in "📺 Live-TV" "Filme" "Serien" "🔍 Film suchen" "Entdecken" "⚙ Einstellungen"; do pos_visible "$b" || log "$n: Filme – „$b“ nicht zu sehen"; done
+  for b in "📺 Live-TV" "Filme" "Serien" "🔍 Filme suchen" "Entdecken" "⚙ Einstellungen"; do pos_visible "$b" || log "$n: Filme – „$b“ nicht zu sehen"; done
   local kxy; kxy=$(qa | grep -F "POS K DE | Filme Action|" | tail -1 | awk -F'|' '{print $(NF-3), $(NF-2)}')
   qhas "POS V 1|" || { [ -n "$kxy" ] && adb shell input tap $kxy; sleep 4; }
   shot "test44-$n-cover"
@@ -2942,9 +2944,9 @@ rundgang44() {
   else fail "$n: Cover nicht antippbar"; fi
   alive || fail "$n: App nicht mehr da"
 }
-rundgang44 "klein-hoch" 360x640 phone
-rundgang44 "klein-quer" 640x360 phone
-rundgang44 "tablet-hoch" 800x1280 tablet
+rundgang44 "klein-hoch" 360x640 phone true
+rundgang44 "klein-quer" 360x640 phone false
+rundgang44 "tablet-hoch" 800x1280 tablet true
 note "Zu kleine Tippflächen" "$(qa | grep -o 'KLEIN .*' | sort | uniq -c | sort -rn | head -40)"
 adb shell am start -S -n $PKG/.MainActivity >/dev/null; sleep 3
 adb shell wm size reset; adb shell wm density reset

@@ -873,10 +873,10 @@ private fun Browse(
     // Tablet/Handy: Leiste oben zum Wechseln (auf dem Fernseher über ◀ im Seitenmenü)
     if (touchDevice) {
         Row(
-            Modifier.fillMaxWidth().background(Palette.PanelBrush).horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(if (rememberFit().slim) 4.dp else 8.dp), verticalAlignment = Alignment.CenterVertically,
+            Modifier.fillMaxWidth().background(Palette.PanelBrush).horizontalScroll(rememberScrollState()).padding(horizontal = if (rememberFit().slim) 4.dp else 8.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(if (rememberFit().slim) 0.dp else 8.dp), verticalAlignment = Alignment.CenterVertically,
         ) {
-            val slimBar = rememberFit().slim
+            val slimBar = rememberFit().w < 900
             if (slimBar) RoundTouch(LineIcon.TV, "📺 Live-TV", onClick = onExit) else TvButton("📺 Live-TV", onClick = onExit)
             TvButton("Filme", selected = !series, onClick = { query = null; onSwitch(false) })
             TvButton("Serien", selected = series, onClick = { query = null; onSwitch(true) })
@@ -1360,7 +1360,7 @@ private fun VodDiscoverRow(onClick: () -> Unit) {
             LineIconView(LineIcon.STAR, if (focused) Palette.OnFocus else Tints.Series, size = 16.dp, modifier = Modifier.padding(end = 8.dp))
             // immer einzeilig – in schmalen Leisten brach der Text sonst Buchstabe für Buchstabe um (Durchsicht 16.12.)
             Text("Entdecken", color = if (focused) Palette.OnFocus else Palette.TextSoft, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            Text("nach Themen", color = if (focused) Palette.OnFocus else Tints.Series, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
+            if (!rememberFit().let { it.upright && !it.slim }) Text("nach Themen", color = if (focused) Palette.OnFocus else Tints.Series, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
         }
     }
 }
@@ -1376,7 +1376,8 @@ private fun VodSortRow(mode: Int, onClick: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             LineIconView(LineIcon.SLIDERS, if (focused) Palette.OnFocus else Tints.Orange, size = 16.dp, modifier = Modifier.padding(end = 8.dp))
-            Text("Sortieren", color = if (focused) Palette.OnFocus else Palette.TextSoft, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            // Tablet hochkant: schmale Leiste – der Wert neben dem Symbol genügt („Sortie…“ war abgeschnitten)
+            if (!rememberFit().let { it.upright && !it.slim }) Text("Sortieren", color = if (focused) Palette.OnFocus else Palette.TextSoft, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             Text(de.aze.iptv.data.Similar.sortLabel(mode), color = if (focused) Palette.OnFocus else Tints.Orange, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false,
                 modifier = Modifier.qaPos("SORT_WERT ${de.aze.iptv.data.Similar.sortLabel(mode)}"))
         }
@@ -3417,12 +3418,12 @@ private fun VodPlayer(
                     .fillMaxWidth()
                     .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.85f))))
                     // Handy quer: weniger Rand oben, sonst deckt die Leiste zwei Drittel des Bildes ab
-                    .padding(start = 32.dp, end = 32.dp, top = if (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 480) 12.dp else 40.dp, bottom = 20.dp),
+                    .padding(start = if (rememberFit().slim) 16.dp else 32.dp, end = if (rememberFit().slim) 16.dp else 32.dp, top = if (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 480) 12.dp else 40.dp, bottom = 20.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(p.title, color = Palette.Text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                    VideoRes.info(videoSize, VideoRes.From.MEASURED)?.let { r ->
+                    if (!rememberFit().slim) VideoRes.info(videoSize, VideoRes.From.MEASURED)?.let { r ->
                         Spacer(Modifier.width(12.dp))
                         ResBadge(r.badge, qa = "VOD_RES")
                     }
@@ -3479,7 +3480,7 @@ private fun VodPlayer(
                         })
                     }
                     // Handy hochkant: umbrechen – alle Knöpfe zu sehen; sonst eine Zeile (seitlich wischbar)
-                    if (Device.isTouch && rememberFit().slim) androidx.compose.foundation.layout.FlowRow(
+                    if (rememberFit().upright) androidx.compose.foundation.layout.FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier.fillMaxWidth(),
                     ) { playerButtons() }

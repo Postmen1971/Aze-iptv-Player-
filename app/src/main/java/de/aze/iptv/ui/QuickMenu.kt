@@ -348,17 +348,27 @@ private fun BoxScope.QuickBar(c: QuickCtx) {
             .align(Alignment.BottomCenter)
             .fillMaxWidth()
             // hochkant bleibt das Bild oben frei; passt nicht alles darunter, scrollt das Menü
-            .then(if (touch) Modifier.heightIn(max = if (fit.upright) fit.h.dp - fit.videoH else fit.h.dp).verticalScroll(rememberScrollState()) else Modifier)
+            .then(if (touch) Modifier.heightIn(max = if (fit.upright) fit.h.dp - fit.videoH else fit.h.dp).verticalScroll(remember(c.moreOpen) { androidx.compose.foundation.ScrollState(0) }) else Modifier)
             // nach oben auslaufendes Dunkel, damit Schrift auf jedem Bild lesbar ist
             .background(Brush.verticalGradient(listOf(Color.Transparent, Palette.PanelDark.copy(alpha = 0.86f), Palette.PanelDark.copy(alpha = 0.95f))))
             .padding(start = side, end = side, top = if (touch && (fit.upright || fit.low)) 18.dp else 48.dp, bottom = 14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
+        // Handy: „Mehr …“ ersetzt die Kacheln (mit ‹ zurück) – darüber aufgeklappt schob es sie aus dem Bild
+        if (touch && (fit.slim || fit.low) && c.moreOpen && c.more.isNotEmpty()) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                RoundTouch(LineIcon.LEFT, "QM Mehr") { c.toggleMore() }
+                Text("Mehr …", color = Palette.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                CloseX(onClick = c.close)
+            }
+            MorePanel(c)
+            return@Column
+        }
         if (c.moreOpen && c.more.isNotEmpty()) MorePanel(c)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("Schnellmenü", color = Palette.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-            if (c.subtitle != null) Text(c.subtitle, color = Palette.TextSoft, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-            Box(Modifier.weight(1f))
+            if (c.subtitle != null) Text(c.subtitle, color = Palette.TextSoft, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = touch && fit.slim))
+            if (c.subtitle == null || !(touch && fit.slim)) Box(Modifier.weight(1f))
             if (c.moving != null) {
                 // beim Verschieben: Hinweis immer zeigen, am Tablet Knöpfe statt Pfeiltasten
                 GlyphText(
@@ -454,7 +464,7 @@ private fun QuickTile(
         Column(
             modifier = Modifier
                 .width(width)
-                .height(if (Device.isTouch && LocalConfiguration.current.screenHeightDp >= 480) 92.dp else 82.dp)
+                .height(if (Device.isTouch && LocalConfiguration.current.screenHeightDp >= 700) 92.dp else 80.dp + (if (Device.isTouch) 0.dp else 2.dp))
                 .graphicsLayer { val sc = if (focused) 1.06f else 1f; scaleX = sc; scaleY = sc }
                 .glowCard(tint, focused = focused, shape = shape, strength = if (open) 1.5f else 0.9f)
                 .movingFrame(moving, shape)
@@ -504,7 +514,7 @@ private fun ColumnScope.MorePanel(c: QuickCtx) {
     Column(
         modifier = Modifier
             .align(Alignment.End)
-            .then(if (Device.isTouch && LocalConfiguration.current.screenWidthDp < 600) Modifier.fillMaxWidth() else Modifier.width(300.dp))
+            .then(if (Device.isTouch && LocalConfiguration.current.screenWidthDp < 600) Modifier.fillMaxWidth() else if (Device.isTouch && LocalConfiguration.current.screenHeightDp < 480) Modifier.fillMaxWidth() else Modifier.width(300.dp))
             .keepTaps()
             .glowCard(Tints.Grey, shape = RoundedCornerShape(18.dp), strength = 1.1f)
             .padding(10.dp),

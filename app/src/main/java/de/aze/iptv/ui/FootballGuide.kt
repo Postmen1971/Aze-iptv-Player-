@@ -204,7 +204,7 @@ fun FootballGuide(
             Modifier
                 .glideIn()
                 .fillMaxHeight()
-                .fillMaxWidth(if (fit.upright && fit.slim) 1f else if (fit.upright) 0.9f else if (Device.isTouch && fit.w < 760) 0.8f else 0.64f)
+                .fillMaxWidth(if (fit.upright) 1f else if (Device.isTouch && fit.w < 760) 0.8f else 0.64f)
                 .padding(if (low) 5.dp else 10.dp)
                 .floatPanel(Tints.Green, alpha = 0.97f)
                 .padding(horizontal = if (low) 12.dp else 16.dp, vertical = if (low) 8.dp else 14.dp),
@@ -220,7 +220,7 @@ fun FootballGuide(
                 CloseX(onClick = onClose)
             }
             // flacher Bildschirm (Handy quer): Platz für die Spiele statt für die Bedienhilfe
-            if (!low) Text(Device.hint("OK = TV-Plan mit Vorschau · OK lang = Übersicht · Zurück schließt", "Spiel antippen = TV-Plan mit Vorschau · lange tippen = Übersicht · Zurück schließt"), color = Palette.TextMuted, fontSize = 13.sp)
+            if (!low) Text(Device.hint("OK = TV-Plan mit Vorschau · OK lang = Übersicht · Zurück schließt", "Spiel antippen = TV-Plan mit Vorschau · lange tippen = Übersicht"), color = Palette.TextMuted, fontSize = 13.sp)
             if (epg.channelCount == 0) {
                 Text(
                     "Hinweis: Noch keine Programmzeitschrift geladen – ohne sie können keine Sender gefunden werden.",

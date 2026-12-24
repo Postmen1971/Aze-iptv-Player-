@@ -1002,7 +1002,8 @@ internal fun PlaylistSection(app: PlaylistTarget, title: String = "Playlists") {
         var pass by remember { mutableStateOf("") }
 
         Text("Playlist hinzufügen", color = Palette.TextSoft, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        // Handy/Tablet hochkant: umbrechen – „Portal + MAC“ stand Buchstabe für Buchstabe untereinander
+        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             TvButton("M3U-Link", selected = mode == SourceType.M3U, onClick = { mode = SourceType.M3U })
             TvButton("Server + Login", selected = mode == SourceType.XTREAM, onClick = {
                 if (mode == SourceType.STALKER) user = ""

@@ -188,7 +188,7 @@ fun ListEditor(
                 TvButton("Umbenennen", onClick = { renaming = g.key })
                 TvButton("„${g.name.take(18)}“ zurücksetzen", onClick = { resetting = g.key })
             }
-            TvButton("Fertig", onClick = onClose)
+            if (!Device.isTouch || (!narrow && !fit.low)) TvButton("Fertig", onClick = onClose)
         }
         val titleText = title
         val title: @Composable () -> Unit = {
@@ -215,9 +215,14 @@ fun ListEditor(
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(titleText, color = Palette.Text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, modifier = Modifier.weight(1f))
                 Row(Modifier.weight(2.6f, fill = false).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) { buttons() }
+                if (Device.isTouch) TvButton("Fertig", primary = true, onClick = onClose)
             }
         } else if (narrow) {
-            title()
+            // „Fertig“ oben rechts immer zu sehen – in der wischbaren Reihe lag er am Handy außerhalb des Bildes
+            if (Device.isTouch) Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(Modifier.weight(1f)) { title() }
+                TvButton("Fertig", primary = true, onClick = onClose)
+            } else title()
             Row(
                 Modifier.padding(top = 6.dp).horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -433,7 +438,8 @@ private fun ManageRow(
             TvButton("✓", onClick = onMoveEnd)
         } else if (onOpen != null) {
             // nur zum Antippen (Tablet) – mit der Fernbedienung springt ▶ direkt in die Senderliste daneben
-            TvButton("›", modifier = Modifier.focusProperties { canFocus = false }, onClick = onOpen)
+            if (Device.isTouch) RoundTouch(LineIcon.RIGHT, "›", onClick = onOpen)
+            else TvButton("›", modifier = Modifier.focusProperties { canFocus = false }, onClick = onOpen)
         }
     }
 }
