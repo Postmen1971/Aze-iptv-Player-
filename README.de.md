@@ -191,7 +191,7 @@ OK lang (oder die grüne Taste) öffnet die Leiste unten – wahlweise als Seite
 | Zurück | Fenster schließen – eine Stufe zurück |
 
 Die Farbtasten lassen sich in den Einstellungen selbst belegen.
-**Handy und Tablet:** nach oben oder unten wischen schaltet um, einmal tippen zeigt die Knöpfe. Hoch- und Querformat.
+**Handy und Tablet:** nach oben oder unten wischen schaltet um, nach rechts öffnet die Senderliste, nach links zeigt die Infoleiste, einmal tippen zeigt die Knöpfe. Hoch- und Querformat.
 
 ---
 

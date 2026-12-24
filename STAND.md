@@ -639,3 +639,4 @@ Wünsche: Themensuche statt Titelsuche (Beschreibung, Genre, Schlagwörter, Syno
 - Überall ein rundes ✕ (nur Touch), Rand für den Kamera-Ausschnitt, kein Fernbedienungs-Rahmen beim Tippen (dafür gibt der Knopf nach).
 - Senderliste bearbeiten am Handy hochkant: Kategorien und Sender nacheinander, „Fertig“ oben rechts. Filme: Leiste mit Symbolen, Cover neben dem Titel, Player-Knöpfe umbrechen.
 - Test 44 = Rundgang auf 360×640 hoch/quer und Tablet hochkant. Workflow-Schalter `quick_only` = nur Kurztest und Bilder.
+- Live-TV mit dem Finger: nach links wischen = Infoleiste (Aziz 24.12.); Tippen blendet sie aus und zeigt die Knopfleiste.

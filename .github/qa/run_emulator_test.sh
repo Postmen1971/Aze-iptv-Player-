@@ -1142,6 +1142,10 @@ nz=$(count "ZAP_START")
 adb shell input swipe $((SW/2)) $((SH*3/4)) $((SW/2)) $((SH/4)) 200; sleep 0.3; shot "test14-handy-infoleiste"
 [ "$(count "ZAP_START")" -gt "$nz" ] || note "Handy Infoleiste" "Wischen hat nicht umgeschaltet – Foto evtl. ohne Infoleiste"
 sleep 5
+# nach links wischen = Infoleiste (Aziz 24.12.)
+ni=$(count "INFO_BAR an"); adb shell input swipe $((SW*3/4)) $((SH/2)) $((SW/4)) $((SH/2)) 250; sleep 1; shot "test14-handy-wischen-links"
+[ "$(count "INFO_BAR an")" -gt "$ni" ] || fail "Handy: nach links wischen zeigt die Infoleiste nicht"
+sleep 9
 bar; sleep 1; shot "test14-handy-knopfleiste"
 pos_visible "☰ Sender" || fail "Handy: Knopf „☰ Sender“ nicht zu sehen"
 pos_visible "✕ Beenden" || pos_visible "⚙ Einstellungen" || fail "Handy: Knopfleiste passt nicht auf den Bildschirm"
@@ -2905,6 +2909,9 @@ rundgang44() {
   wait_for "FIRST_FRAME" $((f+1)) 60 >/dev/null || { fail "$n: Sender startet nicht"; return; }
   sleep 3; log "$n: Bildschirm $(scr)"
   case "$n" in *quer*) is_landscape || fail "$n: Bildschirm ist nicht quer";; esac
+  b=$(count "INFO_BAR an"); f=$(scr); adb shell input swipe $(( ${f%x*} * 3 / 4 )) $(( ${f#*x} / 2 )) $(( ${f%x*} / 4 )) $(( ${f#*x} / 2 )) 250; sleep 1; shot "test44-$n-infoleiste"
+  [ "$(count "INFO_BAR an")" -gt "$b" ] || fail "$n: nach links wischen zeigt die Infoleiste nicht"
+  sleep 9
   bar; shot "test44-$n-knopfleiste"
   for b in "☰ Sender" "⋯ Menü" "⚙ Einstellungen" "✕ Beenden" "▲" "▼"; do pos_visible "$b" || fail "$n: Knopf „$b“ nicht zu sehen"; done
   if open_list; then sleep 1; shot "test44-$n-senderliste"

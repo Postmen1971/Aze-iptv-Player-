@@ -1410,7 +1410,7 @@ fun PlayerScreen(
                     // Nur wenn kein Fenster offen ist – sonst würde ein Tipp daneben ein zweites Fenster öffnen
                     onTap = {
                         if (!overlay && !quickMenu && !search && !football && !teletext && matchZap == null && tool == 0) {
-                            if (touchDevice) { touchBar = !touchBar; touchTick++ } else overlay = true
+                            if (touchDevice) { touchBar = !touchBar; touchTick++; infoForced = false } else overlay = true
                         }
                     },
                     onDoubleTap = { if (!overlay && !quickMenu && !search && !football && !teletext && matchZap == null && tool == 0) app.playPrevious() },
@@ -1418,7 +1418,7 @@ fun PlayerScreen(
                 )
             }
             .pointerInput(Unit) {
-                // Wischen: hoch = nächster Sender, runter = vorheriger, nach rechts = Senderliste
+                // Wischen: hoch = nächster Sender, runter = vorheriger, nach rechts = Senderliste, nach links = Infoleiste (Aziz 24.12.)
                 var dx = 0f
                 var dy = 0f
                 detectDragGestures(
@@ -1431,6 +1431,10 @@ fun PlayerScreen(
                                 kotlin.math.abs(dy) > kotlin.math.abs(dx) && dy < -limit -> app.step(+1)
                                 kotlin.math.abs(dy) > kotlin.math.abs(dx) && dy > limit -> app.step(-1)
                                 kotlin.math.abs(dx) > kotlin.math.abs(dy) && dx > limit -> overlay = true
+                                kotlin.math.abs(dx) > kotlin.math.abs(dy) && dx < -limit -> {
+                                    // steht sie schon, bleibt sie einfach wieder die volle Zeit
+                                    touchBar = false; infoForced = true; infoTick++; qaLog("INFO_BAR an")
+                                }
                             }
                         }
                     },
@@ -1708,7 +1712,7 @@ fun PlayerScreen(
                 }
                 // Handy quer: der Hinweis deckte zu viel Bild ab
                 if (!fit.low) GlyphText(
-                    "Wischen ▲▼ = Sender wechseln · nach rechts = Senderliste · doppelt tippen = letzter Sender", color = Palette.TextMuted, fontSize = 11.sp,
+                    "Wischen ▲▼ = Sender wechseln · nach rechts = Senderliste · nach links = Infoleiste · doppelt tippen = letzter Sender", color = Palette.TextMuted, fontSize = 11.sp,
                     modifier = Modifier.padding(horizontal = 6.dp).widthIn(max = 420.dp),
                 )
             }
