@@ -350,7 +350,7 @@ private fun BoxScope.QuickBar(c: QuickCtx) {
             // hochkant bleibt das Bild oben frei; passt nicht alles darunter, scrollt das Menü
             .then(if (touch) Modifier.heightIn(max = if (fit.upright) fit.h.dp - fit.videoH else fit.h.dp).verticalScroll(remember(c.moreOpen) { androidx.compose.foundation.ScrollState(0) }) else Modifier)
             // nach oben auslaufendes Dunkel, damit Schrift auf jedem Bild lesbar ist
-            .background(Brush.verticalGradient(listOf(Color.Transparent, Palette.PanelDark.copy(alpha = 0.86f), Palette.PanelDark.copy(alpha = 0.95f))))
+            .background(Brush.verticalGradient(listOf(if (touch && fit.low) Palette.PanelDark.copy(alpha = 0.82f) else Color.Transparent, Palette.PanelDark.copy(alpha = 0.86f), Palette.PanelDark.copy(alpha = 0.95f))))
             .padding(start = side, end = side, top = if (touch && (fit.upright || fit.low)) 18.dp else 48.dp, bottom = 14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -392,9 +392,12 @@ private fun BoxScope.QuickBar(c: QuickCtx) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val oneRow = if (count > 0) (maxWidth - gap * (count - 1)) / count else maxWidth
             // Handy/Tablet: Raster über die ganze Breite – so viele Kacheln je Reihe, wie gut lesbar passen
-            val least = if (fit.low) 80.dp else 98.dp
-            val cols = if (count > 0) ((maxWidth + gap) / (least + gap)).toInt().coerceIn(3, maxOf(3, count)) else 1
-            val tileW = if (touch) ((maxWidth - gap * (cols - 1)) / cols - 0.5.dp).coerceAtMost(150.dp) else oneRow.coerceIn(84.dp, 108.dp)
+            val least = if (fit.low) 76.dp else 98.dp
+            val cols = if (count > 0) ((maxWidth + gap) / (least + gap)).toInt().coerceIn(3, maxOf(3, count)).let { n ->
+                // eine einzelne Kachel in der letzten Reihe sieht verloren aus: lieber gleichmäßig auf zwei Reihen
+                if (n > 3 && count % n == 1) maxOf(3, (count + 1) / 2) else n
+            } else 1
+            val tileW = if (touch) ((maxWidth - gap * (cols - 1)) / cols - 0.5.dp).coerceAtMost(200.dp) else oneRow.coerceIn(84.dp, 108.dp)
             // bleibt „Mehr …“ allein in der letzten Reihe, füllt es sie aus
             val moreW = if (touch && count % cols == 1) (tileW * cols + gap * (cols - 1)) else tileW
             val tiles: @Composable () -> Unit = {

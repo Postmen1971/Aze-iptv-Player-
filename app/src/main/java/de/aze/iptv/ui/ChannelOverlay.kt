@@ -441,8 +441,8 @@ fun ChannelOverlay(
                     }
                     // eigener kleiner Baustein: beim Blättern wird nur diese Zahl neu gezeichnet, nicht der ganze Kopf
                     // (Handy hochkant: kein Platz – dort blieb vom Gruppennamen nur „Vi…“)
-                    if (group.channels.isNotEmpty() && !portraitList && !(Device.isTouch && olCfg.screenWidthDp < 600)) ListPos({ listPos }, group.channels.size)
-                    if (portraitList || fit.upright) CloseX(onClick = onClose)
+                    if (group.channels.isNotEmpty() && !portraitList && !(Device.isTouch && (olCfg.screenWidthDp < 600 || !fit.upright))) ListPos({ listPos }, group.channels.size)
+                    CloseX(onClick = onClose)
                 }
             }
             Spacer(Modifier.height(4.dp))

@@ -2937,7 +2937,8 @@ rundgang44() {
   sleep 9; shot "test44-$n-filme"
   for b in "📺 Live-TV" "Filme" "Serien" "🔍 Filme suchen" "Entdecken" "⚙ Einstellungen"; do pos_visible "$b" || log "$n: Filme – „$b“ nicht zu sehen"; done
   local kxy; kxy=$(qa | grep -F "POS K DE | Filme Action|" | tail -1 | awk -F'|' '{print $(NF-3), $(NF-2)}')
-  qhas "POS V 1|" || { [ -n "$kxy" ] && adb shell input tap $kxy; sleep 4; }
+  # nur die letzte Meldung zählt (frühere Tests hatten auch schon Cover offen)
+  { [ "$n" != "klein-hoch" ] && qhas "POS V 1|"; } || { [ -n "$kxy" ] && adb shell input tap $kxy; sleep 4; }
   shot "test44-$n-cover"
   if tap "V 1"; then sleep 4; shot "test44-$n-film"
     if tap "Abspielen" || tap "Von vorn"; then sleep 7; adb shell input tap $(( $(scr | cut -dx -f1) / 2 )) $(( $(scr | cut -dx -f2) / 3 )); sleep 1; shot "test44-$n-player"; else fail "$n: „Abspielen“ nicht antippbar"; fi

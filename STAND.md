@@ -632,3 +632,10 @@ Wünsche: Themensuche statt Titelsuche (Beschreibung, Genre, Schlagwörter, Syno
 - 23.12. abends (Aziz: „immer an der gleichen Stelle landen“, „jedes Menü, Pop-up, Fenster stimmig“): `FocusRescue` merkt sich die zuletzt markierten Knöpfe (`FocusSpot`), `ReturnFocus` gibt sie nach einer Seite darüber zurück, `FocusArea` hält die Markierung auf der Seite, wenn der Knopf verschwindet. Einstellungen: Unterseiten liegen darüber (`SettingsCover`, nichts wird abgebaut), ◀ = gewählter Bereich, ▶ = derselbe Knopf, Zurück = erst Bereich, dann hinaus. Senderliste: gleiche Gruppe nach Sortieren/Ausblenden, gleicher Sender nach Gruppen und zurück. Look: heller Rahmen = nur markiert, „gewählt“ gefüllt mit zartem Rand; Zeilen 14 dp, Flächen/Fenster 24 dp; linke Leiste der Einstellungen und Kategorien der Filme schweben (`floatPanel`); Fenster gehen gleich auf (`popIn`). Listen-Schlüssel ohne Doppelte. Test 42.
 
 - 24.12. (Aziz: „soll im Hintergrund nicht der TV-Sender weiterlaufen“): In Einstellungen/PIN (`covered`) und Entdecken (`discover`) wird der Sender angehalten (`parked`: Media3 stop, VLC/YouTube weg, Wächter ruhen), beim Zurückkommen neu gestartet (LIVE_PAUSE/LIVE_WEITER). In Filmen/Serien (samt Suche dort) lief schon vorher kein Sender. „Sender suchen“, Listen und Schnellmenü: Bild läuft weiter. Test 43.
+
+### 24.12.2026 – Handy und Tablet überarbeitet
+- Eine Stelle für Bildschirmgrößen: `ui/Touch.kt` (`rememberFit()`: slim < 600 dp, low < 480 dp, upright = hochkant; `CloseX`, `RoundTouch`, `BarTouch`).
+- Hochkant: Bild oben (16:9), Senderliste / Sendersuche / Schnellmenü / TV-Plan darunter über die ganze Breite; aufs Bild tippen schließt. Knopfleiste unten mit Symbolen.
+- Überall ein rundes ✕ (nur Touch), Rand für den Kamera-Ausschnitt, kein Fernbedienungs-Rahmen beim Tippen (dafür gibt der Knopf nach).
+- Senderliste bearbeiten am Handy hochkant: Kategorien und Sender nacheinander, „Fertig“ oben rechts. Filme: Leiste mit Symbolen, Cover neben dem Titel, Player-Knöpfe umbrechen.
+- Test 44 = Rundgang auf 360×640 hoch/quer und Tablet hochkant. Workflow-Schalter `quick_only` = nur Kurztest und Bilder.

@@ -3412,18 +3412,22 @@ private fun VodPlayer(
         }
 
         if ((showUi || target != null || !isPlaying) && !nextHint) {
+            // nur Handy: hochkant ohne die Angaben zum Bild (Titel braucht den Platz), wenig Rand
+            val pf = rememberFit()
+            val tight = Device.isTouch && pf.slim
+            val edge = if (Device.isTouch && (pf.slim || pf.low)) 16.dp else 32.dp
             Column(
                 Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
                     .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.85f))))
                     // Handy quer: weniger Rand oben, sonst deckt die Leiste zwei Drittel des Bildes ab
-                    .padding(start = if (rememberFit().slim) 16.dp else 32.dp, end = if (rememberFit().slim) 16.dp else 32.dp, top = if (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 480) 12.dp else 40.dp, bottom = 20.dp),
+                    .padding(start = edge, end = edge, top = if (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 480) 12.dp else 40.dp, bottom = 20.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(p.title, color = Palette.Text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                    if (!rememberFit().slim) VideoRes.info(videoSize, VideoRes.From.MEASURED)?.let { r ->
+                    if (!tight) VideoRes.info(videoSize, VideoRes.From.MEASURED)?.let { r ->
                         Spacer(Modifier.width(12.dp))
                         ResBadge(r.badge, qa = "VOD_RES")
                     }
@@ -3432,7 +3436,7 @@ private fun VodPlayer(
                     // Aziz 11.12. (Foto): rechts kleine Angaben zu Bild und Ton – Größe, Bilder/s, Ton
                     val tvv = tracksVersion
                     val info = remember(tvv, videoSize) { streamInfo(player) }
-                    if (!rememberFit().slim) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.qaPos("VOD_INFO ${info.joinToString(" ")}")) {
+                    if (!tight) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.qaPos("VOD_INFO ${info.joinToString(" ")}")) {
                         info.forEach { ResBadge(it, height = 24.dp) }
                     }
                 }
@@ -3485,7 +3489,7 @@ private fun VodPlayer(
                         modifier = Modifier.fillMaxWidth(),
                     ) { playerButtons() }
                     else Row(
-                        horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(if (Device.isTouch && pf.low) 6.dp else 10.dp), verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()),
                     ) { playerButtons() }
                     GlyphText(

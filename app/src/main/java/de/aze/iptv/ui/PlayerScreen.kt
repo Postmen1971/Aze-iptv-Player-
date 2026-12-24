@@ -1688,7 +1688,7 @@ fun PlayerScreen(
             Column(
                 Modifier.align(if (up) Alignment.BottomCenter else Alignment.TopEnd).padding(10.dp)
                     .then(if (up) Modifier.fillMaxWidth().widthIn(max = 560.dp) else Modifier)
-                    .floatPanel(alpha = 0.90f).padding(horizontal = 8.dp, vertical = 8.dp),
+                    .floatPanel(alpha = 0.90f).padding(horizontal = if (fit.slim) 4.dp else 8.dp, vertical = 8.dp),
                 horizontalAlignment = if (up) Alignment.CenterHorizontally else Alignment.End,
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
@@ -1706,7 +1706,8 @@ fun PlayerScreen(
                     BarTouch(LineIcon.SETTINGS, "Einstellungen", "⚙ Einstellungen", Tints.Grey, up) { touchBar = false; onOpenSettings() }
                     BarTouch(LineIcon.EXIT, "Beenden", "✕ Beenden", Palette.Error, up) { activity?.finish() }
                 }
-                GlyphText(
+                // Handy quer: der Hinweis deckte zu viel Bild ab
+                if (!fit.low) GlyphText(
                     "Wischen ▲▼ = Sender wechseln · nach rechts = Senderliste · doppelt tippen = letzter Sender", color = Palette.TextMuted, fontSize = 11.sp,
                     modifier = Modifier.padding(horizontal = 6.dp).widthIn(max = 420.dp),
                 )

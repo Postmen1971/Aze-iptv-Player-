@@ -78,7 +78,7 @@ internal fun RowScope.BarTouch(icon: LineIcon, label: String, name: String, tint
         Column(
             Modifier.then(if (fill) Modifier.fillMaxWidth() else Modifier).heightIn(min = 62.dp)
                 .then(if (focused) Modifier.focusGlow(RoundedCornerShape(14.dp), tint) else Modifier)
-                .padding(horizontal = if (fill) 2.dp else 10.dp, vertical = 5.dp),
+                .padding(horizontal = if (fill) 0.dp else 10.dp, vertical = 5.dp),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             IconDisc(icon, tint, 34.dp, focused = focused)
