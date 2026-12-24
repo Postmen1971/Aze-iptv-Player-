@@ -1,5 +1,6 @@
 package de.aze.iptv.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.layout.widthIn
 import android.view.KeyEvent as AndroidKeyEvent
@@ -1630,7 +1631,11 @@ fun PlayerScreen(
         // Infoleiste unten beim Umschalten (Einstellung „Infoleiste unten“)
         if (((app.nameDisplay == 3 && zapInfo) || infoForced) && cur != null && !overlay && !quickMenu && !search && !teletext && !football && matchZap == null && tool == 0) {
             val vf = player.videoFormat
-            ZapBar(app, cur, vf?.let { f -> if (f.height > 0) "${f.height}p" else null }, Modifier.align(Alignment.BottomCenter), audio = audioLabel(player.audioFormat))
+            // Handy/Tablet (Aziz 24.12.): Tipp auf die Leiste öffnet die Beschreibung, wie OK am Fernseher
+            val openInfo = if (!touchDevice) Modifier else Modifier.qaPos("INFO_LEISTE").clickable(
+                interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null,
+            ) { progInfo = true; infoForced = false; qaLog("SENDUNG_INFO auf") }
+            ZapBar(app, cur, vf?.let { f -> if (f.height > 0) "${f.height}p" else null }, Modifier.align(Alignment.BottomCenter).then(openInfo), audio = audioLabel(player.audioFormat))
         }
         if (corner != null) {
             Box(

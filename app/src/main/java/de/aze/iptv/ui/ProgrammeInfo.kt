@@ -3,6 +3,8 @@ package de.aze.iptv.ui
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -77,6 +79,16 @@ internal fun ProgrammeInfo(app: AppController, cur: NumberedChannel, onClose: ()
                     .heightIn(max = (cfg.screenHeightDp - 32).dp)
                     .popIn()
                     .windowCard(Tints.Orange)
+                    // Handy/Tablet (Aziz 24.12.): nach links wischen = nächste Sendung, nach rechts = vorige
+                    .then(
+                        if (!Device.isTouch) Modifier else Modifier.pointerInput(cur.channel.key) {
+                            var dx = 0f
+                            detectHorizontalDragGestures(
+                                onDragStart = { dx = 0f },
+                                onDragEnd = { if (dx < -48.dp.toPx()) step(1) else if (dx > 48.dp.toPx()) step(-1) },
+                            ) { change, amount -> dx += amount; change.consume() }
+                        },
+                    )
                     .padding(if (cfg.screenWidthDp < 600 || cfg.screenHeightDp < 480) 16.dp else 24.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {

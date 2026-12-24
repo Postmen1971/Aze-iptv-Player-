@@ -2460,6 +2460,23 @@ if [ "$(count "mit Beschreibung")" -gt "$nm" ]; then
 fi
 adb shell input keyevent KEYCODE_BACK; sleep 1.5
 [ "$(count "SENDUNG_INFO zu")" -gt "$nz" ] || fail "Sendungs-Info: Zurück schließt nicht"
+# Handy (Aziz 24.12.): nach links wischen = Infoleiste, antippen = Beschreibung, darin wischen = andere Sendung
+f=$(count "FIRST_FRAME")
+adb shell am start -S -n $PKG/.MainActivity --es aze_test_device phone --ez aze_test_portrait true --es aze_test_playlist "http://10.0.2.2:8090/epg.m3u" --es aze_test_play_url "http://10.0.2.2:8090/ok.ts?e=1" >/dev/null
+wait_for "FIRST_FRAME" $((f+1)) 60 >/dev/null; sleep 9
+WH=$(scr); SW=${WH%x*}; SH=${WH#*x}
+ni=$(count "SENDUNG_INFO auf"); nz=$(count "SENDUNG_INFO zu"); nb=$(count "INFO_BAR an")
+links34() { adb shell input swipe $((SW*3/4)) $((SH/2)) $((SW/4)) $((SH/2)) 250; }
+links34; sleep 1; shot "test34-handy-infoleiste"
+[ "$(count "INFO_BAR an")" -gt "$nb" ] || fail "Handy: nach links wischen zeigt die Infoleiste nicht"
+tap "INFO_LEISTE"; sleep 2; shot "test34-handy-beschreibung"
+if [ "$(count "SENDUNG_INFO auf")" -gt "$ni" ]; then
+  links34; sleep 2; shot "test34-handy-naechste"
+  qa | grep -o 'SENDUNG_INFO .*' | tail -1 | grep -q "Nachrichten" || fail "Handy: in der Beschreibung nach links wischen zeigt nicht die nächste Sendung ($(qa | grep -o 'SENDUNG_INFO .*' | tail -1))"
+  adb shell input swipe $((SW/4)) $((SH/2)) $((SW*3/4)) $((SH/2)) 250; sleep 2
+  qa | grep -o 'SENDUNG_INFO .*' | tail -1 | grep -q "Testfilm am Abend" || fail "Handy: nach rechts wischen führt nicht zur vorigen Sendung zurück ($(qa | grep -o 'SENDUNG_INFO .*' | tail -1))"
+  tap "Schließen"; sleep 1; [ "$(count "SENDUNG_INFO zu")" -gt "$nz" ] || fail "Handy: Beschreibung schließt nicht mit ✕"
+else fail "Handy: Infoleiste antippen öffnet die Beschreibung nicht"; fi
 adb shell wm size reset; adb shell wm density reset
 alive || fail "Test 34: App nicht mehr da"
 hang_check "Sendungs-Info" "$T34"
