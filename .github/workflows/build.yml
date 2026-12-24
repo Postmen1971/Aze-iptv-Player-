@@ -23,6 +23,10 @@ on:
         description: "Kurztest zuerst: nur diese Tests (z. B. \"31 38\"), großer Lauf nur wenn sie bestehen"
         type: string
         default: ""
+      quick_only:
+        description: "Nur Kurztest und Bilder, danach Schluss (kein großer Lauf, keine Veröffentlichung – der Lauf endet rot)"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -233,7 +237,7 @@ jobs:
           ram-size: 2048M
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
-          script: bash .github/qa/run_quick.sh "${{ inputs.first_tests }}" qa/aze-qa-x86_64.apk qa-out/kurztest && bash .github/qa/run_emulator_test.sh qa/aze-qa-x86_64.apk qa-out && bash .github/qa/update_test.sh alt/alt.apk neu/Aze-IPTV-Player-x86_64.apk qa-out
+          script: bash .github/qa/run_quick.sh "${{ inputs.first_tests }}" qa/aze-qa-x86_64.apk qa-out/kurztest && [ "${{ inputs.quick_only }}" != "true" ] && bash .github/qa/run_emulator_test.sh qa/aze-qa-x86_64.apk qa-out && bash .github/qa/update_test.sh alt/alt.apk neu/Aze-IPTV-Player-x86_64.apk qa-out
 
       - name: Test-Bilder in Release „qa-bilder“ (zum Ansehen ohne Anmeldung)
         if: always()
