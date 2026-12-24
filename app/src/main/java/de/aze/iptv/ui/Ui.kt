@@ -514,7 +514,10 @@ fun Modifier.qaPos(name: String?): Modifier {
         // Fenster-Versatz dazu (Dialoge liegen in einem eigenen Fenster)
         val off = IntArray(2).also { view.getLocationOnScreen(it) }
         val p = c.positionInWindow(); val vis = c.boundsInWindow()
-        val line = "POS $name|${(off[0] + p.x + c.size.width / 2).toInt()}|${(off[1] + p.y + c.size.height / 2).toInt()}|${minOf(vis.height, vis.width).toInt()}|${vis.width.toInt()}"
+        // Nur ein Rand schaut noch aus der Liste: die Mitte läge außerhalb und ein Tipp ginge ins Leere → Mitte des sichtbaren Teils
+        val mid = androidx.compose.ui.geometry.Offset(p.x + c.size.width / 2, p.y + c.size.height / 2)
+        val at = if (vis.height >= 10f && vis.width >= 10f && !vis.contains(mid)) vis.center else mid
+        val line = "POS $name|${(off[0] + at.x).toInt()}|${(off[1] + at.y).toInt()}|${minOf(vis.height, vis.width).toInt()}|${vis.width.toInt()}"
         if (line != last) { last = line; qaLog(line) }
     }
 }
