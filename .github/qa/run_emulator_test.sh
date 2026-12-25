@@ -2979,8 +2979,9 @@ rundgang44() {
     # Zurück nur, solange die Tastatur offen ist – sonst schließt es schon die Suche
     adb shell dumpsys input_method | grep -q "mInputShown=true" && { adb shell input keyevent KEYCODE_BACK; sleep 1.5; }
     shot "test44-$n-suche"; zu44 "$n" "Sender suchen"; fi
-  bar; if tap "⚽ Heute"; then sleep 7; shot "test44-$n-fussball"
-    if qhas "POS F 0"; then tap "F 0"; sleep 3; shot "test44-$n-tvplan"; tap "Zurück" || tap "Schließen" || adb shell input keyevent KEYCODE_BACK; sleep 1; fi
+  # an spielfreien Tagen (Weihnachten) gibt es keine Zeile „F 0“ – alte Meldungen aus früheren Tests zählen nicht
+  bar; nf0=$(count "POS F 0|"); if tap "⚽ Heute"; then sleep 7; shot "test44-$n-fussball"
+    if [ "$(count "POS F 0|")" -gt "$nf0" ]; then tap "F 0"; sleep 3; shot "test44-$n-tvplan"; tap "Zurück" || tap "Schließen" || adb shell input keyevent KEYCODE_BACK; sleep 1; fi
     zu44 "$n" "Fußball heute"
   else fail "$n: „Heute“ nicht antippbar"; fi
   if menue44 "$n" && tap "QM Entdecken"; then sleep 2; adb shell input keyevent KEYCODE_BACK; sleep 1; qa | grep -E "DISCOVERY (auf|zu)" | tail -1 | grep -q "auf" && { shot "test44-$n-entdecken"; zu44 "$n" "Entdecken"; }; fi

@@ -412,7 +412,8 @@ private fun MatchPopup(
                 if (similar.isNotEmpty()) {
                     Text("Bei liveonsat gefunden (Name passt nicht genau): " + similar.joinToString(" · "), color = Palette.TextMuted, fontSize = 12.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
                 }
-                TvButton("Schließen", modifier = Modifier.focusRequester(first), onClick = onClose)
+                // Handy/Tablet hat oben schon das ✕
+                if (!Device.isTouch) TvButton("Schließen", modifier = Modifier.focusRequester(first), onClick = onClose)
             } else {
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     // liveonsat-Liste selbst durchgehen: Sender mit Vorschau ausprobieren (▲ von oben erreichbar)
