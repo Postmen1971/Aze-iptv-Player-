@@ -158,8 +158,9 @@ fun DiscoverScreen(app: AppController, onOpenRef: (de.aze.iptv.data.VodRef) -> U
                 runCatching { field.requestFocus() }
             }
         }
-        app.startEnricher()
         entries = Discovery.index(app) { progress = it }
+        // erst danach: sonst lesen beide gleichzeitig alle Film-Listen ein (doppelter Speicher)
+        app.startEnricher()
     }
     // suchen, sobald man kurz nicht tippt (oder mit „Suchen“ auf der Tastatur)
     LaunchedEffect(query) { delay(600); asked = query.trim() }

@@ -107,13 +107,15 @@ object TmdbMeta {
     }
 
     /** Alle gespeicherten Daten lesen (nur für den Entdecken-Index, danach wieder vergessen) */
-    fun readAll(): Map<String, Meta> {
+    fun readAll(want: (String) -> Boolean = { true }): Map<String, Meta> {
         val f = file ?: return emptyMap()
         if (!f.exists()) return emptyMap()
         val out = HashMap<String, Meta>()
         runCatching {
             f.bufferedReader().useLines { lines ->
                 lines.forEach { l ->
+                    val t = l.indexOf('\t')
+                    if (t <= 0 || !want(l.substring(0, t))) return@forEach
                     val p = l.split('\t')
                     if (p.size >= 5 && p[1] == "1") out[p[0]] = Meta(p[2], p[3], p[4])
                 }

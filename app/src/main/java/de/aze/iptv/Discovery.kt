@@ -90,10 +90,16 @@ object Discovery {
         cache?.let { (k, v) -> if (k.size == key.size && k.indices.all { k[it] === key[it] || k[it] == key[it] }) return v }
         building = true
         val t0 = android.os.SystemClock.elapsedRealtime()
+        val free = de.aze.iptv.data.Ram.free()
+        // Aziz 25.12. (Shield): 2 s nach dem Öffnen von „Entdecken“ hat Android die App beendet (Signal 9, vermutlich Speicher
+        // knapp). Ist wenig frei: Bilder und Film-Listen vorher freigeben, mit weniger Kernen einlesen (kleinere Spitze).
+        val tight = de.aze.iptv.data.Ram.tight()
+        de.aze.iptv.ui.qaLog("ENTDECKEN_SPEICHER frei $free MB${if (tight) " – knapp" else ""}")
+        if (tight) de.aze.iptv.data.Ram.makeRoom()
         try {
             val out = ArrayList<Entry>()
             withContext(Dispatchers.Default) { out += tvEntries(app, progress) }
-            out += vodEntries(app, progress)
+            out += vodEntries(app, progress, tight)
             cache = key to out
             de.aze.iptv.ui.qaLog("DISCOVERY_ZEIT ${android.os.SystemClock.elapsedRealtime() - t0} ms")
             de.aze.iptv.ui.qaLog("DISCOVERY_INDEX ${out.size} (TV ${out.count { it.kind == TV }}, Filme ${out.count { it.kind == FILM }}, Serien ${out.count { it.kind == SERIE }})")
@@ -139,13 +145,12 @@ object Discovery {
         return out
     }
 
-    private suspend fun vodEntries(app: AppController, progress: (String) -> Unit): List<Entry> {
+    private suspend fun vodEntries(app: AppController, progress: (String) -> Unit, tight: Boolean): List<Entry> {
         val out = ArrayList<Entry>()
         val dedupe = HashSet<String>()
         val catFp = HashMap<String, Map<String, Float>>()
         // Stufe 2: Beschreibung/Genres/Schlagwörter von TMDB (soweit schon geholt) – nur für den Aufbau gelesen
         progress("Beschreibungen … 5 %")
-        val metas = withContext(Dispatchers.IO) { de.aze.iptv.data.TmdbMeta.readAll() }
         val parts = (app.vodSources.size * 2).coerceAtLeast(1)
         var part = 0
         // Gesamt-Fortschritt: Fernsehen 0–5 %, Beschreibungen 5–10 %, dann Filme/Serien je Playlist bis 100 %
@@ -160,7 +165,7 @@ object Discovery {
                 .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrDefault(emptyList())
             val label = if (series) "Serien aus ${src.name}" else "Filme aus ${src.name}"
             // Aziz 22.12.: auf mehreren Prozessorkernen gleichzeitig einlesen (einer bleibt frei für die Bedienung)
-            val cores = (Runtime.getRuntime().availableProcessors() - 1).coerceIn(1, 4)
+            val cores = (Runtime.getRuntime().availableProcessors() - 1).coerceIn(1, if (tight) 2 else 4)
             val kind = if (series) "s|" else "m|"
             class Pre(val v: de.aze.iptv.data.VodItem, val title: String, val year: String?, val key: String)
             val visible = items.filter { v -> v.cat == null || !app.isVodHidden(src.id, series, v.cat) }
@@ -182,6 +187,9 @@ object Discovery {
                 // gleicher Titel in mehreren Playlists: einmal zeigen (die erste Playlist)
                 val fresh = pre.filter { dedupe.add(it.key) }
                 for (cn in fresh.mapNotNull { p -> p.v.cat?.let { catName[it] } }.distinct()) if (cn.isNotBlank()) catFp.getOrPut(cn) { Topics.analyze("", cn) }
+                // nur die Beschreibungen dieses Teils in den Speicher holen (vorher alle auf einmal)
+                val need = HashSet<String>(fresh.size * 2).apply { fresh.forEach { add(it.key) } }
+                val metas = withContext(Dispatchers.IO) { de.aze.iptv.data.TmdbMeta.readAll { it in need } }
                 out += fresh.chunked(500).map { chunk ->
                     async {
                         ensureActive()
@@ -211,6 +219,8 @@ object Discovery {
                 }.awaitAll().flatten()
             }
             coroutineContext.ensureActive()
+            // knapp: die rohe Liste dieses Teils gleich wieder loslassen (liegt als Kopie auf dem Gerät)
+            if (tight) de.aze.iptv.data.XtreamVod.trimMemory()
             part++
         }
         return out

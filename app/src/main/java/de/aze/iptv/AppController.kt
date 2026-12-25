@@ -861,7 +861,32 @@ class AppController(context: Context, outerScope: CoroutineScope) : de.aze.iptv.
         de.aze.iptv.ui.qaLog("VERLAUF_ENTFERNT ${gone.first().name}")
     }
 
+    /** zuletzt gelöschte Einträge für „Rückgängig“ (Aziz 25.12.) – nur im Speicher: gelöscht soll auf dem Gerät auch weg sein */
+    var historyUndo by mutableStateOf<List<de.aze.iptv.data.VodRef>>(emptyList())
+        private set
+
+    /** „Alles löschen“ auf der Seite „Zuletzt gesehen“: nur Filme bzw. nur Serien dieser Playlist (was dort zu sehen ist) */
+    fun clearHistory(sourceId: String, series: Boolean) {
+        val gone = historyFor(sourceId, series)
+        if (gone.isEmpty()) return
+        historyUndo = gone
+        vodHistory = vodHistory - gone.toSet()
+        store.vodHistory = de.aze.iptv.data.VodLibrary.watchToJson(vodHistory)
+        de.aze.iptv.ui.qaLog("VERLAUF_ALLES_WEG ${gone.size}")
+    }
+
+    fun canUndoHistory(sourceId: String, series: Boolean) = historyUndo.any { it.sourceId == sourceId && it.series == series }
+
+    fun undoHistory() {
+        val back = historyUndo
+        historyUndo = emptyList()
+        vodHistory = (vodHistory + back).distinctBy { Triple(it.sourceId, it.series, it.id) }.take(de.aze.iptv.data.VodLibrary.MAX_HISTORY)
+        store.vodHistory = de.aze.iptv.data.VodLibrary.watchToJson(vodHistory)
+        de.aze.iptv.ui.qaLog("VERLAUF_ZURUECK ${back.size}")
+    }
+
     fun clearHistory() {
+        historyUndo = emptyList()
         vodHistory = emptyList()
         store.vodHistory = "[]"
         de.aze.iptv.ui.qaLog("VERLAUF_GELEERT")

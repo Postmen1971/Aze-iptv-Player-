@@ -912,10 +912,35 @@ private fun Browse(
             val focusedIdx = remember(selCat?.id, q) { mutableIntStateOf(restore.coerceAtLeast(0)) }
             // Fernseher: steht die Markierung schon in den Covern? (dann beim Neuladen derselben Liste nicht springen)
             var gridHasFocus by remember { mutableStateOf(false) }
+            // „Zuletzt gesehen“ (Aziz 25.12.): alles auf einmal löschen, danach „Rückgängig“
+            val histPage = q == null && selCat?.id == CAT_HISTORY
+            val histUndo = histPage && app.canUndoHistory(sourceId, series)
+            val clearFocus = remember { FocusRequester() }
+            var askClear by remember { mutableStateOf(false) }
+            val clearAll: @Composable () -> Unit = {
+                TvButton(
+                    "Alles löschen", icon = LineIcon.CLOSE, onClick = { askClear = true },
+                    modifier = Modifier.padding(end = 12.dp).qaPos("VERLAUF ALLES").focusRequester(clearFocus)
+                        .focusProperties {
+                            canFocus = !tvLook || (!catsOpen && !menu)
+                            if (tvLook) { up = FocusRequester.Cancel; right = FocusRequester.Cancel; down = posterFirst }
+                        }
+                        .onPreviewKeyEvent { e ->
+                            if (!tvLook || e.key != Key.DirectionLeft) false
+                            else { if (e.type == KeyEventType.KeyDown) { catsOpen = true; qaLog("VOD_KATEGORIEN auf") }; true }
+                        },
+                )
+            }
+            if (askClear) ConfirmDialog(
+                if (series) "Zuletzt gesehene Serien löschen?" else "Zuletzt gesehene Filme löschen?",
+                "Die ganze Liste wird geleert. Gleich danach kannst du das noch rückgängig machen.", "Alles löschen",
+                onYes = { askClear = false; app.clearHistory(sourceId, series) },
+                onNo = { askClear = false; scope.launch { repeat(3) { withFrameNanos { } }; runCatching { clearFocus.requestFocus() } } },
+            )
             // Fernseher ohne Einträge (oder Playlist ohne Filme): gleich die Kategorien zeigen – sonst wäre nichts anwählbar
             val noCats = cats != null && shownCats.isEmpty()
             LaunchedEffect(list, tvLook, noCats) {
-                if (tvLook && !catsOpen && !menu && ((list != null && list.isEmpty() && q == null) || noCats)) {
+                if (tvLook && !catsOpen && !menu && !histUndo && ((list != null && list.isEmpty() && q == null) || noCats)) {
                     catsOpen = true; qaLog("VOD_KATEGORIEN auf (leer)")
                 }
             }
@@ -931,6 +956,7 @@ private fun Browse(
                             color = Palette.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
                             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
                         )
+                        if (histPage && !list.isNullOrEmpty()) clearAll()
                         if (!list.isNullOrEmpty() && (removable || (!catsOpen && !menu))) GlyphText(
                             if (removable) "Menütaste ☰: aus der Liste entfernen" else "◀ Kategorien · OK lang = Suche",
                             color = Palette.TextMuted, fontSize = 12.sp, modifier = Modifier.padding(end = 16.dp),
@@ -953,6 +979,7 @@ private fun Browse(
                             color = Palette.TextSoft, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
                             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
                         )
+                        if (histPage && !list.isNullOrEmpty()) clearAll()
                         if (list != null) Text("${list.size} $kind", color = Palette.Highlight, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                     }
                     if (removable && !list.isNullOrEmpty()) {
@@ -970,6 +997,23 @@ private fun Browse(
                     list.isEmpty() -> Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
                         when {
                             q != null -> EmptyHint(LineIcon.SEARCH, "Nichts gefunden", "Ausgeblendete Kategorien werden nicht durchsucht.")
+                            histUndo -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                val undoFocus = remember { FocusRequester() }
+                                EmptyHint(LineIcon.RECENT, "Alles gelöscht", "Aus Versehen? Solange die App offen ist, kannst du die Liste zurückholen.")
+                                TvButton(
+                                    "Rückgängig", icon = LineIcon.RECENT, onClick = { app.undoHistory() },
+                                    modifier = Modifier.qaPos("VERLAUF ZURUECK").focusRequester(undoFocus)
+                                        .focusProperties { canFocus = !tvLook || (!catsOpen && !menu) }
+                                        .onPreviewKeyEvent { e ->
+                                            if (!tvLook || e.key != Key.DirectionLeft) false
+                                            else { if (e.type == KeyEventType.KeyDown) { catsOpen = true; qaLog("VOD_KATEGORIEN auf") }; true }
+                                        },
+                                )
+                                LaunchedEffect(catsOpen, menu) {
+                                    if (Device.isTouch || (tvLook && catsOpen) || menu) return@LaunchedEffect
+                                    repeat(6) { withFrameNanos { }; if (runCatching { undoFocus.requestFocus() }.isSuccess) return@LaunchedEffect }
+                                }
+                            }
                             selCat?.id == CAT_HISTORY -> EmptyHint(LineIcon.RECENT, "Noch leer", "Filme und Serien, die du mindestens 10 Sekunden schaust, erscheinen hier – neueste zuerst.")
                             selCat?.id == CAT_CONTINUE -> EmptyHint(LineIcon.PLAY, "Noch nichts angefangen", "Was du anfängst, kannst du hier später weiterschauen.")
                             selCat?.id == CAT_WATCH -> EmptyHint(LineIcon.BOOKMARK, "Merkliste ist leer", "In den Details „Vormerken“ wählen.")
@@ -1068,7 +1112,12 @@ private fun Browse(
                             else androidx.compose.foundation.layout.PaddingValues(0.dp),
                         // Fernseher: ◀ am linken Rand öffnet die Kategorien-Leiste
                         // Rundlauf (Aziz 12.12.): ▼ in der letzten Reihe → erstes Cover, ▲ in der ersten → letzte Reihe
-                        modifier = Modifier.wrapFocus("cover", toStart = { gridState.scrollToItem(0) }, toEnd = { gridState.scrollToItem((list.size - 1).coerceAtLeast(0)) })
+                        modifier = Modifier.then(if (!histPage) Modifier else Modifier.onPreviewKeyEvent { e ->
+                            // „Zuletzt gesehen“: ▲ in der ersten Reihe → „Alles löschen“ (statt Rundlauf nach unten)
+                            if (e.key != Key.DirectionUp || e.type != KeyEventType.KeyDown || e.nativeKeyEvent.repeatCount > 0) return@onPreviewKeyEvent false
+                            val at = gridState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == focusedIdx.intValue }
+                            at?.row == 0 && runCatching { clearFocus.requestFocus() }.isSuccess
+                        }).wrapFocus("cover", toStart = { gridState.scrollToItem(0) }, toEnd = { gridState.scrollToItem((list.size - 1).coerceAtLeast(0)) })
                             .then(if (!tvLook) Modifier else Modifier.onFocusChanged { gridHasFocus = it.hasFocus }.onPreviewKeyEvent { e ->
                             if (e.type != KeyEventType.KeyDown || e.key != Key.DirectionLeft) return@onPreviewKeyEvent false
                             if (gridFocus.moveFocus(androidx.compose.ui.focus.FocusDirection.Left)) return@onPreviewKeyEvent true

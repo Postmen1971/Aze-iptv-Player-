@@ -642,3 +642,7 @@ Wünsche: Themensuche statt Titelsuche (Beschreibung, Genre, Schlagwörter, Syno
 - Live-TV mit dem Finger: nach links wischen = Infoleiste (Aziz 24.12.); Tippen blendet sie aus und zeigt die Knopfleiste.
 - Infoleiste antippen = Beschreibung der Sendung; darin nach links wischen = nächste, nach rechts = vorige Sendung.
 - Liveticker: Verzögerung je Liga (0–120 s in 5er-Schritten, Einstellungen → Fußball, mit Erklärung). Karten warten einzeln; Halbzeit/Ende wird nach Verzögerung aufgeteilt. SkorText-Plugin (GigaBlue) 3.19: eine Verzögerung für alle Ligen.
+
+### 25.12.2026 – „Alles löschen“ bei Zuletzt gesehen, weniger Speicher in Entdecken
+- Filme/Serien → „↺ Zuletzt gesehen“: Knopf „Alles löschen“ (▲ aus der ersten Reihe), danach „Rückgängig“ (nur im Speicher).
+- Shield (1.0.534): 2 s nach dem Öffnen von „Entdecken“ vom System beendet (Signal 9, Vordergrund, kein App-Fehler) – vermutlich Speicher. Deshalb: Beschreibungen nur je Teil lesen, Nachladen erst nach dem Einlesen, bei wenig freiem Speicher (`data/Ram.kt`) vorher Bilder/Listen freigeben. Protokoll-Zeile ENTDECKEN_SPEICHER zeigt den freien Speicher.

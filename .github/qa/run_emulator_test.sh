@@ -1712,6 +1712,17 @@ if qa | grep -o "FOCUS .*" | tail -1 | grep -qE "^FOCUS (Abspielen|Weiterschauen
     note "Verlauf" "$(qa | grep -E 'VOD_CAT ↺|VERLAUF_' | tail -4)"
     sleep 2; shot "test22-verlauf"
     adb shell input keyevent KEYCODE_DPAD_RIGHT; sleep 2
+    # Aziz 25.12.: ▲ → „Alles löschen“ → bestätigen → leer mit „Rückgängig“ → alles wieder da
+    na=$(count "VERLAUF_ALLES_WEG"); nz=$(count "VERLAUF_ZURUECK")
+    adb shell input keyevent KEYCODE_DPAD_UP; sleep 1; shot "test22-verlauf-alles"
+    qa | grep -o "FOCUS .*" | tail -1 | grep -q "Alles löschen" || fail "Verlauf: ▲ führt nicht zu „Alles löschen“ ($(qa | grep -o 'FOCUS .*' | tail -1))"
+    adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 2; shot "test22-verlauf-frage"
+    adb shell input keyevent KEYCODE_DPAD_RIGHT; sleep 1; adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 3; shot "test22-verlauf-leer"
+    [ "$(count "VERLAUF_ALLES_WEG")" -gt "$na" ] || fail "Verlauf: „Alles löschen“ leert die Liste nicht"
+    qa | grep -o "FOCUS .*" | tail -1 | grep -q "Rückgängig" || fail "Verlauf: nach dem Löschen steht die Markierung nicht auf „Rückgängig“ ($(qa | grep -o 'FOCUS .*' | tail -1))"
+    adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 3
+    [ "$(count "VERLAUF_ZURUECK")" -gt "$nz" ] || fail "Verlauf: „Rückgängig“ holt die Liste nicht zurück"
+    qa | grep -o "FOCUS .*" | tail -1 | grep -q "^FOCUS V " || fail "Verlauf: nach „Rückgängig“ steht die Markierung nicht auf einem Cover ($(qa | grep -o 'FOCUS .*' | tail -1))"
     ne=$(count "VERLAUF_ENTFERNT")
     adb shell input keyevent KEYCODE_MENU; sleep 2
     [ "$(count "VERLAUF_ENTFERNT")" -gt "$ne" ] || fail "Verlauf: Menütaste ☰ auf dem Cover entfernt den Film nicht ($(qa | grep -o 'FOCUS .*' | tail -1))"

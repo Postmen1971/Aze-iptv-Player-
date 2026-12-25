@@ -106,6 +106,7 @@ class MainActivity : ComponentActivity() {
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         if (previous !is CrashLogger) Thread.setDefaultUncaughtExceptionHandler(CrashLogger(crashFile, previous))
 
+        de.aze.iptv.data.Ram.init(applicationContext)
         // Warum wurde die App beim letzten Mal beendet? Android weiß das auch dann, wenn die App selbst nichts mehr
         // schreiben konnte (Absturz in einem Geräte-Baustein/Decoder, Speicher voll, „reagiert nicht“) → ins Protokoll.
         if (savedInstanceState == null && android.os.Build.VERSION.SDK_INT >= 30) runCatching {

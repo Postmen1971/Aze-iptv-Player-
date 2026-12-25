@@ -159,6 +159,9 @@ object Topics {
                 if (t != doku || DOKU_SURE.containsMatchIn(VodSearch.normalize(desc))) w[t] = (w[t] ?: 0f) + 1f * c
             }
         }
+        // die meisten Titel haben kein oder ein Thema: keine großen Tabellen dafür (zehntausende Einträge im Speicher)
+        if (w.isEmpty()) return emptyMap()
+        if (w.size == 1) return w.entries.first().let { java.util.Collections.singletonMap(all[it.key].id, minOf(1f, it.value / 3f)) }
         return w.entries.associate { all[it.key].id to minOf(1f, it.value / 3f) }
     }
 

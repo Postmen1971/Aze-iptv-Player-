@@ -154,4 +154,11 @@ class VodLibraryTest {
         assertEquals("Unbegrenzt gültig", endless.dateLine(now, berlin))
         assertNull(endless.extraLine())
     }
+
+    @org.junit.Test
+    fun speicherKnapp() {
+        org.junit.Assert.assertTrue(Ram.tight(300, 200, false))
+        org.junit.Assert.assertTrue(Ram.tight(2000, 200, true))
+        org.junit.Assert.assertFalse(Ram.tight(900, 200, false))
+    }
 }
