@@ -29,6 +29,7 @@ object Ram {
     fun makeRoom() {
         runCatching { ctx?.let { coil.Coil.imageLoader(it).memoryCache?.clear() } }
         runCatching { XtreamVod.trimMemory() }
+        de.aze.iptv.ui.YtPool.clear("Speicher knapp")
     }
 
     private const val MB = 1024L * 1024

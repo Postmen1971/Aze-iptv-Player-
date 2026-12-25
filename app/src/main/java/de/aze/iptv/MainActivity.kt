@@ -687,6 +687,8 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         // Fernhilfe nicht im Hintergrund weiterlaufen lassen (der Briefkasten-Strom hielt sonst den Prozess beschäftigt)
         if (::app.isInitialized && isFinishing) app.remoteHost.stop(null)
+        // gehört zu diesem Fenster – nicht in ein neues mitnehmen
+        de.aze.iptv.ui.YtPool.clear("Fenster zu")
         super.onDestroy()
     }
 
@@ -700,6 +702,7 @@ class MainActivity : ComponentActivity() {
         // Trailer in der YouTube-App → „vom System beendet“, 501 MB)
         if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
             Discovery.releaseNow("Hintergrund")
+            de.aze.iptv.ui.YtPool.clear("Hintergrund")
             runCatching { coil.Coil.imageLoader(this).memoryCache?.clear() }
             val n = runCatching { de.aze.iptv.data.XtreamVod.trimMemory() }.getOrDefault(0)
             if (n > 0) de.aze.iptv.ui.qaLog("SPEICHER_FREI im Hintergrund: $n Film-/Serienlisten freigegeben")

@@ -100,18 +100,43 @@ object YouTube {
         }.isSuccess
     }
 
-    /** Adresse für den eingebetteten Player. */
-    fun embedUrl(url: String, origin: String, trailer: Boolean = false): String {
-        // vq = gewünschte Qualität (höchste); der Player schaltet zusätzlich nach dem Start hoch.
-        // Trailer (Aziz 11.12.): ruhiger Start mit 720p (danach bis 1080p), ohne Untertitel, Oberfläche deutsch
-        val params = if (trailer) "autoplay=1&controls=0&rel=0&playsinline=1&enablejsapi=1&vq=hd720&cc_load_policy=0&iv_load_policy=3&hl=de&origin=$origin"
-            else "autoplay=1&controls=0&rel=0&playsinline=1&enablejsapi=1&vq=hd1080&origin=$origin"
+    /** Video-ID der Adresse (null = Kanal) */
+    fun videoOf(url: String): String? = if (url.startsWith("youtube:video:")) url.removePrefix("youtube:video:") else null
+
+    /** Adresse für den eingebetteten Player – gleich für Sender und Trailer, damit derselbe Player weiterverwendet werden kann. */
+    fun embedUrl(url: String, origin: String, muted: Boolean = false): String {
+        // Die Qualität legt YouTubeView vor dem Anlaufen fest; ohne Untertitel, Oberfläche deutsch
+        val params = "autoplay=1&controls=0&rel=0&playsinline=1&enablejsapi=1&vq=hd720&cc_load_policy=0&iv_load_policy=3&hl=de" +
+            (if (muted) "&mute=1" else "") + "&origin=$origin"
         return when {
             url.startsWith("youtube:channel:") ->
                 "https://www.youtube.com/embed/live_stream?channel=${url.removePrefix("youtube:channel:")}&$params"
             else -> "https://www.youtube.com/embed/${url.removePrefix("youtube:video:")}?$params"
         }
     }
+
+    // ---- Kanal → sein Livestream vom letzten Mal (Aziz 25.12.: YouTube-Sender starten langsam) ----
+    private const val LIVE_MS = 24 * 60 * 60_000L
+    private fun livePrefs(c: android.content.Context) = c.getSharedPreferences("yt_live", android.content.Context.MODE_PRIVATE)
+
+    /** Adresse des gemerkten Livestreams dieses Kanals oder null */
+    fun liveOf(c: android.content.Context, url: String): String? {
+        if (!url.startsWith("youtube:channel:")) return null
+        val (id, at) = livePrefs(c).getString(url, null)?.split('|')?.takeIf { it.size == 2 } ?: return null
+        if (System.currentTimeMillis() - (at.toLongOrNull() ?: 0L) > LIVE_MS) return null
+        return "youtube:video:$id"
+    }
+
+    fun rememberLive(c: android.content.Context, url: String, id: String) {
+        if (id.length != 11) return
+        val p = livePrefs(c)
+        val old = p.getString(url, null)?.split('|')
+        // nicht bei jeder Abfrage schreiben
+        if (old?.getOrNull(0) == id && System.currentTimeMillis() - (old.getOrNull(1)?.toLongOrNull() ?: 0L) < 60 * 60_000L) return
+        p.edit().putString(url, "$id|${System.currentTimeMillis()}").apply()
+    }
+
+    fun forgetLive(c: android.content.Context, url: String) = livePrefs(c).edit().remove(url).apply()
 
     /**
      * Wandelt einen Link in einen Eintrag um. Erkennt Kanal-IDs, Video-Links und @Namen.

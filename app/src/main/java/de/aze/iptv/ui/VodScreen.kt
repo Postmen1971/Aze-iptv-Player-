@@ -1961,6 +1961,13 @@ private fun DetailView(
             qaLog("TRAILER_KANDIDATEN ${trailers.size}")
         }
     }
+    // Trailer vorladen, wenn man auf dem Film stehen bleibt (Aziz 25.12.) – beim Drücken läuft er dann gleich
+    val trailerContext = LocalContext.current
+    LaunchedEffect(trailers) {
+        if (trailers.isEmpty() || app.trailerExternal) return@LaunchedEffect
+        delay(2_000)
+        YtPool.prepare(trailerContext, trailers)
+    }
     // Ähnliche Titel (Aziz 13.12.): TMDB nach Empfehlungen und denselben Hauptthemen (Genre + Schlagwörter),
     // nur was der Anbieter hat, ohne ausgeblendete Kategorien; Rest aus derselben Kategorie (beste Bewertung)
     var similar by remember(item.id) { mutableStateOf<List<VodItem>?>(null) }
@@ -2409,8 +2416,11 @@ private fun TrailerView(app: AppController, ids: List<String>, onClose: () -> Un
     val context = LocalContext.current
     BackHandler(onBack = onClose)
     // gesperrter/nicht startender Trailer → automatisch der nächste (deutsche zuerst)
-    var idx by remember(ids) { mutableIntStateOf(0) }
+    // (gesperrte sind vom Vorladen schon bekannt)
+    var idx by remember(ids) { mutableIntStateOf(ids.indexOfFirst { !YtPool.isBlocked(it) }.coerceAtLeast(0)) }
     val id = ids[idx.coerceIn(0, ids.lastIndex)]
+    // solange der Trailer läuft, holt die App im Hintergrund keine Film-Beschreibungen
+    androidx.compose.runtime.DisposableEffect(Unit) { app.trailerPlaying = true; onDispose { app.trailerPlaying = false } }
     var skipped by remember(ids) { mutableStateOf<String?>(null) }
     var error by remember(id) { mutableStateOf<String?>(null) }
     var playing by remember(id) { mutableStateOf(false) }
@@ -2965,6 +2975,7 @@ private fun VodPlayer(
     // für Bild-im-Bild (Handy/Tablet): beim Verlassen der App weiter im kleinen Fenster
     androidx.compose.runtime.DisposableEffect(Unit) {
         app.vodPlaying = true
+        YtPool.clear("Film")
         // vom Anbieter (nicht vom Gerät): ein Download wartet bzw. bremst dann (Verbindungen des Anbieters)
         app.vodRemote = !p.url.startsWith("file:")
         if (!app.vodRemote) qaLog("VOD_VOM_GERAET ${p.title}")
@@ -4011,5 +4022,6 @@ private fun VodSearchPage(
 internal fun freeForOtherApp(ctx: android.content.Context) {
     de.aze.iptv.Discovery.releaseNow("andere App")
     runCatching { coil.Coil.imageLoader(ctx).memoryCache?.clear() }
+    YtPool.clear("andere App")
     System.gc()
 }

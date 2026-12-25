@@ -938,6 +938,8 @@ class AppController(context: Context, outerScope: CoroutineScope) : de.aze.iptv.
     /** Live-Fernsehen ist der sichtbare Bildschirm (MainActivity) bzw. ein Film/eine Folge läuft (VodPlayer) */
     var pipLive = false
     var vodPlaying = false
+    /** Trailer läuft: im Hintergrund nichts nachladen */
+    @Volatile var trailerPlaying = false
     /** der laufende Film kommt vom Anbieter (nicht vom Gerät) – Downloads warten bzw. bremsen dann */
     @Volatile var vodRemote = false
 
@@ -1666,7 +1668,7 @@ class AppController(context: Context, outerScope: CoroutineScope) : de.aze.iptv.
             var fails = 0
             for (t in list) {
                 if (de.aze.iptv.data.TmdbMeta.known(t.key)) continue
-                while (vodPlaying) delay(20_000) // Film läuft → nicht stören
+                while (vodPlaying || trailerPlaying) delay(5_000) // Film oder Trailer läuft → nicht stören
                 val r = runCatching { de.aze.iptv.data.Tmdb.meta(t.name, t.year, t.series, t.adult) }
                 if (r.isFailure) {
                     // Netz weg o. Ä.: kurz warten, nach vielen Fehlern länger

@@ -1215,6 +1215,9 @@ fun PlayerScreen(
     // YouTube: Manche Geräte (z. B. Fire TV) zeigen das Video der WebView auf einer Ebene HINTER der App
     // ("durchgestanzt"). Dann muss alles darüber durchsichtig sein – sonst Ton ohne Bild.
     val ytActive = curCh != null && YouTube.isYouTube(curCh.url) && !inBackground && !parked
+    // YouTube-Sender in der Liste: den Web-Baustein in Ruhe vorab laden, dann startet der erste schneller (Aziz 25.12.)
+    val hasYt = remember(app.lineup) { app.lineup.all.any { YouTube.isYouTube(it.channel.url) } }
+    LaunchedEffect(hasYt) { if (hasYt && !app.youtubeExternal) { delay(10_000); YtPool.warmUp(context) } }
     DisposableEffect(ytActive) {
         val w = activity?.window
         if (ytActive && w != null) {
