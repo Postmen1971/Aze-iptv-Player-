@@ -233,7 +233,8 @@ fun FootballGuide(
                 d == null -> LoadingHint("Spiele werden geladen …")
                 d.matches.isEmpty() -> {
                     Text(d.error ?: "Heute keine Spiele in den SkorText-Ligen.", color = Palette.TextSoft, fontSize = 15.sp)
-                    TvButton(if (d.error != null) "Nochmal versuchen" else "Schließen", modifier = Modifier.focusRequester(first), onClick = {
+                    // Handy/Tablet hat oben schon das ✕
+                    if (d.error != null || !Device.isTouch) TvButton(if (d.error != null) "Nochmal versuchen" else "Schließen", modifier = Modifier.focusRequester(first), onClick = {
                         if (d.error != null) reload++ else onClose()
                     })
                 }

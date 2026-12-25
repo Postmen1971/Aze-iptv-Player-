@@ -2976,6 +2976,8 @@ rundgang44() {
     zu44 "$n" "Schnellmenü"
   fi
   if menue44 "$n" && tap "QM Sender suchen"; then sleep 2; shot "test44-$n-suche-tastatur"; adb shell input text "test"; sleep 1.5
+    # 25.12.: Android schob mit offener Tastatur manchmal das ganze Fenster nach oben (Suchfeld weg)
+    f=$(pos_xy "Schließen"); f=${f#* }; [ "${f:-0}" -gt 0 ] || fail "$n: Sendersuche mit Tastatur nach oben aus dem Bild geschoben (Höhe $f)"
     # Zurück nur, solange die Tastatur offen ist – sonst schließt es schon die Suche
     adb shell dumpsys input_method | grep -q "mInputShown=true" && { adb shell input keyevent KEYCODE_BACK; sleep 1.5; }
     shot "test44-$n-suche"; zu44 "$n" "Sender suchen"; fi

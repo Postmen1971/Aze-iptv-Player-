@@ -457,7 +457,13 @@ class MainActivity : ComponentActivity() {
                     splash = false
                 }
                 // Handy: nichts unter dem Kamera-Ausschnitt (Android 15 zeichnet sonst darunter)
-                val cut = if (de.aze.iptv.ui.Device.isTouch) Modifier.background(androidx.compose.ui.graphics.Color.Black).windowInsetsPadding(WindowInsets.displayCutout) else Modifier
+                val touch = de.aze.iptv.ui.Device.isTouch
+                // Bildschirm-Tastatur am Handy/Tablet: die Seiten machen selbst Platz (imePadding). Ohne diese Angabe
+                // schob Android manchmal zusätzlich das ganze Fenster nach oben – Suchfeld und Treffer waren dann weg.
+                androidx.compose.runtime.LaunchedEffect(touch) {
+                    if (touch) window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+                }
+                val cut = if (touch) Modifier.background(androidx.compose.ui.graphics.Color.Black).windowInsetsPadding(WindowInsets.displayCutout) else Modifier
                 androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().then(cut)) {
                     // Live-TV bleibt unter PIN und Einstellungen bestehen: kein Abbau/Neuaufbau des Players,
                     // beim Zurückkommen ist das Bild sofort da. Nur Filme & Serien (eigener Player) ersetzen ihn.
