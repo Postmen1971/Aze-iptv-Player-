@@ -382,6 +382,15 @@ class MainActivity : ComponentActivity() {
                         },
                     )
                 }
+                androidx.compose.runtime.LaunchedEffect(screen) {
+                    // Filme & Serien melden sich selbst (Übersicht/Details)
+                    when (screen) {
+                        Screen.SETTINGS -> "Einstellungen"
+                        Screen.PLAYER -> "Fernsehen"
+                        Screen.HOME -> "Startauswahl"
+                        else -> null
+                    }?.let { de.aze.iptv.ui.Steer.place = it }
+                }
                 var vodSeries by remember { mutableStateOf(vodReturn?.series ?: app.testOpenSeries) }
                 // Wohin PIN/Einstellungen zurückkehren: zur Startauswahl oder ins Live-TV. Live-TV läuft unter den
                 // Einstellungen nur weiter, wenn man von dort kam (aus der Startauswahl heraus startet kein Sender).
@@ -779,7 +788,12 @@ class MainActivity : ComponentActivity() {
      * Markierungs-Rettung (FocusRescue). Im Test-Build steht jede Taste im Protokoll („KEY 20 an“ / „ins Leere“).
      */
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        de.aze.iptv.ui.Steer.touched()
         val handled = super.dispatchKeyEvent(event)
+        // Pfeiltasten und OK, auch gehalten: wie lange bis zum fertigen Bild?
+        if (event.action == android.view.KeyEvent.ACTION_DOWN && event.keyCode in android.view.KeyEvent.KEYCODE_DPAD_UP..android.view.KeyEvent.KEYCODE_DPAD_CENTER) {
+            de.aze.iptv.ui.Steer.key(event.eventTime)
+        }
         if (event.action == android.view.KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
             val nav = when (event.keyCode) {
                 android.view.KeyEvent.KEYCODE_DPAD_UP, android.view.KeyEvent.KEYCODE_DPAD_DOWN,
@@ -791,6 +805,11 @@ class MainActivity : ComponentActivity() {
             if (nav && !handled && !de.aze.iptv.ui.Device.isTouch) de.aze.iptv.ui.FocusRescue.keyLost()
         }
         return handled
+    }
+
+    override fun dispatchTouchEvent(event: android.view.MotionEvent): Boolean {
+        de.aze.iptv.ui.Steer.touched()
+        return super.dispatchTouchEvent(event)
     }
 
     private fun hideSystemBars() {

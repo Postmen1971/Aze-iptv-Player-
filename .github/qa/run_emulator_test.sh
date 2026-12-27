@@ -3015,6 +3015,36 @@ adb shell am start -S -n $PKG/.MainActivity >/dev/null; sleep 3
 adb shell wm size reset; adb shell wm density reset
 hang_check "Handy und Tablet" "$T44"
 
+log "== Test 45: Bedienung schnell – Filme-Übersicht und Film-Details (Aziz 27.12.: „Hauptaugenmerk … schnell zu steuern“)"
+T45=$(date +%H:%M:%S)
+v=$(count "VOD_CAT "); b45=$(count "BEDIENUNG")
+adb shell am start -S -n $PKG/.MainActivity --es aze_test_device tv --es aze_test_xtream "http://10.0.2.2:8090" --ez aze_test_vod true >/dev/null
+wait_for "VOD_CAT " $((v+1)) 60 >/dev/null || fail "Test 45: Filme gehen nicht auf"
+sleep 6
+for i in 1 2 3 4; do adb shell input keyevent KEYCODE_DPAD_DOWN; sleep 0.6; done
+for i in 1 2 3; do
+  adb shell input keyevent KEYCODE_DPAD_RIGHT; sleep 1.5
+  qa | grep -o "FOCUS .*" | tail -1 | grep -q "^FOCUS V " && break
+  adb shell input keyevent KEYCODE_DPAD_LEFT; sleep 0.8; adb shell input keyevent KEYCODE_DPAD_DOWN; sleep 1
+done
+qa | grep -o "FOCUS .*" | tail -1 | grep -q "^FOCUS V " || fail "Test 45: Markierung kommt nicht in die Cover"
+for i in $(seq 1 14); do adb shell input keyevent KEYCODE_DPAD_DOWN; sleep 0.2; done
+for i in $(seq 1 12); do adb shell input keyevent KEYCODE_DPAD_UP; sleep 0.2; done
+adb shell input keyevent KEYCODE_DPAD_DOWN; sleep 1
+adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 3; shot "test45-details"
+# in den Details: Knöpfe hin und her, dann zurück
+for i in 1 2 3 4 5; do adb shell input keyevent KEYCODE_DPAD_RIGHT; sleep 0.3; done
+for i in 1 2 3; do adb shell input keyevent KEYCODE_DPAD_LEFT; sleep 0.3; done
+adb shell input keyevent KEYCODE_BACK; sleep 3; shot "test45-uebersicht"
+note "Bedienung" "$(qa | grep -o 'BEDIENUNG .*' | tail -n +$((b45+1)))"
+[ "$(count "BEDIENUNG Filme-Übersicht")" -ge 1 ] || fail "Test 45: Übersicht nicht gemessen"
+[ "$(count "BEDIENUNG Film-Details")" -ge 1 ] || fail "Test 45: Details nicht gemessen"
+# Der Emulator zeichnet ohne Grafikchip – Grenze deshalb großzügig; sie soll echte Ausrutscher finden
+qa | grep -o 'BEDIENUNG Film.*' | tail -n 4 | while read -r l; do m=$(echo "$l" | grep -o 'Mitte [0-9]*' | cut -d' ' -f2); [ "${m:-0}" -le 600 ] || echo "$l"; done > /tmp/zaeh45
+[ -s /tmp/zaeh45 ] && fail "Bedienung zäh: $(head -1 /tmp/zaeh45)"
+alive || fail "Test 45: App nicht mehr da"
+hang_check "Bedienung" "$T45"
+
 log "== Absturz-Prüfung"
 alive || fail "App ist am Ende nicht mehr da"
 if adb logcat -d -b crash | grep -q "$PKG"; then

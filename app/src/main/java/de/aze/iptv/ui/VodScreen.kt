@@ -62,6 +62,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import kotlinx.coroutines.ensureActive
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -608,7 +609,8 @@ private fun Browse(
         // Danach im Hintergrund die Cover der bevorzugten Sprache (z. B. erst alle deutschen, dann türkischen
         // Kategorien), dann der Rest – in kleinen Portionen, damit die Leitung frei bleibt.
         val pref = app.vodLang
-        if (pref == 2) return@LaunchedEffect
+        // nur einmal je App-Start: lief sonst nach jedem Zurück aus einem Film wieder an (240 Bilder auspacken)
+        if (pref == 2 || cacheKey in prefetchDone) return@LaunchedEffect
         val all = runCatching { api.all(series) }.getOrNull() ?: return@LaunchedEffect
         // Ausgeblendete Kategorien (und Erwachsenen-Filter) werden gar nicht erst geladen
         val skip = cats.orEmpty().filter {
@@ -619,8 +621,10 @@ private fun Browse(
         // Nicht die ganze Bibliothek vorladen (überlastet Leitung und Anbieter-Server):
         // nur die ersten Reihen (24 Cover) jeder Kategorie der bevorzugten Sprache, höchstens 240.
         delay(8_000)
+        Steer.quiet()
+        prefetchDone.add(cacheKey)
         // Durchsuchen der ganzen Bibliothek nicht im Bedien-Teil (sonst ruckelt das Blättern genau dann)
-        val queue = withContext(kotlinx.coroutines.Dispatchers.Default) {
+        val queue = withContext(Steer.low) {
             val visible = all.filter { it.cat !in skip }
             order.flatMap { l -> visible.filter { langOf[it.cat] == l }.groupBy { it.cat }.values.flatMap { it.take(24) } }
                 .mapNotNull { it.poster }.distinct().take(240)
@@ -628,6 +632,8 @@ private fun Browse(
         qaLog("VOD_PREFETCH ${queue.size} Cover (${order.joinToString(" → ")} zuerst)")
         CoverUrls.prefetch(ctx, queue) { posterRequest(ctx, it) }
     }
+    // zurück in der Übersicht: kein YouTube-Player mehr im Hintergrund (Aziz 27.12.: Blättern war zäh)
+    LaunchedEffect(Unit) { Steer.place = "Filme-Übersicht"; delay(300); YtPool.clear("Übersicht") }
     // Erwachsenen-Filter: solche Kategorien gar nicht erst zeigen
     val adultOff = app.adultFilter
     val allCats = remember(cats, adultOff) {
@@ -683,7 +689,9 @@ private fun Browse(
     // ---- Kategorienliste über alle Playlists (Aziz 27.11.) ----
     val catCacheNow = mem.catCache.toMap()
     val collapsedNow = app.vodCollapsed
-    val otherLists: Map<String, List<VodCategory>?> = remember(catCacheNow, hiddenVod, adultOff, dlEntries, series, sources, sourceId, app.vodContinue, app.vodWatch, historyAll) {
+    val ownLists = sources.map { s -> Triple(app.continueFor(s.id, series).isNotEmpty(), app.historyFor(s.id, series).isNotEmpty(), app.watchFor(s.id, series).isNotEmpty()) }
+    // (nur ob es eigene Listen gibt – sonst wurden beim Entfernen eines Films alle Kategorien aller Playlists neu geprüft)
+    val otherLists: Map<String, List<VodCategory>?> = remember(catCacheNow, hiddenVod, adultOff, dlEntries, series, sources, sourceId, ownLists) {
         sources.associate { s ->
             val raw: List<VodCategory>? = if (s.id == sourceId) null else catCacheNow["${s.id}|${if (series) "s" else "m"}"]
             val shown: List<VodCategory>? = raw?.let { r ->
@@ -1503,6 +1511,7 @@ object CoverUrls {
         val loader = bg ?: return
         kotlinx.coroutines.coroutineScope {
             urls.chunked(2).forEach { pair ->
+                Steer.quiet()
                 pair.map { u -> async { runCatching { loader.execute(request(u)) } } }.forEach { it.await() }
             }
         }
@@ -1961,11 +1970,14 @@ private fun DetailView(
             qaLog("TRAILER_KANDIDATEN ${trailers.size}")
         }
     }
-    // Trailer vorladen, wenn man auf dem Film stehen bleibt (Aziz 25.12.) – beim Drücken läuft er dann gleich
+    // Trailer vorladen, sobald die Markierung auf „Trailer“ stehen bleibt – beim Drücken läuft er dann schneller an.
+    // (25.–27.12. lud er bei JEDEM geöffneten Film: im Hintergrund lief dann YouTube mit und die Bedienung wurde zäh.)
     val trailerContext = LocalContext.current
-    LaunchedEffect(trailers) {
-        if (trailers.isEmpty() || app.trailerExternal) return@LaunchedEffect
-        delay(2_000)
+    var onTrailerButton by remember(item.id) { mutableStateOf(false) }
+    LaunchedEffect(Unit) { Steer.place = if (series) "Serien-Details" else "Film-Details" }
+    LaunchedEffect(trailers, onTrailerButton) {
+        if (trailers.isEmpty() || app.trailerExternal || !onTrailerButton) return@LaunchedEffect
+        delay(1_000)
         YtPool.prepare(trailerContext, trailers)
     }
     // Ähnliche Titel (Aziz 13.12.): TMDB nach Empfehlungen und denselben Hauptthemen (Genre + Schlagwörter),
@@ -1976,17 +1988,20 @@ private fun DetailView(
         delay(350) // beim schnellen Durchblättern nicht für jeden Titel suchen
         val adultOn = app.adultFilter
         val lib = runCatching { api.all(series) }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrDefault(emptyList())
-        val visible = withContext(kotlinx.coroutines.Dispatchers.Default) {
-            lib.filter { v ->
-                (v.cat == null || !app.isVodHidden(sourceId, series, v.cat)) && !(adultOn && de.aze.iptv.data.AdultFilter.isAdult(v.name))
-            }
-        }
-        val same = item.cat?.let { c -> visible.filter { it.cat == c } }.orEmpty()
         val i = info
         val cands = withContext(kotlinx.coroutines.Dispatchers.IO) {
             runCatching { de.aze.iptv.data.Tmdb.similarTitles(i?.tmdbId, i?.originalName ?: item.name, i?.year ?: item.year, series, adult = !adultOn) }.getOrDefault(emptyList())
         }
-        val r = withContext(kotlinx.coroutines.Dispatchers.Default) { de.aze.iptv.data.Similar.pick(item, cands, visible, same) }
+        // 27.12.: Verzeichnis nur einmal je Bibliothek, mit niedriger Priorität und abbrechbar (vorher bei jedem Film zweimal)
+        if (!de.aze.iptv.data.Similar.has(lib)) Steer.quiet()
+        val r = withContext(Steer.low) {
+            val job = coroutineContext
+            val index = de.aze.iptv.data.Similar.index(lib) { job.ensureActive() }
+            val same = item.cat?.let { c -> lib.filter { it.cat == c } }.orEmpty()
+            de.aze.iptv.data.Similar.pick(item, cands, index, same) { v ->
+                (v.cat == null || !app.isVodHidden(sourceId, series, v.cat)) && !(adultOn && de.aze.iptv.data.AdultFilter.isAdult(v.name))
+            }
+        }
         similar = r
         qaLog("AEHNLICH ${item.name}: ${r.size} (TMDB ${cands.size})")
     }
@@ -2021,7 +2036,7 @@ private fun DetailView(
     /** Trailer, Vormerken, aus Weiterschauen entfernen – bei Filmen und Serien gleich */
     val extraButtons: @Composable (inContinue: Boolean) -> Unit = { inContinue ->
         if (trailers.isNotEmpty()) {
-            TvButton("Trailer", icon = LineIcon.TRAILER, modifier = if (spotNow?.trailer == true) Modifier.focusRequester(spotFocus) else Modifier, onClick = { qaLog("TRAILER ${trailers.first()} (${trailers.size})"); onTrailer(trailers) })
+            TvButton("Trailer", icon = LineIcon.TRAILER, modifier = (if (spotNow?.trailer == true) Modifier.focusRequester(spotFocus) else Modifier).onFocusChanged { onTrailerButton = it.hasFocus && !Device.isTouch }, onClick = { qaLog("TRAILER ${trailers.first()} (${trailers.size})"); onTrailer(trailers) })
         }
         if (watched) TvButton("✓ Vorgemerkt", selected = true, onClick = { app.toggleWatch(ref) })
         else TvButton("Vormerken", icon = LineIcon.BOOKMARK, onClick = { app.toggleWatch(ref) })
@@ -3700,6 +3715,8 @@ internal fun vodLanguage(name: String): String? = when {
 
 
 private fun stockKey(it: VodItem) = it.poster ?: ("tmdb:" + it.name)
+/** Playlist/Bereich, deren erste Cover in dieser Sitzung schon vorgeladen wurden */
+private val prefetchDone = HashSet<String>()
 /** schon versucht (auch erfolglos) – nicht endlos wiederholen; wird je Runde geleert */
 private val stockTried = java.util.Collections.synchronizedSet(HashSet<String>())
 private fun stockWanted(it: VodItem) =
@@ -3729,13 +3746,14 @@ private fun stockBytes(url: String): ByteArray? = runCatching {
 }.getOrNull()
 
 /** ein Cover für den Vorrat: verkleinert vom Bilderdienst, sonst Original vom Anbieter, sonst TMDB */
-private suspend fun stockOne(item: VodItem, series: Boolean) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+private suspend fun stockOne(item: VodItem, series: Boolean) {
     val key = stockKey(item)
     item.poster?.let { p ->
         val small = CoverUrls.small(p, 200, 300, force = true)
         for (u in if (small != p) listOf(small, p) else listOf(p)) {
             val b = stockBytes(u) ?: continue
-            if (de.aze.iptv.data.CoverStore.saveFrom(b, key)) return@withContext
+            Steer.quiet()
+            if (de.aze.iptv.data.CoverStore.saveFrom(b, key)) return
         }
     }
     if (de.aze.iptv.data.Tmdb.enabled) de.aze.iptv.data.Tmdb.poster(item.name, series)?.let { u ->
@@ -3754,19 +3772,25 @@ private suspend fun stockFetch(@Suppress("UNUSED_PARAMETER") loader: Any?, @Supp
         items.chunked(2).forEach { pair ->
             // auch mitten im Block: nach einem Senderwechsel erst wieder 15 s Ruhe für den neuen Sender
             while (System.currentTimeMillis() - CoverUrls.lastZap < 15_000) delay(1_000)
+            Steer.quiet()
             pair.map { item -> async { runCatching { stockOne(item, series) } } }.forEach { it.await() }
         }
     }
 }
 
+/** Liste, deren Cover alle da (oder versucht) sind */
+private var stockDone: List<VodItem>? = null
+
 /** Filme & Serien offen: Cover der offenen Kategorie ab der sichtbaren Stelle holen; true = es gab etwas zu tun */
 private suspend fun stockFocus(loader: Any?, ctx: android.content.Context): Boolean {
     val list = CoverUrls.focusList ?: return false
+    if (stockDone === list) return false // schon vollständig – nicht alle 2 s jede Datei neu prüfen
+    Steer.quiet()
     // die sichtbaren (~12) lädt das Raster selbst – der Vorrat macht direkt dahinter weiter
     val from = (CoverUrls.focusFrom + 12).coerceIn(0, list.size)
     val next = (list.subList(from, list.size).asSequence() + list.subList(0, from).asSequence())
         .filter { stockWanted(it) }.take(4).toList()
-    if (next.isEmpty()) return false
+    if (next.isEmpty()) { stockDone = list; return false }
     stockFetch(loader, ctx, next, CoverUrls.focusSeries)
     return true
 }

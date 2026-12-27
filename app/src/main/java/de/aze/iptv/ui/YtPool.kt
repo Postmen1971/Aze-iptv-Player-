@@ -21,7 +21,8 @@ import kotlinx.coroutines.withTimeoutOrNull
  * EIN YouTube-Player, der zwischendurch bereitliegt (Aziz 25.12.: YouTube-Sender und Trailer brauchten 13–17 s bis zum Bild).
  * Teuer sind das Anlegen der Web-Anzeige und das Laden der YouTube-Seite – beides passiert jetzt nur noch einmal:
  *  - nächster YouTube-Sender bzw. Trailer: derselbe Player lädt nur das neue Video ([open])
- *  - Film-Details offen: der Trailer wird stumm im Hintergrund vorgeladen und angehalten ([prepare])
+ *  - Markierung auf „Trailer“: er wird stumm im Hintergrund vorgeladen und angehalten ([prepare])
+ * Wartet der Player, steht seine Seite still (keine Skripte), nach 1 min ist er weg – die Bedienung geht vor (Aziz 27.12.).
  * Weiter der offizielle eingebettete Player, es werden keine Stream-Adressen ausgelesen.
  */
 @SuppressLint("SetJavaScriptEnabled")
@@ -105,7 +106,9 @@ internal object YtPool {
     private var idle: YtWeb? = null
     private val handler by lazy { Handler(Looper.getMainLooper()) }
     private val drop = Runnable { clear("Ruhe") }
-    private const val KEEP_MS = 3 * 60_000L
+    private const val KEEP_MS = 60_000L
+    /** wartet gerade ein Player im Hintergrund? (fürs Protokoll) */
+    val waiting: Boolean get() = idle != null
     /** Trailer, die YouTube hier nicht abspielt (gesperrt/entfernt) – beim Vorladen gemerkt, dann gleich der nächste */
     private val blocked = HashSet<String>()
 
@@ -116,6 +119,7 @@ internal object YtPool {
         handler.removeCallbacks(drop)
         idle?.let { y ->
             idle = null
+            runCatching { y.view.resumeTimers() }
             if (y.view.context === context) {
                 runCatching { y.view.onResume() }
                 return y
@@ -135,7 +139,7 @@ internal object YtPool {
         y.videoId = null
         runCatching {
             y.view.evaluateJavascript("(function(){try{var p=document.getElementById('movie_player');if(p){p.mute();p.stopVideo();}}catch(e){}})()") {
-                if (idle === y && y.view.parent == null) runCatching { y.view.onPause() }
+                if (idle === y && y.view.parent == null) runCatching { y.view.onPause(); y.view.pauseTimers() }
             }
         }
         idle = y
@@ -146,6 +150,7 @@ internal object YtPool {
     fun gone(y: YtWeb) {
         if (idle === y) idle = null
         runCatching { (y.view.parent as? ViewGroup)?.removeView(y.view) }
+        runCatching { y.view.resumeTimers() }
         runCatching { y.view.destroy() }
         y.onGone?.invoke()
     }
@@ -161,6 +166,7 @@ internal object YtPool {
 
     private fun kill(y: YtWeb) {
         runCatching { (y.view.parent as? ViewGroup)?.removeView(y.view) }
+        runCatching { y.view.resumeTimers() } // gilt für alle Web-Anzeigen der App
         runCatching { y.view.stopLoading(); y.view.loadUrl("about:blank"); y.view.destroy() }
     }
 
@@ -220,7 +226,8 @@ internal object YtPool {
                 if (tries < 99) break // lädt nicht (Netz): nicht weiter probieren
             }
         } finally {
-            if (idle === y) give(y)
+            // Markierung weg vom Knopf oder Details zu: ganz weg, nicht weiter im Hintergrund
+            if (idle === y) { idle = null; kill(y) }
         }
     }
 

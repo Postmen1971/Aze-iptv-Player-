@@ -243,6 +243,7 @@ class XtreamVod(private val src: PlaylistSource) : VodProvider {
         fun trimMemory(): Int {
             val n = synchronized(allCache) { allCache.size.also { allCache.clear() } }
             synchronized(catIndex) { catIndex.clear() }
+            Similar.forget()
             return n
         }
     }

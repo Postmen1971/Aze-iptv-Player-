@@ -62,6 +62,7 @@ object Teletext {
         val t0 = android.os.SystemClock.elapsedRealtime()
         // Fire TV aktualisiert die Web-Anzeige manchmal im Hintergrund – dann schlägt das Anlegen fehl (kein Absturz)
         val web = runCatching { WebView(context) }.getOrNull() ?: return null
+        runCatching { web.resumeTimers() } // ein wartender YouTube-Player hält sonst die Skripte aller Web-Anzeigen an
         web.isFocusable = false
         web.isFocusableInTouchMode = false
         web.setBackgroundColor(android.graphics.Color.BLACK)

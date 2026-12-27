@@ -1669,6 +1669,7 @@ class AppController(context: Context, outerScope: CoroutineScope) : de.aze.iptv.
             for (t in list) {
                 if (de.aze.iptv.data.TmdbMeta.known(t.key)) continue
                 while (vodPlaying || trailerPlaying) delay(5_000) // Film oder Trailer läuft → nicht stören
+                de.aze.iptv.ui.Steer.quiet() // Bedienung geht vor
                 val r = runCatching { de.aze.iptv.data.Tmdb.meta(t.name, t.year, t.series, t.adult) }
                 if (r.isFailure) {
                     // Netz weg o. Ä.: kurz warten, nach vielen Fehlern länger
