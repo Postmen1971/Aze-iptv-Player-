@@ -2337,7 +2337,10 @@ private fun DetailView(
                             val eps = s.seasons[season].orEmpty()
                             // Handy quer (wenig Höhe, Emulator-Test 30.11.): Folgen in der scrollenden Spalte, sonst blieb für sie kein Platz
                             if (compact) Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                                eps.forEachIndexed { idx, e ->
+                                // lange Staffeln (100+ Folgen) stückweise aufbauen, sonst steht die Seite beim Öffnen kurz still
+                                var shown by remember(season, eps) { mutableIntStateOf(maxOf(20, eps.indexOfFirst { it.id == spotNow?.episode } + 10)) }
+                                LaunchedEffect(season, eps) { while (shown < eps.size) { withFrameNanos { }; withFrameNanos { }; shown += 8 } }
+                                eps.take(shown).forEachIndexed { idx, e ->
                                     androidx.compose.runtime.key(e.id) {
                                         EpisodeRow(app, e, sourceId, ref, episodeMod(idx, eps.size).then(if (e.id == spotNow?.episode) Modifier.focusRequester(spotFocus) else Modifier)) { start -> onPlay(episodePlaying(e, start, s)) }
                                     }

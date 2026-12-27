@@ -101,6 +101,12 @@ data class Lineup(
     val byNumber: Map<Int, NumberedChannel> = order.associateBy { it.number }
     val byKey: Map<String, NumberedChannel> = all.associateBy { it.channel.key }
 
+    /** Stelle eines Eintrags in [order] ohne Durchsuchen der ganzen Liste (nach Nummer geordnet), -1 = so nicht gefunden */
+    fun indexOf(c: NumberedChannel): Int {
+        val i = order.binarySearchBy(c.number) { it.number }
+        return if (i >= 0 && order[i].channel.key == c.channel.key) i else -1
+    }
+
     companion object {
         val EMPTY = Lineup(emptyList(), emptyList())
     }

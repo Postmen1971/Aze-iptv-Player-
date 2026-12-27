@@ -2169,11 +2169,15 @@ function touchSwipe(dx, dy) {
   }, {passive: false});
 })();
 
-setInterval(function () {
+function beat() {
+  // im Player geschlossen: nichts zeichnen, nichts abfragen
+  if (window.__azeStill) return;
   // Größe hat sich geändert oder war beim Start noch 0 -> neu ausmessen
   try { if (!G.ok || G.lw !== window.innerWidth || G.lh !== window.innerHeight) { if (layout()) draw(); } } catch (e) {}
   tick();
-}, 500);
+}
+window.__azeTick = beat;
+setInterval(beat, 500);
 try {
 layout();
 var sp0 = cfg("startpage"); S.page = /^\d+$/.test(sp0) ? +sp0 : 100;

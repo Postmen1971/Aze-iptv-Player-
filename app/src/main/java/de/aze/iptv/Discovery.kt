@@ -68,11 +68,11 @@ object Discovery {
 
     private const val TV_HOURS = 72
 
-    /** Speicher sparen (Aziz 14.12.): 5 Minuten nach dem Schließen von „Entdecken“ den Index wieder freigeben */
+    /** Speicher sparen (Aziz 14.12.): 5 Minuten (Speicher knapp: 30 s) nach dem Schließen von „Entdecken“ den Index wieder freigeben */
     private val handler by lazy { android.os.Handler(android.os.Looper.getMainLooper()) }
     private val release = Runnable { cache = null; de.aze.iptv.ui.qaLog("DISCOVERY_FREI") }
     fun opened() = handler.removeCallbacks(release)
-    fun closed() { handler.removeCallbacks(release); handler.postDelayed(release, 5 * 60_000L) }
+    fun closed() { handler.removeCallbacks(release); handler.postDelayed(release, if (de.aze.iptv.data.Ram.tight()) 30_000L else 5 * 60_000L) }
 
     /**
      * Sofort freigeben (Aziz 17.12.: App beim Wechsel in die YouTube-App vom System beendet, Speicher 501 MB) –
@@ -98,7 +98,7 @@ object Discovery {
         if (tight) de.aze.iptv.data.Ram.makeRoom()
         try {
             val out = ArrayList<Entry>()
-            withContext(Dispatchers.Default) { out += tvEntries(app, progress) }
+            withContext(de.aze.iptv.ui.Steer.work) { out += tvEntries(app, progress) }
             out += vodEntries(app, progress, tight)
             cache = key to out
             de.aze.iptv.ui.qaLog("DISCOVERY_ZEIT ${android.os.SystemClock.elapsedRealtime() - t0} ms")
@@ -172,7 +172,7 @@ object Discovery {
             val total = visible.size.coerceAtLeast(1)
             val done = java.util.concurrent.atomic.AtomicInteger(0)
             val multi = app.vodSources.size > 1
-            withContext(Dispatchers.Default.limitedParallelism(cores)) {
+            withContext(de.aze.iptv.ui.Steer.work.limitedParallelism(cores)) {
                 val pre = visible.chunked(1_000).map { chunk ->
                     async {
                         ensureActive()

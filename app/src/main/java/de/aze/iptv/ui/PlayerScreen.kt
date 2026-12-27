@@ -755,7 +755,9 @@ fun PlayerScreen(
     // Versteckter Videotext rechnet nicht weiter im Hintergrund – bleibt aber 10 Minuten bereit (zweites Öffnen sofort)
     LaunchedEffect(teletext) {
         if (!teletext && teletextWeb != null) qaLog("SKOR_CLOSE")
-        teletextWeb?.let { if (teletext) it.onResume() else it.onPause() }
+        // onPause hält die Skripte NICHT an: SkorText zeichnete geschlossen noch 10 min lang 2× je Sekunde und fragte Spielstände
+        // ab – unter dem laufenden Fernsehbild (Durchsicht 27.12.) → Seite zusätzlich stillstellen
+        teletextWeb?.let { if (teletext) { it.onResume(); Teletext.still(it, false) } else { Teletext.still(it, true); it.onPause() } }
         if (!teletext && teletextWeb != null) {
             delay(10 * 60_000L)
             val w = teletextWeb
@@ -1217,6 +1219,16 @@ fun PlayerScreen(
     val ytActive = curCh != null && YouTube.isYouTube(curCh.url) && !inBackground && !parked
     // YouTube-Sender in der Liste: den Web-Baustein in Ruhe vorab laden, dann startet der erste schneller (Aziz 25.12.)
     val hasYt = remember(app.lineup) { app.lineup.all.any { YouTube.isYouTube(it.channel.url) } }
+    // Programm-Zuordnung der Sender in Ruhe vorbereiten: erst die Gruppen, in denen man blättert
+    LaunchedEffect(app.lineup, app.epg) {
+        val lu = app.lineup; val epg = app.epg
+        val cur = app.current?.channel
+        delay(5_000)
+        kotlinx.coroutines.withContext(Steer.low) {
+            val near = lu.groups.filter { g -> g.isFavorites || (cur != null && g.name == cur.group) }.flatMap { g -> g.channels }
+            epg.warm((near.asSequence() + lu.order.asSequence()).map { it.channel }.distinct().take(4_000).toList())
+        }
+    }
     LaunchedEffect(hasYt) { if (hasYt && !app.youtubeExternal) { delay(10_000); YtPool.warmUp(context) } }
     DisposableEffect(ytActive) {
         val w = activity?.window

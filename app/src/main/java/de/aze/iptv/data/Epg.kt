@@ -11,7 +11,6 @@ import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.File
 import java.io.InputStream
-import java.text.SimpleDateFormat
 import java.util.Locale
 import java.util.zip.GZIPInputStream
 
@@ -57,6 +56,15 @@ class Epg(
         val id = findId(ch)
         idCache[ch] = id ?: ""
         return id
+    }
+
+    /** Zuordnung vorab in Ruhe nachschlagen, damit beim Blättern in der Senderliste nichts mehr zu suchen ist */
+    suspend fun warm(channels: List<Channel>) {
+        if (byId.isEmpty()) return
+        channels.forEachIndexed { i, c ->
+            if (i % 25 == 0) { de.aze.iptv.ui.Steer.quiet(); kotlinx.coroutines.yield() }
+            idFor(c)
+        }
     }
 
     private fun findId(ch: Channel): String? =
@@ -312,7 +320,6 @@ class EpgRepository(context: Context) {
         buffered.reset()
         val input: InputStream = if (b1 == 0x1f && b2 == 0x8b) GZIPInputStream(buffered, 64 * 1024) else buffered
 
-        val fmt = SimpleDateFormat("yyyyMMddHHmmss Z", Locale.ROOT)
         val p = Xml.newPullParser()
         p.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, false)
         p.setInput(input, null)
@@ -339,8 +346,8 @@ class EpgRepository(context: Context) {
                         val ch = p.getAttributeValue(null, "channel")
                         val keep = ch != null && (ch in nameIds || ch.lowercase(Locale.ROOT) in wantedIds)
                         if (keep) {
-                            progStart = parseTime(fmt, p.getAttributeValue(null, "start")) + shiftMs
-                            progStop = parseTime(fmt, p.getAttributeValue(null, "stop")) + shiftMs
+                            progStart = EpgTime.parse(p.getAttributeValue(null, "start")) + shiftMs
+                            progStop = EpgTime.parse(p.getAttributeValue(null, "stop")) + shiftMs
                             progChannel = if (progStop > from && progStart < to) ch else null
                         } else {
                             progChannel = null
@@ -395,22 +402,6 @@ class EpgRepository(context: Context) {
             }
             ev = p.next()
         }
-    }
-
-    // „20261030190000 +0300“, „20261030190000+0300“, „20261030190000 +03:00“ oder ohne Angabe (= UTC)
-    private val timeRx = Regex("""^(\d{14})\s*(?:([+-])(\d{2}):?(\d{2})?)?""")
-    private val utc = java.util.TimeZone.getTimeZone("UTC")
-
-    private fun parseTime(@Suppress("UNUSED_PARAMETER") fmt: SimpleDateFormat, s: String?): Long {
-        if (s.isNullOrBlank()) return 0L
-        val m = timeRx.find(s.trim()) ?: return 0L
-        return runCatching {
-            val base = SimpleDateFormat("yyyyMMddHHmmss", Locale.ROOT).apply { timeZone = utc }.parse(m.groupValues[1])?.time ?: return 0L
-            val sign = m.groupValues[2]
-            if (sign.isEmpty()) return base
-            val off = (m.groupValues[3].toInt() * 60 + (m.groupValues[4].ifEmpty { "0" }).toInt()) * 60_000L
-            if (sign == "+") base - off else base + off
-        }.getOrDefault(0L)
     }
 
     private fun save(byId: Map<String, List<Programme>>, idByName: Map<String, String>) {

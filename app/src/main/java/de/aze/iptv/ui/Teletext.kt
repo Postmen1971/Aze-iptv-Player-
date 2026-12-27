@@ -57,6 +57,13 @@ object Teletext {
         }
     }
 
+    /** Seite stillstellen (geschlossen) bzw. weiterlaufen lassen und gleich auffrischen */
+    fun still(web: WebView, on: Boolean) {
+        if (!on) runCatching { web.resumeTimers() }
+        runCatching { web.evaluateJavascript(if (on) "window.__azeStill=true" else "window.__azeStill=false;window.__azeTick&&window.__azeTick()", null) }
+        qaLog("SKOR_STILL ${if (on) "an" else "aus"}")
+    }
+
     @SuppressLint("SetJavaScriptEnabled", "JavascriptInterface")
     fun create(context: Context, onReady: () -> Unit = {}, onCrash: () -> Unit): WebView? {
         val t0 = android.os.SystemClock.elapsedRealtime()

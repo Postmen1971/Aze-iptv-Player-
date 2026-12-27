@@ -1622,8 +1622,10 @@ class AppController(context: Context, outerScope: CoroutineScope) : de.aze.iptv.
         if (!de.aze.iptv.data.Tmdb.enabled || enrichJob?.isActive == true) return
         // Test-Build: nicht tausende Test-Titel bei TMDB abfragen
         if (BuildConfig.TEST_HOOKS) return
-        enrichJob = scope.launch(Dispatchers.IO) {
+        // niedrige Priorität: geht 2 min nach dem Start alle Titel durch – mitten beim Fernsehen (27.12.)
+        enrichJob = scope.launch(de.aze.iptv.ui.Steer.low) {
             delay(initialDelayMs)
+            de.aze.iptv.ui.Steer.quiet()
             de.aze.iptv.data.TmdbMeta.loadKeys()
             class Todo(val key: String, val name: String, val year: String?, val series: Boolean, val added: Long, val adult: Boolean)
             val todo = ArrayList<Todo>()
@@ -1632,7 +1634,8 @@ class AppController(context: Context, outerScope: CoroutineScope) : de.aze.iptv.
                 val api = vodProvider(src)
                 val cats = runCatching { if (series) api.seriesCategories() else api.movieCategories() }.getOrDefault(emptyList()).associate { it.id to it.name }
                 val items = runCatching { api.all(series) }.getOrDefault(emptyList())
-                for (v in items) {
+                for ((n, v) in items.withIndex()) {
+                    if (n % 500 == 0) de.aze.iptv.ui.Steer.quiet()
                     val c = v.cat
                     if (c != null && isVodHidden(src.id, series, c)) continue
                     val k = de.aze.iptv.data.TmdbMeta.key(series, v.name, v.year)
@@ -2134,14 +2137,18 @@ class AppController(context: Context, outerScope: CoroutineScope) : de.aze.iptv.
         val start = current
         var from = start
         var guard = 0
+        var skipped = 0
+        var firstSkipped = ""
         while (true) {
             val t = stepTarget(delta, from) ?: return
             if (!needsPin(t.channel) || guard++ > 2_000 || t.channel.key == start?.channel?.key) {
+                // eine Zeile für alle – vorher eine je Sender (große gesperrte Gruppe = hunderte Einträge bei einem Druck)
+                if (skipped > 0) de.aze.iptv.ui.qaLog("SPERRE_UEBERSPRUNGEN $firstSkipped" + if (skipped > 1) " und ${skipped - 1} weitere" else "")
                 if (t.channel.key != start?.channel?.key || t.number != start?.number) play(t)
                 return
             }
+            if (skipped++ == 0) firstSkipped = t.channel.name
             from = t // weiterrechnen, ohne abzuspielen
-            de.aze.iptv.ui.qaLog("SPERRE_UEBERSPRUNGEN ${t.channel.name}")
         }
     }
 
@@ -2176,7 +2183,7 @@ class AppController(context: Context, outerScope: CoroutineScope) : de.aze.iptv.
         // dem man schaut – in einer Gruppe also in der Gruppe weiter, nicht zurück in die Favoriten
         val all = lineup.order
         if (all.isEmpty()) return null
-        val idx = from?.let { c -> all.indexOfFirst { it.number == c.number && it.channel.key == c.channel.key }.takeIf { it >= 0 } ?: all.indexOfFirst { it.channel.key == c.channel.key } } ?: -1
+        val idx = from?.let { c -> lineup.indexOf(c).takeIf { it >= 0 } ?: all.indexOfFirst { it.number == c.number && it.channel.key == c.channel.key }.takeIf { it >= 0 } ?: all.indexOfFirst { it.channel.key == c.channel.key } } ?: -1
         val cur = from
         val next = when {
             idx >= 0 -> Math.floorMod(idx + delta, all.size)

@@ -934,6 +934,15 @@ sleep 5; shot "test12-skortext"
 note "SkorText" "$(qa | grep -E "SKOR_" | head -12)"
 adb shell input keyevent KEYCODE_BACK; sleep 2
 alive || fail "SkorText: App nach dem Schließen nicht mehr da"
+# geschlossen steht die Seite still (27.12.), beim zweiten Öffnen ist sie gleich wieder da
+[ "$(count "SKOR_STILL an")" -ge 1 ] || fail "SkorText: läuft geschlossen im Hintergrund weiter"
+sleep 3; na12=$(count "SKOR_STILL aus")
+adb shell input keyevent KEYCODE_PROG_GREEN; sleep 2
+if focus_to "QM SkorText" KEYCODE_DPAD_DOWN 3 || focus_to "QM SkorText" KEYCODE_DPAD_RIGHT 8 || focus_to "QM SkorText" KEYCODE_DPAD_DOWN 8; then
+  adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 3; shot "test12-skortext-wieder"
+  [ "$(count "SKOR_STILL aus")" -gt "$na12" ] || fail "SkorText: wacht beim zweiten Öffnen nicht auf"
+  adb shell input keyevent KEYCODE_BACK; sleep 2
+else log "SkorText im Schnellmenü nicht erreicht – zweites Öffnen nicht geprüft ($(qa | grep -o 'FOCUS .*' | tail -1))"; adb shell input keyevent KEYCODE_BACK; sleep 1; fi
 
 log "== Test 13: Tablet (Touch) – alles antippbar, überall zurück"
 T13=$(date +%H:%M:%S)
@@ -3036,11 +3045,23 @@ adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 3; shot "test45-details"
 for i in 1 2 3 4 5; do adb shell input keyevent KEYCODE_DPAD_RIGHT; sleep 0.3; done
 for i in 1 2 3; do adb shell input keyevent KEYCODE_DPAD_LEFT; sleep 0.3; done
 adb shell input keyevent KEYCODE_BACK; sleep 3; shot "test45-uebersicht"
+# Fernsehen: Senderliste blättern und umschalten (Aziz 27.12.: „und Hauptsache Live-TV“)
+f=$(count "FIRST_FRAME")
+adb shell am start -S -n $PKG/.MainActivity --es aze_test_device tv --ez aze_test_pin false --es aze_test_play_url "http://10.0.2.2:8090/ok.ts" >/dev/null
+if wait_for "FIRST_FRAME" $((f+1)) 60 >/dev/null; then
+  sleep 4; adb shell input keyevent KEYCODE_DPAD_LEFT; sleep 2
+  for i in $(seq 1 12); do adb shell input keyevent KEYCODE_DPAD_DOWN; sleep 0.2; done
+  for i in $(seq 1 10); do adb shell input keyevent KEYCODE_DPAD_UP; sleep 0.2; done
+  shot "test45-senderliste"; adb shell input keyevent KEYCODE_DPAD_RIGHT; sleep 2
+  s=$(count "SET_PANE"); adb shell input keyevent KEYCODE_PROG_BLUE; wait_for "SET_PANE" $((s+1)) 15 >/dev/null; sleep 1
+  set_close || true
+  [ "$(count "BEDIENUNG Fernsehen")" -ge 1 ] || fail "Test 45: Fernsehen nicht gemessen"
+else fail "Test 45: Test-Sender startet nicht"; fi
 note "Bedienung" "$(qa | grep -o 'BEDIENUNG .*' | tail -n +$((b45+1)))"
 [ "$(count "BEDIENUNG Filme-Übersicht")" -ge 1 ] || fail "Test 45: Übersicht nicht gemessen"
 [ "$(count "BEDIENUNG Film-Details")" -ge 1 ] || fail "Test 45: Details nicht gemessen"
 # Der Emulator zeichnet ohne Grafikchip – Grenze deshalb großzügig; sie soll echte Ausrutscher finden
-qa | grep -o 'BEDIENUNG Film.*' | tail -n 4 | while read -r l; do m=$(echo "$l" | grep -o 'Mitte [0-9]*' | cut -d' ' -f2); [ "${m:-0}" -le 600 ] || echo "$l"; done > /tmp/zaeh45
+qa | grep -oE 'BEDIENUNG (Film|Fernsehen).*' | tail -n 5 | while read -r l; do m=$(echo "$l" | grep -o 'Mitte [0-9]*' | cut -d' ' -f2); [ "${m:-0}" -le 600 ] || echo "$l"; done > /tmp/zaeh45
 [ -s /tmp/zaeh45 ] && fail "Bedienung zäh: $(head -1 /tmp/zaeh45)"
 alive || fail "Test 45: App nicht mehr da"
 hang_check "Bedienung" "$T45"

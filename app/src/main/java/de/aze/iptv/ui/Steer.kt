@@ -33,6 +33,16 @@ object Steer {
         }.asCoroutineDispatcher()
     }
 
+    /**
+     * Für Rechenarbeit, auf die man wartet („Entdecken“ einlesen): alle Kerne bis auf einen, aber eine Stufe unter der
+     * Bedienung – Tasten kommen dazwischen.
+     */
+    val work by lazy {
+        java.util.concurrent.Executors.newFixedThreadPool((Runtime.getRuntime().availableProcessors() - 1).coerceIn(1, 4)) { r ->
+            Thread({ runCatching { android.os.Process.setThreadPriority(4) }; r.run() }, "rechnen").apply { isDaemon = true }
+        }.asCoroutineDispatcher()
+    }
+
     // ---- Messen (nur Haupt-Thread) ----
     private val main by lazy { Handler(Looper.getMainLooper()) }
     private val times = ArrayList<Long>()
