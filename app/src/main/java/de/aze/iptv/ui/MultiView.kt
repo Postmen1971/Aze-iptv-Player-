@@ -165,6 +165,7 @@ fun MultiViewScreen(
         }
     }
     LaunchedEffect(Unit) {
+        YtPool.clear("Multi-View") // Speicher und Rechenzeit gehören jetzt den Bildern
         show(if (touchDevice) "Multi-View · Bild antippen = wählen · nochmal antippen = Sender" else "Multi-View · ◀ ▶ Bild wählen · OK Sender · Menü Anordnung")
         // Wie viele gleichzeitige Verbindungen erlaubt das Abo? (Server + Login) – wichtigste Ursache für Standbilder
         val info = runCatching { app.connectionInfo(start?.channel) }.getOrNull() ?: return@LaunchedEffect

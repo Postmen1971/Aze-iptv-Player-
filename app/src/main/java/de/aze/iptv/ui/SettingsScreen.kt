@@ -2785,6 +2785,7 @@ private fun BackupSection(app: AppController) {
                 busy = "save"; status = "Sicherung wird erstellt …"
                 scope.launch {
                     try {
+                        app.flushLayout()
                         val c = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { de.aze.iptv.data.Backup.create(context) }
                         val w = java.text.SimpleDateFormat("dd.MM.yyyy HH:mm", java.util.Locale.GERMANY).format(java.util.Date())
                         // alte Sicherung im Internet aufräumen – es gibt immer nur die neueste

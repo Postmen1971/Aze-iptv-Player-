@@ -114,12 +114,57 @@ object Football {
         var lastError: Exception? = null
         for (h in testHost?.let { listOf(it) } ?: hosts) {
             try {
-                return parse(JSONObject(Http.text(h + path)))
+                val text = Http.text(h + path)
+                // Die Antwort enthält ALLE Ligen der Welt (1–2 MB) – nur unsere auswerten: der Liveticker fragt alle 45 s, das
+                // Zerlegen des Ganzen machte jedes Mal zig MB Abfall mitten im Fernsehen
+                val parts = stages(text) ?: return parse(JSONObject(text))
+                val o = JSONObject().put("Stages", org.json.JSONArray())
+                parts.filter { wanted(it) }.forEach { o.getJSONArray("Stages").put(JSONObject(it)) }
+                return parse(o)
             } catch (e: Exception) {
                 lastError = e
             }
         }
         throw lastError ?: IllegalStateException("Keine Daten")
+    }
+
+    /** Die Wettbewerbe der Antwort als einzelne Textstücke („Stages“: [ {…}, {…} ]) – null = Aufbau unerwartet */
+    internal fun stages(text: String): List<String>? {
+        val at = text.indexOf("\"Stages\"")
+        if (at < 0) return null
+        var i = text.indexOf('[', at)
+        if (i < 0) return null
+        i++
+        val out = ArrayList<String>()
+        var depth = 0
+        var start = -1
+        var quoted = false
+        while (i < text.length) {
+            val c = text[i]
+            if (quoted) {
+                if (c == '\\') i++ else if (c == '"') quoted = false
+            } else when (c) {
+                '"' -> quoted = true
+                '{', '[' -> { if (depth == 0) start = i; depth++ }
+                '}', ']' -> {
+                    if (depth == 0) return out // Ende der Liste
+                    depth--
+                    if (depth == 0) out.add(text.substring(start, i + 1))
+                }
+            }
+            i++
+        }
+        return null
+    }
+
+    private val ccdRx = Regex("\"Ccd\"\\s*:\\s*\"([^\"]*)\"")
+    private val scdRx = Regex("\"Scd\"\\s*:\\s*\"([^\"]*)\"")
+
+    /** Könnte das eine unserer Ligen sein? (genau prüft danach [parse]) */
+    internal fun wanted(stage: String): Boolean {
+        val lands = ccdRx.findAll(stage).map { it.groupValues[1] }.distinct().toList()
+        val names = scdRx.findAll(stage).map { it.groupValues[1] }.distinct().toList().ifEmpty { listOf("") }
+        return lands.any { l -> names.any { n -> leagueOf(l, n) != null } }
     }
 
     /**
@@ -221,6 +266,8 @@ object Football {
         "tsg", "vfb", "vfl", "rb", "fsv", "sv", "ksc", "1899", "1846", "1860", "1907", "de", "la", "le",
     )
 
+    // einmal vorbereitet: bei zehntausenden Sendern und Sendungen kostete das Muster je Aufruf Sekunden (Durchsicht 29.12.)
+    private val noWord = Regex("[^a-z0-9]+")
     private val marks = Regex("\\p{Mn}+")
 
     fun norm(s: String): String =
@@ -231,9 +278,9 @@ object Football {
     private val teamAlias = mapOf("internazionale" to "inter")
 
     fun tokens(team: String): List<String> =
-        norm(team).split(Regex("[^a-z0-9]+")).filter { it.length >= 3 && it !in generic }
+        norm(team).split(noWord).filter { it.length >= 3 && it !in generic }
             .map { teamAlias[it] ?: it } // „Internazionale“ heißt bei liveonsat „Inter Milan“
-            .ifEmpty { listOf(norm(team).replace(Regex("[^a-z0-9]"), "")) }
+            .ifEmpty { listOf(norm(team).replace(noWord, "")) }
 
     private val genericFootball = listOf("fussball", "football", "futbol", "canli mac", "live-fussball", "livefussball")
 
@@ -272,13 +319,14 @@ object Football {
      * ("Fußball: Premier League" ist nicht Fenerbahçe – Göztepe aus der Süper Lig.)
      */
     fun namesOtherLeague(title: String, league: String): Boolean {
-        val own = leagueAliases[league].orEmpty()
-        val others = leagueAliases.filterKeys { it != league }.values.flatten()
+        val (own, others) = leagueWords.getOrPut(league) { leagueAliases[league].orEmpty() to leagueAliases.filterKeys { it != league }.values.flatten() }
         // "2. bundesliga" enthält "bundesliga": der längere Name zählt
         val ownHit = own.any { a -> title.contains(a) && others.none { o -> o.length > a.length && o.contains(a) && title.contains(o) } }
         val otherHit = others.any { o -> title.contains(o) && own.none { a -> a.length > o.length && a.contains(o) && title.contains(a) } }
         return otherHit && !ownHit
     }
+
+    private val leagueWords = java.util.concurrent.ConcurrentHashMap<String, Pair<List<String>, List<String>>>()
 
     private val footballWords = listOf("fussball", "football", "futbol", "liga", "lig ", "league", "cup", "kupa", "pokal", "mac", "canli")
 
@@ -297,7 +345,7 @@ object Football {
     private val tokenAlias = mapOf("sports" to "sport", "spor" to "sport", "sporty" to "sport")
 
     private fun nameTokens(s: String): List<String> =
-        norm(s).split(Regex("[^a-z0-9]+")).filter { it.isNotEmpty() && it !in nameNoise }.map { tokenAlias[it] ?: it }
+        norm(s).split(noWord).filter { it.isNotEmpty() && it !in nameNoise }.map { tokenAlias[it] ?: it }
 
     /**
      * Eigene Sender zu einem Sendernamen aus der Gemeinschaftsliste (Name eines anderen Geräts/Anbieters):
@@ -315,7 +363,13 @@ object Football {
     /** Eigene Sender mit vorbereiteten Namen und Land (einmal je Fenster). */
     class NameIndex(val items: List<Pair<NumberedChannel, String>>, val countries: List<String?> = emptyList())
 
-    fun nameIndex(lineup: Lineup): NameIndex =
+    fun nameIndex(lineup: Lineup): NameIndex = names?.takeIf { it.first === lineup }?.second ?: buildNames(lineup).also { names = lineup to it }
+
+    /** Sendernamen der aktuellen Liste – bleiben, solange sich die Liste nicht ändert (jedes Öffnen von „Fußball heute“ rechnete neu) */
+    @Volatile private var names: Pair<Lineup, NameIndex>? = null
+    fun forget() { names = null }
+
+    private fun buildNames(lineup: Lineup): NameIndex =
         NameIndex(
             lineup.all.map { it to " " + nameTokens(it.channel.name).joinToString(" ") + " " },
             lineup.all.map { ownCountry(it.channel) },
@@ -350,7 +404,7 @@ object Football {
         listedCountry(ch.name)?.let { return it }
         listedCountry(ch.group)?.let { return it }
         for (s in listOf(ch.name, ch.group)) {
-            val w = norm(s).split(Regex("[^a-z0-9]+")).filter { it.isNotEmpty() }
+            val w = norm(s).split(noWord).filter { it.isNotEmpty() }
             for (c in listOfNotNull(w.firstOrNull(), w.lastOrNull())) if (c in shortCodes) return shortAlias[c] ?: c
         }
         return null
@@ -392,7 +446,7 @@ object Football {
 
     /** Land eines Senders laut liveonsat-Namen (null = nicht angegeben). */
     fun listedCountry(listed: String): String? =
-        norm(listed).split(Regex("[^a-z0-9]+")).firstNotNullOfOrNull { listedCountryWords[it] }
+        norm(listed).split(noWord).firstNotNullOfOrNull { listedCountryWords[it] }
 
     /** Eigene Listen sind meist deutsch/türkisch: Sender ohne erkennbares Land gelten nur für diese Länder. */
     private val homeCountries = setOf("de", "tr", "at", "ch")
@@ -437,13 +491,16 @@ object Football {
     /** Vorbereitete Programmzeitschrift: je Sender die Sendungen des Tages mit vereinfachtem Titel. */
     class EpgIndex(val items: List<Pair<NumberedChannel, List<Pair<Programme, String>>>>)
 
-    fun index(epg: Epg, lineup: Lineup, from: Long, to: Long): EpgIndex =
-        EpgIndex(
+    fun index(epg: Epg, lineup: Lineup, from: Long, to: Long): EpgIndex {
+        // dieselbe Sendung steht bei HD/FHD/4K desselben Senders – jeden Titel nur einmal vereinfachen
+        val seen = HashMap<String, String>()
+        return EpgIndex(
             lineup.all.mapNotNull { nc ->
                 val progs = epg.programmes(nc.channel)?.filter { it.stop > from && it.start < to } ?: return@mapNotNull null
-                if (progs.isEmpty()) null else nc to progs.map { it to norm(it.title) }
+                if (progs.isEmpty()) null else nc to progs.map { it to seen.getOrPut(it.title) { norm(it.title) } }
             },
         )
+    }
 
     /** Sender, die das Spiel laut Programmzeitschrift zeigen (sichere zuerst). */
     fun channelsFor(m: TodayMatch, idx: EpgIndex): List<MatchChannel> {

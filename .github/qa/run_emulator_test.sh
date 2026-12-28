@@ -937,12 +937,9 @@ alive || fail "SkorText: App nach dem Schließen nicht mehr da"
 # geschlossen steht die Seite still (27.12.), beim zweiten Öffnen ist sie gleich wieder da
 [ "$(count "SKOR_STILL an")" -ge 1 ] || fail "SkorText: läuft geschlossen im Hintergrund weiter"
 sleep 3; na12=$(count "SKOR_STILL aus")
-adb shell input keyevent KEYCODE_PROG_GREEN; sleep 2
-if focus_to "QM SkorText" KEYCODE_DPAD_DOWN 3 || focus_to "QM SkorText" KEYCODE_DPAD_RIGHT 8 || focus_to "QM SkorText" KEYCODE_DPAD_DOWN 8; then
-  adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 3; shot "test12-skortext-wieder"
-  [ "$(count "SKOR_STILL aus")" -gt "$na12" ] || fail "SkorText: wacht beim zweiten Öffnen nicht auf"
-  adb shell input keyevent KEYCODE_BACK; sleep 2
-else log "SkorText im Schnellmenü nicht erreicht – zweites Öffnen nicht geprüft ($(qa | grep -o 'FOCUS .*' | tail -1))"; adb shell input keyevent KEYCODE_BACK; sleep 1; fi
+adb shell input keyevent KEYCODE_TV_TELETEXT; sleep 3; shot "test12-skortext-wieder"
+[ "$(count "SKOR_STILL aus")" -gt "$na12" ] || fail "SkorText: wacht beim zweiten Öffnen nicht auf"
+adb shell input keyevent KEYCODE_BACK; sleep 2
 
 log "== Test 13: Tablet (Touch) – alles antippbar, überall zurück"
 T13=$(date +%H:%M:%S)
@@ -3045,6 +3042,8 @@ adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 3; shot "test45-details"
 for i in 1 2 3 4 5; do adb shell input keyevent KEYCODE_DPAD_RIGHT; sleep 0.3; done
 for i in 1 2 3; do adb shell input keyevent KEYCODE_DPAD_LEFT; sleep 0.3; done
 adb shell input keyevent KEYCODE_BACK; sleep 3; shot "test45-uebersicht"
+# Startbild „Version 1.1 Final“ (Aziz 29.12.) – steht nur kurz, deshalb mehrere Fotos
+adb shell am start -S -n $PKG/.MainActivity --es aze_test_device tv >/dev/null; for i in 1 2 3; do shot "test45-startbild-$i"; done; sleep 4
 # Fernsehen: Senderliste blättern und umschalten (Aziz 27.12.: „und Hauptsache Live-TV“)
 f=$(count "FIRST_FRAME")
 adb shell am start -S -n $PKG/.MainActivity --es aze_test_device tv --ez aze_test_pin false --es aze_test_play_url "http://10.0.2.2:8090/ok.ts" >/dev/null

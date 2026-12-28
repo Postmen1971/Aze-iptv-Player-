@@ -30,9 +30,38 @@ object Tmdb {
     }
 
     /** Anbieter-Cover, das schon einmal nicht kam → gleich TMDB nehmen */
-    fun replacementFor(providerUrl: String): String? = prefs?.getString("u:$providerUrl", null)?.takeIf { it.isNotEmpty() }
+    /**
+     * Merken gebündelt: Android schreibt bei jedem apply() die GANZE Datei neu – bei zehntausenden Titeln mehrere MB je
+     * gefundenem Cover, und beim Verlassen der App wartet der Haupt-Thread auf alle offenen Schreibvorgänge („App reagiert
+     * nicht“). Deshalb sammeln und alle 20 s einmal schreiben (Durchsicht 29.12.).
+     */
+    private val pending = HashMap<String, String>()
+    private var flushPlanned = false
+    private val writer by lazy {
+        java.util.concurrent.Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "tmdb-merken").apply { isDaemon = true; priority = Thread.MIN_PRIORITY } }
+    }
+
+    private fun remember(key: String, value: String) {
+        synchronized(pending) {
+            pending[key] = value
+            if (flushPlanned) return
+            flushPlanned = true
+        }
+        writer.schedule({ runCatching { flush() } }, 20, TimeUnit.SECONDS)
+    }
+
+    private fun flush() {
+        val batch = synchronized(pending) { flushPlanned = false; HashMap(pending) }
+        // commit im eigenen Thread: nichts bleibt offen, worauf der Haupt-Thread warten müsste
+        val ok = prefs?.edit()?.apply { batch.forEach { (k, v) -> putString(k, v) } }?.commit() == true
+        if (ok) synchronized(pending) { batch.forEach { (k, v) -> if (pending[k] == v) pending.remove(k) } }
+    }
+
+    private fun recall(key: String): String? = synchronized(pending) { pending[key] } ?: prefs?.getString(key, null)
+
+    fun replacementFor(providerUrl: String): String? = recall("u:$providerUrl")?.takeIf { it.isNotEmpty() }
     fun rememberReplacement(providerUrl: String, tmdbUrl: String) {
-        prefs?.edit()?.putString("u:$providerUrl", tmdbUrl)?.apply()
+        remember("u:$providerUrl", tmdbUrl)
     }
 
     // Muster einmal vorbereiten (Aziz 22.12.: vorher bei jedem Titel neu – bei zehntausenden Filmen spürbar)
@@ -64,13 +93,13 @@ object Tmdb {
         if (title.length < 2) return null
         val key = (if (series) "s:" else "m:") + title.lowercase() + "|" + (year ?: "")
         mem[key]?.let { return it.ifEmpty { null } }
-        prefs?.getString(key, null)?.let { mem[key] = it; return it.ifEmpty { null } }
+        recall(key)?.let { mem[key] = it; return it.ifEmpty { null } }
         val found = withContext(Dispatchers.IO) {
             search(title, year, series) ?: if (year != null) search(title, null, series) else null
         }
         val url = found?.let { "https://image.tmdb.org/t/p/w185$it" } ?: ""
         mem[key] = url
-        prefs?.edit()?.putString(key, url)?.apply()
+        remember(key, url)
         return url.ifEmpty { null }
     }
 
@@ -84,7 +113,7 @@ object Tmdb {
         val kind = if (series) "tv" else "movie"
         val (title, year) = clean(name)
         val key = "t:$kind:" + (tmdbId ?: (title.lowercase() + "|" + (year ?: "")))
-        (mem[key] ?: prefs?.getString(key, null))?.let { mem[key] = it; return it.split(',').filter { s -> s.isNotBlank() } }
+        (mem[key] ?: recall(key))?.let { mem[key] = it; return it.split(',').filter { s -> s.isNotBlank() } }
         if (tmdbId == null && title.length < 2) return emptyList()
         val found = withContext(Dispatchers.IO) {
             val id = tmdbId ?: searchId(title, year, series) ?: (if (year != null) searchId(title, null, series) else null)
@@ -93,7 +122,7 @@ object Tmdb {
         } ?: return emptyList()
         val s = found.joinToString(",")
         mem[key] = s
-        prefs?.edit()?.putString(key, s)?.apply()
+        remember(key, s)
         return found
     }
 

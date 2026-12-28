@@ -24,7 +24,8 @@ android {
         minSdk = 23 // Media3 ab 1.9 verlangt Android 6
         targetSdk = 35
         versionCode = buildNumber
-        versionName = "1.0.$buildNumber"
+        // 1.1 = „Final“ (Aziz 29.12.2026); die letzte Zahl ist die Laufnummer – daran erkennt die App Updates
+        versionName = "1.1.$buildNumber"
         vectorDrawables.useSupportLibrary = true
         buildConfigField("String", "UPDATE_REPO", "\"Postmen1971/Aze-iptv-Player-\"")
         // Vergleichs-App: eigener Name und eigene Kennung (läuft neben der normalen), holt nur „alt“-Updates

@@ -188,6 +188,7 @@ class XtreamVod(private val src: PlaylistSource) : VodProvider {
         try {
             android.util.JsonReader(conn.inputStream.bufferedReader()).use { r ->
                 val out = ArrayList<VodItem>()
+                val same = Same()
                 if (r.peek() != android.util.JsonToken.BEGIN_ARRAY) return out
                 r.beginArray()
                 while (r.hasNext()) {
@@ -210,11 +211,11 @@ class XtreamVod(private val src: PlaylistSource) : VodProvider {
                             name = f["name"].orEmpty(),
                             poster = g(if (series) "cover" else "stream_icon"),
                             // Bewertung von 0–10; manche Anbieter liefern nur die 5er-Skala
-                            rating = g("rating")?.takeIf { (it.toDoubleOrNull() ?: 0.0) > 0 }
-                                ?: g("rating_5based")?.toDoubleOrNull()?.takeIf { it > 0 }?.let { "%.1f".format(java.util.Locale.ROOT, it * 2) },
-                            year = g("year") ?: g("releaseDate")?.take(4),
-                            ext = if (series) "" else g("container_extension") ?: "mp4",
-                            cat = g("category_id"),
+                            rating = same(g("rating")?.takeIf { (it.toDoubleOrNull() ?: 0.0) > 0 }
+                                ?: g("rating_5based")?.toDoubleOrNull()?.takeIf { it > 0 }?.let { "%.1f".format(java.util.Locale.ROOT, it * 2) }),
+                            year = same(g("year") ?: g("releaseDate")?.take(4)),
+                            ext = if (series) "" else same(g("container_extension")) ?: "mp4",
+                            cat = same(g("category_id")),
                             added = (g(if (series) "last_modified" else "added") ?: g("added"))?.toLongOrNull() ?: 0L,
                         ),
                     )
@@ -244,6 +245,7 @@ class XtreamVod(private val src: PlaylistSource) : VodProvider {
             val n = synchronized(allCache) { allCache.size.also { allCache.clear() } }
             synchronized(catIndex) { catIndex.clear() }
             Similar.forget()
+            Football.forget()
             return n
         }
     }
@@ -527,6 +529,12 @@ class HybridVod(private val file: java.io.File, private val name: String) : VodP
 }
 
 
+/** Gleiche kurze Texte (Kategorie, Jahr, Bewertung, Endung) nur einmal im Speicher – bei zehntausenden Titeln mehrere MB */
+private class Same {
+    private val seen = HashMap<String, String>()
+    operator fun invoke(s: String?): String? = s?.let { seen.getOrPut(it) { it } }
+}
+
 /** Kopie der Film-/Serienlisten auf dem Gerät: Kategorien und Raster gehen sofort auf, auch nach einem Neustart. */
 object VodDisk {
     private var dir: java.io.File? = null
@@ -549,7 +557,10 @@ object VodDisk {
     /** im Hintergrund neu laden (je Datei nur einmal gleichzeitig) */
     fun refresh(key: String, load: () -> Unit) {
         if (!running.add(key)) return
-        Thread { try { runCatching { load() } } finally { running.remove(key) } }.apply { isDaemon = true; start() }
+        Thread {
+            // im Hintergrund: genau dann öffnet man gerade die Filme – Bedienung geht vor
+            runCatching { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND) }
+            try { runCatching { load() } } finally { running.remove(key) } }.apply { isDaemon = true; start() }
     }
 
     private fun clean(s: String?) = s.orEmpty().replace('\t', ' ').replace('\n', ' ').replace('\r', ' ')
@@ -567,12 +578,13 @@ object VodDisk {
     fun readItems(f: java.io.File): List<VodItem>? = runCatching {
         if (!f.exists()) return null
         val out = ArrayList<VodItem>()
+        val same = Same()
         f.bufferedReader().useLines { seq ->
             seq.forEach { l ->
                 val p = l.split('\t')
                 if (p.size < 7) return@forEach
                 fun n(i: Int) = p[i].ifEmpty { null }
-                out.add(VodItem(id = p[0], name = p[1], poster = n(2), rating = n(3), year = n(4), ext = p[5], cat = n(6), added = p.getOrNull(7)?.toLongOrNull() ?: 0L))
+                out.add(VodItem(id = p[0], name = p[1], poster = n(2), rating = same(n(3)), year = same(n(4)), ext = same(p[5]).orEmpty(), cat = same(n(6)), added = p.getOrNull(7)?.toLongOrNull() ?: 0L))
             }
         }
         out.takeIf { it.isNotEmpty() }

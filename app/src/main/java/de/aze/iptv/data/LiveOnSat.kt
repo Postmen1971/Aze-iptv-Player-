@@ -34,6 +34,9 @@ object LiveOnSat {
         // Nur im Test-Build gesetzt: feste Sender zum Spiel vom Test-Server (Test 40 – Spiel-Übersicht)
         if (Football.testHost != null) return listOf(Fixture("Test", "Test", listOf("Test 1", "Test 1 Premium", "Fremdsender Xy")))
         val cal = java.util.Calendar.getInstance()
+        // Seite ist mehrere MB groß: 30 min behalten (nur die fertige Liste), statt bei jedem Öffnen neu zu laden
+        val day = cal.get(java.util.Calendar.DAY_OF_YEAR)
+        kept?.let { (d, t, l) -> if (d == day && System.currentTimeMillis() - t in 0..30 * 60_000L) return l }
         val dd = cal.get(java.util.Calendar.DAY_OF_MONTH)
         val mm = cal.get(java.util.Calendar.MONTH) + 1
         val yy = cal.get(java.util.Calendar.YEAR)
@@ -70,8 +73,9 @@ object LiveOnSat {
         }
         lastStatus = if (pages == 0) "nicht erreichbar (" + errors.joinToString(", ") + ")"
         else "${bytes / 1024} KB geladen, ${all.size} Spiele mit Sendern erkannt"
-        return all.values.toList()
+        return all.values.toList().also { if (it.isNotEmpty()) kept = Triple(day, System.currentTimeMillis(), it) }
     }
+    @Volatile private var kept: Triple<Int, Long, List<Fixture>>? = null
 
     private const val FEED = "https://raw.githubusercontent.com/Postmen1971/SkorText/feed/liveonsat.json"
     private val dateLine = Regex("""(?i)^(monday|tuesday|wednesday|thursday|friday|saturday|sunday),""")
@@ -157,18 +161,21 @@ object LiveOnSat {
     private val satPos = Regex("^\\d{1,3}([.,]\\d)?\\s*°?\\s*[ewEW]\\b")
     private val techLine = Regex("^\\d[\\d\\s.,/:-]*([HVLRhvlr]\\b.*)?$")
 
+    private val freqLine = Regex("\\d{4,5}\\s*[HV]\\b")
+    private val spaces = Regex("\\s+")
+
     private fun isChannel(l: String): Boolean {
         val low = l.lowercase()
         if (low in encryption) return false
         if (l.contains('°') || satPos.containsMatchIn(l) || techLine.matches(l) || satNames.containsMatchIn(l)) return false
-        if (Regex("\\d{4,5}\\s*[HV]\\b").containsMatchIn(l)) return false
+        if (freqLine.containsMatchIn(l)) return false
         if (!l.any { it.isLetter() }) return false
         return true
     }
 
     fun parse(html: String): List<Fixture> {
         val text = html.replace(scripts, " ").replace(handlerAttrs, " ").replace(blockTags, "\n").replace(anyTag, " ")
-        val lines = decode(text).lines().map { it.replace(Regex("\\s+"), " ").trim() }.filter { it.isNotEmpty() }
+        val lines = decode(text).lines().map { it.replace(spaces, " ").trim() }.filter { it.isNotEmpty() }
         val out = ArrayList<Fixture>()
         var home: String? = null
         var away: String? = null

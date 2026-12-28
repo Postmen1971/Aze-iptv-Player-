@@ -38,6 +38,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 
 /** Zentraler Zustand der App: Quellen, Senderliste, Favoriten, aktueller Sender. */
 /** Wo man Ausgeblendetes wieder einblendet (Aziz 07.12.) – steht in Meldungen und Rückfragen */
@@ -374,8 +375,26 @@ class AppController(context: Context, outerScope: CoroutineScope) : de.aze.iptv.
 
     private fun saveLayout(l: ListLayout) {
         layout = l
-        store.layout = l
+        // Speichern (verschlüsseln + schreiben, bei großen Listen spürbar) erst, wenn kurz Ruhe ist – beim Verschieben mit
+        // gehaltener Taste hing das sonst an jedem einzelnen Schritt
+        layoutDirty = true
+        layoutJob?.cancel()
+        layoutJob = scope.launch {
+            delay(700)
+            layoutDirty = false
+            withContext(Dispatchers.IO) { store.layout = l }
+        }
         rebuild(restoreKey = current?.channel?.key)
+    }
+    private var layoutDirty = false
+    private var layoutJob: Job? = null
+
+    /** Noch nicht gespeicherte Anordnung sofort sichern (App geht weg, Sicherung wird erstellt) */
+    fun flushLayout() {
+        if (!layoutDirty) return
+        layoutJob?.cancel()
+        layoutDirty = false
+        store.layout = layout
     }
 
     /** Neue Anordnung aus der Web-Oberfläche (Handy/PC) übernehmen. */
@@ -407,7 +426,11 @@ class AppController(context: Context, outerScope: CoroutineScope) : de.aze.iptv.
     }
 
     override fun moveGroup(key: String, delta: Int) {
-        val keys = editGroups.map { it.key }.toMutableList()
+        // von der neuesten Anordnung ausgehen, nicht von der angezeigten: die hinkt bei großen Listen einen Moment nach,
+        // schnelle Schritte gingen sonst verloren
+        val pos = HashMap<String, Int>().apply { layout.groupOrder.forEachIndexed { n, k -> put(k, n) } }
+        val shown = editGroups.map { it.key }
+        val keys = (if (shown.all { it in pos }) shown.sortedBy { pos.getValue(it) } else shown).toMutableList()
         val i = keys.indexOf(key)
         val j = i + delta
         if (i < 0 || j !in keys.indices) return
@@ -481,7 +504,9 @@ class AppController(context: Context, outerScope: CoroutineScope) : de.aze.iptv.
 
     override fun moveChannel(groupKey: String, channelKey: String, delta: Int) {
         val group = editGroups.firstOrNull { it.key == groupKey } ?: return
-        val keys = group.channels.map { it.key }.toMutableList()
+        val shown = group.channels.map { it.key }
+        // neueste Reihenfolge (siehe moveGroup), wenn sie dieselben Sender enthält
+        val keys = (layout.channelOrder[groupKey]?.takeIf { it.size == shown.size && it.toHashSet() == shown.toHashSet() } ?: shown).toMutableList()
         val i = keys.indexOf(channelKey)
         val j = i + delta
         if (i < 0 || j !in keys.indices) return
@@ -1869,14 +1894,27 @@ class AppController(context: Context, outerScope: CoroutineScope) : de.aze.iptv.
      * großen Listen (zehntausende Sender) nicht hängt.
      */
     private fun rebuild(restoreKey: String?): Job {
+        // Immer nur EIN Neuaufbau zur Zeit, danach gleich der neueste Stand (Durchsicht 29.12.): vorher startete beim Verschieben
+        // mit gehaltener Taste jeder Schritt einen eigenen – abgebrochene rechneten auf allen Kernen weiter
+        val seq = ++rebuildSeq
+        if (restoreKey != null) rebuildRestore = restoreKey
+        return scope.launch {
+            rebuildLock.withLock { if (seq == rebuildSeq) { val r = rebuildRestore; rebuildRestore = null; rebuildNow(r) } }
+            // überholt: fertig ist erst, wenn der neueste fertig ist
+            if (seq != rebuildSeq) rebuildJob?.takeIf { it !== coroutineContext[Job] }?.join()
+        }.also { rebuildJob = it }
+    }
+    private var rebuildSeq = 0
+    private var rebuildRestore: String? = null
+    private val rebuildLock = kotlinx.coroutines.sync.Mutex()
+
+    private suspend fun rebuildNow(restoreKey: String?) {
         // YouTube-Gruppe kommt direkt nach den Favoriten (in "Senderliste bearbeiten" verschiebbar).
         val raw = youtube.map { it.toChannel() } + channels
         val filterAdult = adultFilter
         val named = sources + PlaylistSource(YouTube.SOURCE, "YouTube", SourceType.M3U, "")
         val favs = favorites
         val lay = layout
-        rebuildJob?.cancel()
-        return scope.launch {
             val (lu, eg) = withContext(Dispatchers.Default) {
                 // Filter läuft im Hintergrund (bei zehntausenden Sendern sonst spürbares Stocken)
                 // Gruppen-Prüfung nur einmal je Gruppe (sonst je Sender – bei 50 000 Sendern spürbar)
@@ -1908,7 +1946,6 @@ class AppController(context: Context, outerScope: CoroutineScope) : de.aze.iptv.
             }
             // erster Sender nach dem Start (ohne Sofortstart): zählt für „Zuletzt gesehen“ wie ein Umschalten
             if (before == null) current?.let { scheduleRecent(it) }
-        }.also { rebuildJob = it }
     }
 
     // je Playlist nur EIN Anbieter-Objekt (alte nach dem Aktualisieren verwerfen, sonst bleiben ganze Filmlisten im Speicher)
@@ -2113,6 +2150,7 @@ class AppController(context: Context, outerScope: CoroutineScope) : de.aze.iptv.
     fun flushLast() {
         // App geht weg: angefangene „Zuletzt gesehen“-Zeit zählt nicht weiter
         recentJob?.cancel()
+        flushLayout()
         if (saveLastJob?.isActive == true) { saveLastJob?.cancel(); current?.let { store.saveLast(it) } }
     }
 

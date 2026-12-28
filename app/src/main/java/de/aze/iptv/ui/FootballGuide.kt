@@ -47,6 +47,7 @@ import de.aze.iptv.data.Football
 import de.aze.iptv.data.MatchChannel
 import de.aze.iptv.data.TodayMatch
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -97,15 +98,21 @@ fun FootballGuide(
     BackHandler { if (popup != null) popup = null else onClose() }
 
     val data by produceState<GuideData?>(null, epg, lineup, reload) {
-        value = withContext(Dispatchers.IO) {
-            val matches = runCatching { Football.today() }
+        // beide Quellen gleichzeitig holen (vorher nacheinander), dann eine Stufe unter der Bedienung rechnen
+        val (matches, los) = withContext(Dispatchers.IO) {
+            kotlinx.coroutines.coroutineScope {
+                val a = async { runCatching { Football.today() } }
+                // Erste Quelle für Sender: liveonsat.com (wie das Enigma2-Plugin FootOnSat)
+                val b = async { runCatching { de.aze.iptv.data.LiveOnSat.today() }.getOrDefault(emptyList()) }
+                // Gemeinschaftsliste (von anderen Geräten gelernt) – höchstens alle 12 h aus dem Internet
+                app.refreshCommunity()
+                a.await() to b.await()
+            }
+        }
+        value = withContext(Steer.work) {
             val list = matches.getOrDefault(emptyList())
             val plan = emptyList<de.aze.iptv.data.TvListings.Broadcast>()
-            // Erste Quelle für Sender: liveonsat.com (wie das Enigma2-Plugin FootOnSat)
-            val los = runCatching { de.aze.iptv.data.LiveOnSat.today() }.getOrDefault(emptyList())
             val names = Football.nameIndex(lineup)
-            // Gemeinschaftsliste (von anderen Geräten gelernt) – höchstens alle 12 h aus dem Internet
-            app.refreshCommunity()
             val community = app.community
             val learned = app.losLearned
             val byKey = if (learned.isEmpty()) emptyMap() else lineup.all.associateBy { it.channel.key }

@@ -11,6 +11,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -36,6 +37,8 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -334,6 +337,11 @@ fun SplashScreen(status: String, version: String) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(20.dp)) {
             AzeLogo(110.dp)
             AzeWordmark(34.sp)
+            // „Version 1.1“ und dahinter von Hand geschrieben „Final“ (Aziz 29.12.)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("Version ${version.substringBeforeLast('.')}", color = Palette.TextSoft, fontSize = 18.sp, maxLines = 1, softWrap = false)
+                FinalScript(112.dp)
+            }
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -355,6 +363,49 @@ fun SplashScreen(status: String, version: String) {
             "Version $version", color = Palette.TextMuted.copy(alpha = 0.7f), fontSize = 11.sp,
             modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 22.dp),
         )
+    }
+}
+
+/** „Final“ als Handschrift, ein Strich nach dem anderen (Feld 200 × 92, selbst gezeichnet – keine Schriftdatei nötig) */
+private val FINAL_STROKES = listOf(
+    "M14 27 C16 15 34 19 46 18 C56 17 66 15 72 9", // F: Dach
+    "M46 18 C43 34 38 52 30 65 C25 74 13 75 11 66", // F: Stamm
+    "M24 44 C34 40 46 43 57 37", // F: Querstrich
+    "M64 42 C62 49 58 57 59 62 C60 68 68 64 73 55 C75 51 77 46 78 42 C78 49 75 58 73 66 C78 54 86 41 93 41 C100 41 94 53 92 59 C91 67 98 67 105 57 " +
+        "C108 49 116 41 126 43 C116 38 105 48 104 58 C104 69 116 67 123 54 C125 50 127 46 128 42 C126 50 123 58 125 63 C128 68 136 62 141 53 " +
+        "C151 38 161 14 154 9 C147 6 141 36 141 54 C141 68 152 69 164 57", // i n a l
+    "M66 29 C66.5 28.5 67 28.5 67 29", // i-Punkt
+    "M34 84 C70 75 124 75 176 78", // Unterstrich
+)
+
+/** Schreibt „Final“ in Gelb-Orange auf (knapp 1 s), danach steht es still. */
+@Composable
+fun FinalScript(width: Dp, modifier: Modifier = Modifier) {
+    val strokes = androidx.compose.runtime.remember {
+        FINAL_STROKES.map { d ->
+            val p = androidx.compose.ui.graphics.vector.PathParser().parsePathString(d).toPath()
+            androidx.compose.ui.graphics.PathMeasure().apply { setPath(p, false) }
+        }
+    }
+    val total = androidx.compose.runtime.remember { strokes.sumOf { it.length.toDouble() }.toFloat() }
+    val written = androidx.compose.runtime.remember { androidx.compose.animation.core.Animatable(0f) }
+    androidx.compose.runtime.LaunchedEffect(Unit) { written.animateTo(1f, tween(900, easing = LinearEasing)) }
+    val brush = androidx.compose.runtime.remember { Brush.horizontalGradient(listOf(Color(0xFFFFCD46), Color(0xFFFF8A24)), startX = 10f, endX = 180f) }
+    Canvas(modifier.size(width, width * 0.46f)) {
+        val s = size.width / 200f
+        withTransform({ scale(s, s, pivot = Offset.Zero) }) {
+            var left = total * written.value
+            for (m in strokes) {
+                if (left <= 0f) break
+                val part = Path()
+                m.getSegment(0f, minOf(left, m.length), part, true)
+                left -= m.length
+                // schräg gehaltene Feder: fünfmal leicht versetzt → dicke und dünne Stellen
+                for (k in 0 until 5) translate(k * 0.45f, k * -0.45f) {
+                    drawPath(part, brush, style = Stroke(width = 2.6f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+                }
+            }
+        }
     }
 }
 
