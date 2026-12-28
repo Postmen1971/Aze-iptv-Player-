@@ -448,13 +448,14 @@ class MainActivity : ComponentActivity() {
                     }
                     de.aze.iptv.ui.Device.freeRotation = false
                 }
-                // Startbildschirm mit Logo, solange die Senderliste beim Start noch lädt (mind. 0,6 s, höchstens 25 s)
+                // Startbildschirm mit Logo, solange die Senderliste beim Start noch lädt (mind. 1,5 s, höchstens 25 s)
                 var splash by remember { mutableStateOf(app.hasAnySource) }
                 androidx.compose.runtime.LaunchedEffect(Unit) {
                     if (!splash) return@LaunchedEffect
                     val start = System.currentTimeMillis()
-                    // kurz das Logo zeigen – liegt die Senderliste schon als Kopie vor, geht es sofort weiter
-                    kotlinx.coroutines.delay(600)
+                    // Logo zeigen, bis „Final“ fertig geschrieben ist (0,7 s) und kurz steht (Aziz 29.12.; vorher 0,6 s – zu kurz).
+                    // Der Sender startet derweil schon dahinter.
+                    kotlinx.coroutines.delay(1_500)
                     while (System.currentTimeMillis() - start < 25_000 && (app.loading || app.lineup.all.isEmpty()) && app.hasAnySource) {
                         // Sofortstart: der letzte Sender läuft schon → Bild zeigen, die Liste kommt gleich nach
                         if (app.instantStart && app.current != null) break
@@ -464,6 +465,7 @@ class MainActivity : ComponentActivity() {
                         if (!app.loading && System.currentTimeMillis() - start > 3_000) break
                     }
                     splash = false
+                    de.aze.iptv.ui.qaLog("STARTBILD ${System.currentTimeMillis() - start} ms")
                 }
                 // Handy: nichts unter dem Kamera-Ausschnitt (Android 15 zeichnet sonst darunter)
                 val touch = de.aze.iptv.ui.Device.isTouch

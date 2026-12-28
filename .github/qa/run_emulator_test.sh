@@ -517,6 +517,8 @@ sleep 3
 alive || fail "App nach Verlassen von Multi-View nicht mehr da"
 
 log "== Test 9: Senderliste verwalten – Gruppe von ganz unten nach ganz oben verschieben (Liste muss mitscrollen)"
+# frischer Emulator ist noch im Touch-Modus: dort gibt es keine Markierung und die erste Taste schaltet nur um
+adb shell input keyevent KEYCODE_DPAD_DOWN; sleep 1
 adb shell am start -S -n $PKG/.MainActivity --ez aze_test_listeditor true >/dev/null
 sleep 6
 wait_for "SORT_OPEN" 1 30 || fail "Senderliste verwalten ging nicht auf"
@@ -3043,7 +3045,8 @@ for i in 1 2 3 4 5; do adb shell input keyevent KEYCODE_DPAD_RIGHT; sleep 0.3; d
 for i in 1 2 3; do adb shell input keyevent KEYCODE_DPAD_LEFT; sleep 0.3; done
 adb shell input keyevent KEYCODE_BACK; sleep 3; shot "test45-uebersicht"
 # Startbild „Version 1.1 Final“ (Aziz 29.12.) – steht nur kurz, deshalb mehrere Fotos
-adb shell am start -S -n $PKG/.MainActivity --es aze_test_device tv >/dev/null; for i in 1 2 3; do shot "test45-startbild-$i"; done; sleep 4
+adb shell am start -S -n $PKG/.MainActivity --es aze_test_device tv >/dev/null; for i in 1 2 3 4 5 6 7; do shot "test45-startbild-$i"; done; sleep 4
+wait_for "STARTBILD" 1 20 || fail "Startbild geht nicht weg"
 # Fernsehen: Senderliste blättern und umschalten (Aziz 27.12.: „und Hauptsache Live-TV“)
 f=$(count "FIRST_FRAME")
 adb shell am start -S -n $PKG/.MainActivity --es aze_test_device tv --ez aze_test_pin false --es aze_test_play_url "http://10.0.2.2:8090/ok.ts" >/dev/null

@@ -378,7 +378,7 @@ private val FINAL_STROKES = listOf(
     "M34 84 C70 75 124 75 176 78", // Unterstrich
 )
 
-/** Schreibt „Final“ in Gelb-Orange auf (knapp 1 s), danach steht es still. */
+/** Schreibt „Final“ in Gelb-Orange auf (0,7 s), danach steht es still. */
 @Composable
 fun FinalScript(width: Dp, modifier: Modifier = Modifier) {
     val strokes = androidx.compose.runtime.remember {
@@ -389,7 +389,7 @@ fun FinalScript(width: Dp, modifier: Modifier = Modifier) {
     }
     val total = androidx.compose.runtime.remember { strokes.sumOf { it.length.toDouble() }.toFloat() }
     val written = androidx.compose.runtime.remember { androidx.compose.animation.core.Animatable(0f) }
-    androidx.compose.runtime.LaunchedEffect(Unit) { written.animateTo(1f, tween(900, easing = LinearEasing)) }
+    androidx.compose.runtime.LaunchedEffect(Unit) { written.animateTo(1f, tween(700, easing = LinearEasing)) }
     val brush = androidx.compose.runtime.remember { Brush.horizontalGradient(listOf(Color(0xFFFFCD46), Color(0xFFFF8A24)), startX = 10f, endX = 180f) }
     Canvas(modifier.size(width, width * 0.46f)) {
         val s = size.width / 200f
