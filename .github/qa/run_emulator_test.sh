@@ -3051,7 +3051,7 @@ adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 3; shot "test45-details"
 for i in 1 2 3 4 5; do adb shell input keyevent KEYCODE_DPAD_RIGHT; sleep 0.3; done
 for i in 1 2 3; do adb shell input keyevent KEYCODE_DPAD_LEFT; sleep 0.3; done
 adb shell input keyevent KEYCODE_BACK; sleep 3; shot "test45-uebersicht"
-# Startbild „Version 1.1 Final“ (Aziz 29.12.) – steht nur kurz, deshalb mehrere Fotos
+# Startbild „Version 2.0 Final“ (Aziz 29.12.) – steht nur kurz, deshalb mehrere Fotos
 adb shell am start -S -n $PKG/.MainActivity --es aze_test_device tv >/dev/null; for i in 1 2 3 4 5 6 7; do shot "test45-startbild-$i"; done; sleep 4
 wait_for "STARTBILD" 1 20 || fail "Startbild geht nicht weg"
 # dasselbe mit „Erst die Auswahl“ (so ist es bei Aziz; dort fehlte das Startbild bis 1.1.544)

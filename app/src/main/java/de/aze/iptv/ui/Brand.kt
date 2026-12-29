@@ -318,8 +318,8 @@ internal fun DrawScope.drawLineIcon(kind: LineIcon, color: Color, weight: Float 
     }
 }
 
-/** „1.1 Final“ – so heißt die Version überall in der App (Aziz 29.12.: nicht 1.1.544). Die Laufnummer („Stand“) steht nur beim App-Update. */
-fun versionLabel(name: String = de.aze.iptv.BuildConfig.VERSION_NAME): String = name.substringBeforeLast('.') + " Final"
+/** „2.0“ – kurzer Name, so heißt die Version überall in der App (Aziz 29.12.; nicht 1.1.544). Die Laufnummer („Stand“) steht nur beim App-Update. */
+fun versionLabel(name: String = de.aze.iptv.BuildConfig.VERSION_NAME): String = name.substringBeforeLast('.')
 
 /** Laufnummer der Version (für Updates und Fehlersuche) */
 fun versionBuild(name: String = de.aze.iptv.BuildConfig.VERSION_NAME): String = name.substringAfterLast('.')
@@ -328,7 +328,7 @@ fun versionBuild(name: String = de.aze.iptv.BuildConfig.VERSION_NAME): String = 
 private val StartGround = Color(0xFF07152B)
 
 /**
- * Startbild bei jedem Start: Logo, Schriftzug, „Version 1.1“ und handgeschrieben „Final“, dünner laufender Balken.
+ * Startbild bei jedem Start: Logo, Schriftzug, „Version 2.0“ und handgeschrieben „Final“, dünner laufender Balken.
  * Aufbau und Maße sind dieselben wie im Startfenster von Android (`start_brand.png`, 320 × 234 dp, genau in der Mitte):
  * das zeigt Android, bis die App zeichnet – der Übergang ist dann nicht zu sehen, nur „Final“ wird noch geschrieben.
  */
@@ -365,7 +365,7 @@ fun SplashScreen(status: String) {
                 Text("AZE", color = Color.White, fontSize = fixed(34), fontWeight = FontWeight.Light, letterSpacing = fixed(10), maxLines = 1, softWrap = false)
             }
             Row(Modifier.height(52.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Version ${versionLabel().substringBefore(' ')}", color = Color(0xFFC7CDD6), fontSize = fixed(18), maxLines = 1, softWrap = false)
+                Text("Version ${versionLabel()}", color = Color(0xFFC7CDD6), fontSize = fixed(18), maxLines = 1, softWrap = false)
                 FinalScript(112.dp)
             }
         }
