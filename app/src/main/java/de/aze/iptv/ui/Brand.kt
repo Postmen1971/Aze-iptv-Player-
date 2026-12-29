@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -317,11 +318,22 @@ internal fun DrawScope.drawLineIcon(kind: LineIcon, color: Color, weight: Float 
     }
 }
 
+/** „1.1 Final“ – so heißt die Version überall in der App (Aziz 29.12.: nicht 1.1.544). Die Laufnummer („Stand“) steht nur beim App-Update. */
+fun versionLabel(name: String = de.aze.iptv.BuildConfig.VERSION_NAME): String = name.substringBeforeLast('.') + " Final"
+
+/** Laufnummer der Version (für Updates und Fehlersuche) */
+fun versionBuild(name: String = de.aze.iptv.BuildConfig.VERSION_NAME): String = name.substringAfterLast('.')
+
+/** Grundfarbe von Startfenster (res/drawable/start_window.xml) und Startbild – muss gleich bleiben */
+private val StartGround = Color(0xFF07152B)
+
 /**
- * Startbildschirm, solange die Senderliste geladen wird: Logo, Schriftzug, dünner laufender Balken.
+ * Startbild bei jedem Start: Logo, Schriftzug, „Version 1.1“ und handgeschrieben „Final“, dünner laufender Balken.
+ * Aufbau und Maße sind dieselben wie im Startfenster von Android (`start_brand.png`, 320 × 234 dp, genau in der Mitte):
+ * das zeigt Android, bis die App zeichnet – der Übergang ist dann nicht zu sehen, nur „Final“ wird noch geschrieben.
  */
 @Composable
-fun SplashScreen(status: String, version: String) {
+fun SplashScreen(status: String) {
     val t = rememberInfiniteTransition(label = "laden")
     val x by t.animateFloat(
         initialValue = 0f, targetValue = 1f,
@@ -329,42 +341,50 @@ fun SplashScreen(status: String, version: String) {
         label = "balken",
     )
     val low = rememberFit().low
-    Box(
-        Modifier
-            .fillMaxSize()
-            .glowScreen(),
-        contentAlignment = Alignment.Center,
-    ) {
-        // Handy quer: enger, sonst lag der Ladebalken auf der kleinen Versionsnummer unten
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(if (low) 10.dp else 20.dp)) {
-            AzeLogo(if (low) 72.dp else 110.dp)
-            AzeWordmark(34.sp)
-            // „Version 1.1“ und dahinter von Hand geschrieben „Final“ (Aziz 29.12.)
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Version ${version.substringBeforeLast('.')}", color = Palette.TextSoft, fontSize = 18.sp, maxLines = 1, softWrap = false)
+    androidx.compose.runtime.LaunchedEffect(Unit) { qaLog("STARTBILD_ZEIGT") }
+    // feste Größe, unabhängig von der Schriftgröße des Geräts – sonst passt es nicht zum Startfenster
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    fun fixed(v: Int): TextUnit = with(density) { v.dp.toSp() }
+    val glow = androidx.compose.runtime.remember { androidx.compose.animation.core.Animatable(0f) }
+    androidx.compose.runtime.LaunchedEffect(Unit) { glow.animateTo(1f, tween(600, easing = LinearEasing)) }
+    Box(Modifier.fillMaxSize().background(StartGround), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxSize()) {
+            drawRect(
+                Brush.radialGradient(
+                    listOf(Palette.Accent.copy(alpha = 0.22f * glow.value), Color.Transparent),
+                    center = Offset.Zero, radius = maxOf(size.width * 0.75f, 1f),
+                ),
+            )
+        }
+        Column(
+            Modifier.requiredSize(320.dp, 234.dp),
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            AzeLogo(110.dp, ring = Color.White, orbit = Tints.Sky)
+            Box(Modifier.height(44.dp), contentAlignment = Alignment.Center) {
+                Text("AZE", color = Color.White, fontSize = fixed(34), fontWeight = FontWeight.Light, letterSpacing = fixed(10), maxLines = 1, softWrap = false)
+            }
+            Row(Modifier.height(52.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("Version ${versionLabel().substringBefore(' ')}", color = Color(0xFFC7CDD6), fontSize = fixed(18), maxLines = 1, softWrap = false)
                 FinalScript(112.dp)
             }
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.padding(top = if (low) 8.dp else 26.dp),
-            ) {
-                Box(Modifier.width(200.dp).height(3.dp).background(Palette.Line, RoundedCornerShape(2.dp))) {
-                    Box(
-                        Modifier
-                            .offset(x = (140 * x).dp)
-                            .width(60.dp)
-                            .height(3.dp)
-                            .background(Palette.Highlight, RoundedCornerShape(2.dp)),
-                    )
-                }
-                Text(status, color = Palette.TextMuted, fontSize = 13.sp)
-            }
         }
-        Text(
-            "Version $version", color = Palette.TextMuted.copy(alpha = 0.7f), fontSize = 11.sp,
-            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = if (low) 8.dp else 22.dp),
-        )
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(if (low) 6.dp else 12.dp),
+            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = if (low) 6.dp else 48.dp),
+        ) {
+            Box(Modifier.width(200.dp).height(3.dp).background(Palette.Line, RoundedCornerShape(2.dp))) {
+                Box(
+                    Modifier
+                        .offset(x = (140 * x).dp)
+                        .width(60.dp)
+                        .height(3.dp)
+                        .background(Palette.Highlight, RoundedCornerShape(2.dp)),
+                )
+            }
+            Text(status, color = Palette.TextMuted, fontSize = fixed(13), maxLines = 1, softWrap = false)
+        }
     }
 }
 

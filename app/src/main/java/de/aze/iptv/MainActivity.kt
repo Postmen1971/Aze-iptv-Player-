@@ -456,7 +456,8 @@ class MainActivity : ComponentActivity() {
                     // Logo zeigen, bis „Final“ fertig geschrieben ist (0,7 s) und kurz steht (Aziz 29.12.; vorher 0,6 s – zu kurz).
                     // Der Sender startet derweil schon dahinter.
                     kotlinx.coroutines.delay(1_500)
-                    while (System.currentTimeMillis() - start < 25_000 && (app.loading || app.lineup.all.isEmpty()) && app.hasAnySource) {
+                    // Start mit der Auswahl: die braucht keine fertige Senderliste
+                    while (screen != Screen.HOME && System.currentTimeMillis() - start < 25_000 && (app.loading || app.lineup.all.isEmpty()) && app.hasAnySource) {
                         // Sofortstart: der letzte Sender läuft schon → Bild zeigen, die Liste kommt gleich nach
                         if (app.instantStart && app.current != null) break
                         kotlinx.coroutines.delay(150)
@@ -498,7 +499,8 @@ class MainActivity : ComponentActivity() {
                     }
                     when (screen) {
                         Screen.PLAYER -> Unit
-                        Screen.HOME -> StartChooser(
+                        // erst nach dem Startbild aufbauen, damit die Markierung gleich richtig sitzt
+                        Screen.HOME -> if (!splash) StartChooser(
                             app,
                             onLive = { base = Screen.PLAYER; screen = Screen.PLAYER },
                             onVod = { series -> if (!blocked()) { vodFromDownloads = false; vodSeries = series; screen = Screen.VOD } },
@@ -564,15 +566,15 @@ class MainActivity : ComponentActivity() {
                         ) {
                             de.aze.iptv.ui.AzeLogo(20.dp)
                             de.aze.iptv.ui.Text(
-                                "Update ${updateHint.orEmpty()} verfügbar · Einstellungen → System & Info",
+                                "Update verfügbar · Einstellungen → System & Info",
                                 color = Palette.Text, fontSize = 13.sp,
                             )
                         }
                     }
-                    if (splash && screen == Screen.PLAYER) CoverLayer(back = false) {
+                    // bei jedem Start, auch mit „Erst die Auswahl“ (Aziz 29.12.: sah nur das alte Logo – es kam nur bei „Gleich Live-TV“)
+                    if (splash && (screen == Screen.PLAYER || screen == Screen.HOME)) CoverLayer(back = false) {
                         de.aze.iptv.ui.SplashScreen(
                             status = if (app.loading) "Senderliste wird geladen …" else "Gleich geht's los …",
-                            version = BuildConfig.VERSION_NAME,
                         )
                     }
                     // „Gruppen sortieren“ aus der Senderliste (langes OK auf einer Gruppe, Aziz 05.12.)

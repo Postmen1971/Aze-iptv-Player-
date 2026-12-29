@@ -483,6 +483,7 @@ Installation gestartet.	Installation started.	Kurulum başladı.
 Installation wird geöffnet …	Opening installation …	Kurulum açılıyor …
 Installer erneut öffnen …	Open the installer again …	Yükleyiciyi yeniden aç …
 Installer konnte nicht geöffnet werden: {}	Installer could not be opened: {}	Yükleyici açılamadı: {}
+Installiert: Version {} · Stand {}	Installed: version {} · build {}	Yüklü: sürüm {} · yapı {}
 Installiert: Version {}	Installed: version {}	Yüklü: sürüm {}
 Ist der Ton bei allen Sendern versetzt (z. B. durch Soundbar oder AV-Receiver), hier einstellen. Für einzelne Sender: im Bild OK lang → „Lippensynchron“ – das gilt dann zusätzlich nur für diesen Sender.	If the sound is out of sync on all channels (e.g. because of a soundbar or AV receiver), set it here. For single channels: in the picture OK long → “Lip sync” – that then applies additionally to this channel only.	Ses tüm kanallarda kayıksa (ör. soundbar ya da AV alıcı yüzünden) burada ayarla. Tek kanallar için: görüntüde uzun OK → „Dudak senkronu“ – bu ek olarak sadece o kanal için geçerli.
 Italien	Italy	İtalya
@@ -625,6 +626,7 @@ Neu laden	Reload	Yeniden yükle
 Neu: {}	New: {}	Yeni: {}
 Neue PIN eingeben	Enter new PIN	Yeni PIN gir
 Neue PIN wiederholen	Repeat new PIN	Yeni PIN'i tekrarla
+Neues Update (Stand {}) verfügbar.	New update (build {}) available.	Yeni güncelleme (yapı {}) var.
 Neue Version {} verfügbar.	New version {} available.	Yeni sürüm {} mevcut.
 Neuer Entwurf: tiefes Nachtblau, viel Ruhe, die Auswahl wird hell, größer und hebt sich mit Schatten ab	New design: deep night blue, lots of calm, the selection becomes bright, larger and stands out with a shadow	Yeni tasarım: derin gece mavisi, bol sakinlik, seçim parlak ve büyük olur, gölgeyle öne çıkar
 Neuer Name für „{}“ (leer = Originalname)	New name for “{}” (empty = original name)	„{}“ için yeni ad (boş = orijinal ad)
@@ -976,6 +978,9 @@ Untertitel werden ins Deutsche übersetzt – Sprachpaket wird einmalig geladen 
 Untertitel übersetzen	Translate subtitles	Altyazıları çevir
 Untertitel: {}	Subtitles: {}	Altyazı: {}
 Update konnte nicht gespeichert werden	Update could not be saved	Güncelleme kaydedilemedi
+Update installieren	Install update	Güncellemeyi yükle
+Update jetzt installieren	Install update now	Güncellemeyi şimdi yükle
+Update verfügbar · Einstellungen → System & Info	Update available · Settings → System & Info	Güncelleme var · Ayarlar → Sistem ve Bilgi
 Update {} verfügbar · Einstellungen → System & Info	Update {} available · Settings → System & Info	{} güncellemesi var · Ayarlar → Sistem ve Bilgi
 Update-Prüfung fehlgeschlagen: {}	Update check failed: {}	Güncelleme kontrolü başarısız: {}
 VPN auf diesem Gerät: aktiv	VPN on this device: active	Bu cihazda VPN: etkin

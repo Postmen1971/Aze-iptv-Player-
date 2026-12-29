@@ -277,7 +277,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.1.${{ github.run_number }}
-          name: Aze-IPTV-Player 1.1.${{ github.run_number }}${{ needs.build.outputs.label }}
+          name: Aze-IPTV-Player 1.1 Final (Stand ${{ github.run_number }})${{ needs.build.outputs.label }}
           body: ${{ github.event.head_commit.message }}
           files: out/*.apk
       # 23.12.: Hochladen blieb einmal hängen („Upload body timed out“) → einmal wiederholen statt keine Version
@@ -286,7 +286,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.1.${{ github.run_number }}
-          name: Aze-IPTV-Player 1.1.${{ github.run_number }}${{ needs.build.outputs.label }}
+          name: Aze-IPTV-Player 1.1 Final (Stand ${{ github.run_number }})${{ needs.build.outputs.label }}
           body: ${{ github.event.head_commit.message }}
           files: out/*.apk
 

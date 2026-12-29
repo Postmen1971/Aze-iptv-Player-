@@ -3054,6 +3054,12 @@ adb shell input keyevent KEYCODE_BACK; sleep 3; shot "test45-uebersicht"
 # Startbild „Version 1.1 Final“ (Aziz 29.12.) – steht nur kurz, deshalb mehrere Fotos
 adb shell am start -S -n $PKG/.MainActivity --es aze_test_device tv >/dev/null; for i in 1 2 3 4 5 6 7; do shot "test45-startbild-$i"; done; sleep 4
 wait_for "STARTBILD" 1 20 || fail "Startbild geht nicht weg"
+# dasselbe mit „Erst die Auswahl“ (so ist es bei Aziz; dort fehlte das Startbild bis 1.1.544)
+sb=$(count "STARTBILD_ZEIGT")
+adb shell am start -S -n $PKG/.MainActivity --es aze_test_device tv --ei aze_test_start_screen 1 >/dev/null; for i in 1 2 3 4 5 6 7 8; do shot "test45-startbild-auswahl-$i"; done; sleep 4
+[ "$(count "STARTBILD_ZEIGT")" -gt "$sb" ] || fail "Startbild fehlt beim Start mit der Auswahl"
+[ "$(qa | grep -o 'FOCUS .*' | tail -1)" = "FOCUS START Live-TV" ] || fail "Startauswahl nach dem Startbild: Markierung fehlt ($(qa | grep -o 'FOCUS .*' | tail -1))"
+adb shell am start -S -n $PKG/.MainActivity --es aze_test_device tv --ei aze_test_start_screen 0 >/dev/null; sleep 5
 # Fernsehen: Senderliste blättern und umschalten (Aziz 27.12.: „und Hauptsache Live-TV“)
 f=$(count "FIRST_FRAME")
 adb shell am start -S -n $PKG/.MainActivity --es aze_test_device tv --ez aze_test_pin false --es aze_test_play_url "http://10.0.2.2:8090/ok.ts" >/dev/null

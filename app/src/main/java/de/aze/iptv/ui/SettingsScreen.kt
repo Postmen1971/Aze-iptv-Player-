@@ -226,7 +226,7 @@ fun SettingsScreen(app: AppController, onClose: () -> Unit, onOpenVod: (de.aze.i
                 Column {
                     Text("Aze-IPTV", color = Palette.Text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
                     AzeClock(13.sp)
-                    Text("Version ${BuildConfig.VERSION_NAME}", color = Palette.TextMuted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Version ${versionLabel()}", color = Palette.TextMuted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
             CategoryItem("Fernsehen", selected = false, icon = LineIcon.TV, tint = Tints.Live, value = "zurück zum Bild", modifier = Modifier.focusRequester(firstFocus), onFocus = { if (fallenOut()) paneLost++ else { if (inLeft && app.hasAnySource) onTv = true; inLeft = true } }, onClick = toTv)
@@ -2168,7 +2168,7 @@ private fun UpdateSection() {
     }
 
     Section("App-Update", startOpen = true) {
-        Text("Installiert: Version ${BuildConfig.VERSION_NAME}", color = Palette.TextSoft, fontSize = 14.sp)
+        Text("Installiert: Version ${versionLabel()} · Stand ${versionBuild()}", color = Palette.TextSoft, fontSize = 14.sp)
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             TvButton("Nach Update suchen", onClick = {
                 if (busy) return@TvButton
@@ -2178,7 +2178,7 @@ private fun UpdateSection() {
                     try {
                         release = Updater.check()
                         apk = release?.let { Updater.cached(context, it) }
-                        status = release?.let { "Neue Version ${it.versionName} verfügbar." } ?: "Die App ist aktuell."
+                        status = release?.let { "Neues Update (Stand ${versionBuild(it.versionName)}) verfügbar." } ?: "Die App ist aktuell."
                     } catch (e: Exception) {
                         status = "Update-Prüfung fehlgeschlagen: ${e.message}"
                     }
@@ -2187,7 +2187,7 @@ private fun UpdateSection() {
             })
             release?.let { rel ->
                 TvButton(
-                    if (apk != null) "Version ${rel.versionName} jetzt installieren" else "Version ${rel.versionName} installieren",
+                    if (apk != null) "Update jetzt installieren" else "Update installieren",
                     selected = true,
                     onClick = {
                         if (busy) return@TvButton
@@ -2246,7 +2246,7 @@ private fun AboutSection(app: AppController, help: Boolean = false) {
         }
     }
     if (help) { HangLogSection(app); return }
-    Section("Über · Version ${BuildConfig.VERSION_NAME}") {
+    Section("Über · Version ${versionLabel()}") {
         Text(
             "Aze-IPTV-Player ist ein Player und liefert selbst keine Sender oder Inhalte. " +
                 "Bitte nur Playlists verwenden, für die du die Nutzungsrechte hast.",
@@ -2962,7 +2962,7 @@ private fun areaValue(app: AppController, area: String): String? = when (area) {
         val whenSaved = remember(app.sources) { ctx.getSharedPreferences("aze_backup", android.content.Context.MODE_PRIVATE).getString("last_when", null) }
         whenSaved?.let { "Letzte Sicherung: $it" } ?: "noch keine Sicherung"
     }
-    AREA_SYSTEM -> "Version ${BuildConfig.VERSION_NAME}"
+    AREA_SYSTEM -> "Version ${versionLabel()}"
     AREA_SELFTEST -> when {
         de.aze.iptv.selftest.SelfTest.running -> "läuft …"
         de.aze.iptv.selftest.SelfTest.link != null -> "fertig · Bericht hochgeladen"

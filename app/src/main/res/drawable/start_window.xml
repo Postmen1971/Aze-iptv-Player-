@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Startfenster (Aziz 16.12.: „beim Start kommt nur ein schwarzes Bild statt dem Logo“): Android zeigt es sofort beim
-     Antippen, bis die App ihr erstes Bild gezeichnet hat – Hintergrund in der Farbe des Banners, Banner in der Mitte -->
+     Antippen, bis die App ihr erstes Bild gezeichnet hat – seit 29.12. dasselbe Bild wie das Startbild der App (SplashScreen in Brand.kt,
+     gleiche Maße 320 × 234 dp), nur „Final“ schreibt erst die App -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item>
         <shape android:shape="rectangle">
@@ -8,6 +9,6 @@
         </shape>
     </item>
     <item>
-        <bitmap android:gravity="center" android:src="@drawable/banner_aze_a" />
+        <bitmap android:gravity="center" android:src="@drawable/start_brand" />
     </item>
 </layer-list>
