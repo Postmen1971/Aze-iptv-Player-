@@ -2957,7 +2957,7 @@ zu44() { # Seite mit dem ✕ schließen; $2 = Seite
 }
 menue44() { bar; tap "⋯ Menü" || { fail "$1: „Menü“ nicht antippbar"; return 1; }; sleep 1.5; }
 rundgang44() {
-  local n="$1" f b
+  local n="$1" f b s xy
   adb shell wm size "$2"; adb shell wm density 160; sleep 2
   f=$(count "FIRST_FRAME")
   adb shell am start -S -n $PKG/.MainActivity --es aze_test_device "$3" --ez aze_test_portrait $4 --ez aze_test_pin false --es aze_test_play_url "http://10.0.2.2:8090/ok.ts" >/dev/null
@@ -2991,8 +2991,15 @@ rundgang44() {
     shot "test44-$n-suche"; zu44 "$n" "Sender suchen"; fi
   # an spielfreien Tagen (Weihnachten) gibt es keine Zeile „F 0“ – alte Meldungen aus früheren Tests zählen nicht
   bar; nf0=$(count "POS F 0|"); if tap "⚽ Heute"; then sleep 7; shot "test44-$n-fussball"
-    if [ "$(count "POS F 0|")" -gt "$nf0" ]; then tap "F 0"; sleep 3; shot "test44-$n-tvplan"; tap "Zurück" || tap "Schließen" || adb shell input keyevent KEYCODE_BACK; sleep 1; fi
-    zu44 "$n" "Fußball heute"
+    if [ "$(count "POS F 0|")" -gt "$nf0" ]; then
+      # ✕ der Seite merken: hat das erste Spiel keine Sender (29.12.), geht statt des TV-Plans das Fenster „Übersicht“ auf –
+      # dessen ✕ heißt genauso, danach wäre die zuletzt gemeldete Stelle die falsche
+      xy=$(pos_xy "Schließen"); s=$(count "POS Schließen|")
+      tap "F 0"; sleep 3; shot "test44-$n-tvplan"
+      if [ "$(count "POS Schließen|")" -gt "$s" ]; then tap "Schließen"; else tap "Zurück" || adb shell input keyevent KEYCODE_BACK; fi; sleep 1.5
+      b=$(count "GONE Schließen"); adb shell input tap $xy; sleep 1.5
+      [ "$(count "GONE Schließen")" -gt "$b" ] || { fail "$n: „Fußball heute“ lässt sich nicht mit ✕ schließen"; adb shell input keyevent KEYCODE_BACK; sleep 1; }
+    else zu44 "$n" "Fußball heute"; fi
   else fail "$n: „Heute“ nicht antippbar"; fi
   if menue44 "$n" && tap "QM Entdecken"; then sleep 2; adb shell input keyevent KEYCODE_BACK; sleep 1; qa | grep -E "DISCOVERY (auf|zu)" | tail -1 | grep -q "auf" && { shot "test44-$n-entdecken"; zu44 "$n" "Entdecken"; }; fi
   bar; if tap "⚙ Einstellungen"; then sleep 2; shot "test44-$n-einstellungen"

@@ -328,14 +328,16 @@ fun SplashScreen(status: String, version: String) {
         animationSpec = infiniteRepeatable(tween(1400, easing = LinearEasing), RepeatMode.Reverse),
         label = "balken",
     )
+    val low = rememberFit().low
     Box(
         Modifier
             .fillMaxSize()
             .glowScreen(),
         contentAlignment = Alignment.Center,
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(20.dp)) {
-            AzeLogo(110.dp)
+        // Handy quer: enger, sonst lag der Ladebalken auf der kleinen Versionsnummer unten
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(if (low) 10.dp else 20.dp)) {
+            AzeLogo(if (low) 72.dp else 110.dp)
             AzeWordmark(34.sp)
             // „Version 1.1“ und dahinter von Hand geschrieben „Final“ (Aziz 29.12.)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -345,7 +347,7 @@ fun SplashScreen(status: String, version: String) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.padding(top = 26.dp),
+                modifier = Modifier.padding(top = if (low) 8.dp else 26.dp),
             ) {
                 Box(Modifier.width(200.dp).height(3.dp).background(Palette.Line, RoundedCornerShape(2.dp))) {
                     Box(
@@ -361,7 +363,7 @@ fun SplashScreen(status: String, version: String) {
         }
         Text(
             "Version $version", color = Palette.TextMuted.copy(alpha = 0.7f), fontSize = 11.sp,
-            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 22.dp),
+            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = if (low) 8.dp else 22.dp),
         )
     }
 }
