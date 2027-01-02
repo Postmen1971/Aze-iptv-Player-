@@ -235,7 +235,9 @@ adb shell settings put system accelerometer_rotation 0 || true
 # Deshalb fest Hochformat; die späteren Tests stellen Größe und Drehung selbst ein.
 adb shell settings put system user_rotation 0 || true
 log "Installiere $APK"
-adb install -r "$APK" || { echo "::error::Installation fehlgeschlagen"; exit 1; }
+# direkt nach dem Hochfahren ist Androids Paketdienst manchmal noch nicht bereit („Broken pipe“, 02.01.) – mehrmals versuchen
+inst=0; for i in 1 2 3 4 5; do adb wait-for-device; adb install -r "$APK" && { inst=1; break; }; log "Installation: Versuch $i gescheitert"; sleep 15; done
+[ "$inst" = 1 ] || { echo "::error::Installation fehlgeschlagen"; exit 1; }
 adb logcat -G 16M 2>/dev/null || true
 adb logcat -c
 : > "$QA_FILE"
