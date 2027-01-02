@@ -662,3 +662,8 @@ Wünsche: Themensuche statt Titelsuche (Beschreibung, Genre, Schlagwörter, Syno
 - Absturz-Gefahr behoben: Download, der sofort scheitert, stoppte den Dienst vor `startForeground` → Android beendet dann die App (`DownloadService.stop`).
 - Bremsen behoben: TMDB-Merkliste schrieb je Cover die ganze Datei neu (`Tmdb.remember` sammelt 20 s); „Fußball heute“: beide Quellen gleichzeitig, liveonsat 30 min behalten, Sendernamen nur bei neuer Liste, Muster vorbereitet; Liveticker wertet nur unsere Ligen aus (`Football.stages`); Senderliste sortieren: immer nur ein Neuaufbau (`rebuildLock`), Speichern erst nach 0,7 s Ruhe (`flushLayout`), schnelle Schritte gehen nicht verloren; Filmlisten auffrischen mit niedriger Priorität und weniger Speicher; Multi-View räumt wartenden YouTube-Player weg.
 - Nur Bild/Text geändert (Aziz 29.12.: „brauchen wir nicht den kompletten Test“): `build.yml` mit `quick_release=true` starten → Kurztest + Update-Test, dann gleich Veröffentlichung.
+
+### 02.01.2027 – drei Meldungen von Aziz (2.0)
+- Favorit gesetzt → man war in den Favoriten: neue Favoriten verschieben alle Nummern, `rebuildNow` fand den laufenden Sender dann nur über `byKey` (= Favoriten-Eintrag). Jetzt `Lineup.sameEntry(alt, Eintrag)`: gleiche Gruppe wie vorher (Unit-Test `SameEntryTest`).
+- Entdecken aus Filme & Serien: laufende Sendung schaltete um, zeigte aber wieder die Filme → `DiscoverScreen(onLive)` geht zum Fernsehen.
+- Entdecken, neue Suche: Liste und Reihen stehen wieder am Anfang (`SideEffect` mit `requestScrollToItem`), auch wenn Internet-Treffer davor eingefügt werden. Test 46 prüft alles drei.

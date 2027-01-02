@@ -1925,14 +1925,15 @@ class AppController(context: Context, outerScope: CoroutineScope) : de.aze.iptv.
                 val arranged = Numbering.arrange(all, named, lay)
                 Numbering.build(all, favs, named, lay, arranged) to arranged
             }
+            val oldLineup = lineup
             lineup = lu
             editGroups = eg
             // Zuerst der Sender, der JETZT läuft: wer während des Neuaufbaus (große Listen brauchen spürbar) umschaltet,
             // wurde sonst auf den alten Sender zurückgeworfen.
             val before = current
-            // derselbe Eintrag (z. B. der Favorit in seiner eigenen Gruppe), sonst der Sender mit seiner ersten Nummer
+            // derselbe Eintrag in derselben Gruppe (z. B. der Favorit in seiner eigenen Gruppe), sonst der Sender mit seiner ersten Nummer
             // ein gerade ausgeblendeter Sender läuft weiter, bis man umschaltet (sonst spränge die App auf Sender 1)
-            current = current?.let { c -> lu.byNumber[c.number]?.takeIf { it.channel.key == c.channel.key } ?: lu.byKey[c.channel.key] ?: c.takeIf { it.channel.key in layout.hiddenChannels } } ?: run {
+            current = current?.let { c -> lu.sameEntry(oldLineup, c) ?: c.takeIf { it.channel.key in layout.hiddenChannels } } ?: run {
                 // ohne Sender gestartet (zuletzt Erwachsenen-Sender): nichts von selbst wählen
                 if (waitForChoice) return@run null
                 val restored = restoreKey?.let { lu.byKey[it] }

@@ -107,6 +107,22 @@ data class Lineup(
         return if (i >= 0 && order[i].channel.key == c.channel.key) i else -1
     }
 
+    /**
+     * Derselbe Eintrag nach einem Neuaufbau: gleicher Sender in DERSELBEN Gruppe wie in [old]. Ein neuer Favorit verschiebt alle
+     * Nummern; nur nach dem Sender gesucht kam der Eintrag in den Favoriten heraus – man war plötzlich in den Favoriten statt in
+     * der eigenen Liste (Aziz 02.01.). null = Sender gibt es nicht mehr.
+     */
+    fun sameEntry(old: Lineup, c: NumberedChannel): NumberedChannel? {
+        fun ChannelGroup.entry() = channels.firstOrNull { it.channel.key == c.channel.key }
+        val home = old.groups.firstOrNull { g -> g.channels.any { it.number == c.number && it.channel.key == c.channel.key } }
+        if (home != null) {
+            groups.firstOrNull { it.isFavorites == home.isFavorites && it.name == home.name && it.sourceId == home.sourceId }?.entry()?.let { return it }
+            // Gruppe umbenannt oder verschwunden: irgendeine normale Gruppe, nicht die Favoriten
+            if (!home.isFavorites) groups.firstNotNullOfOrNull { g -> if (g.isFavorites) null else g.entry() }?.let { return it }
+        }
+        return byNumber[c.number]?.takeIf { it.channel.key == c.channel.key } ?: byKey[c.channel.key]
+    }
+
     companion object {
         val EMPTY = Lineup(emptyList(), emptyList())
     }

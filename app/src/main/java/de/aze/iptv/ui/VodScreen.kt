@@ -343,6 +343,8 @@ fun VodScreen(
                 }
             },
             onClose = { discover = false },
+            // laufende Sendung gewählt: zum Fernsehen, nicht zurück in die Filme (Aziz 02.01.)
+            onLive = { discover = false; onExit() },
         )
         return
     }

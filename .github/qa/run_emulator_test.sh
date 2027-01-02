@@ -3081,6 +3081,78 @@ qa | grep -oE 'BEDIENUNG (Film|Fernsehen).*' | tail -n 5 | while read -r l; do m
 alive || fail "Test 45: App nicht mehr da"
 hang_check "Bedienung" "$T45"
 
+log "== Test 46: Favorit setzen bleibt in der eigenen Liste; Entdecken: neue Suche beginnt oben, laufende Sendung geht zum Sender (Aziz 02.01.)"
+T46=$(date +%H:%M:%S)
+adb shell wm size 540x960; adb shell wm density 160; sleep 2
+n=$(count "FIRST_FRAME")
+adb shell am start -S -n $PKG/.MainActivity --es aze_test_device tv --es aze_test_playlist "http://10.0.2.2:8090/list.m3u" >/dev/null
+wait_for "FIRST_FRAME" $((n+1)) 40 >/dev/null; sleep 4
+letzte46() { qa | grep -o "LIST_OPEN .* start=" | tail -1 | sed 's/LIST_OPEN //; s/ start=//'; }
+adb shell input keyevent KEYCODE_DPAD_LEFT; sleep 2; adb shell input keyevent KEYCODE_DPAD_LEFT; sleep 2
+focus_to "G Favoriten" KEYCODE_DPAD_UP 60 >/dev/null
+if focus_to "G QA" KEYCODE_DPAD_DOWN 30; then
+  adb shell input keyevent KEYCODE_DPAD_RIGHT; sleep 2
+  ok46=0
+  for i in 1 2 3 4 5; do
+    nm=$(count "SENDER_MENUE"); adb shell input keyevent --longpress KEYCODE_DPAD_CENTER; sleep 2
+    [ "$(count "SENDER_MENUE")" -gt "$nm" ] || break
+    [ "$(qa | grep -o 'FOCUS .*' | tail -1)" = "FOCUS A Zu Favoriten hinzufügen" ] && ok46=1
+    adb shell input keyevent KEYCODE_BACK; sleep 1.5
+    [ "$ok46" = 1 ] && break
+    adb shell input keyevent KEYCODE_DPAD_DOWN; sleep 1
+  done
+  if [ "$ok46" = 1 ]; then
+    # diesen Sender schauen, dann zum Favoriten machen, Liste zu und wieder auf: immer noch dieselbe Gruppe
+    adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 5
+    adb shell input keyevent KEYCODE_DPAD_LEFT; sleep 2; vor=$(letzte46)
+    adb shell input keyevent --longpress KEYCODE_DPAD_CENTER; sleep 2; fa=$(count "FAVORIT an")
+    adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 3
+    [ "$(count "FAVORIT an")" -gt "$fa" ] || fail "Test 46: Favorit wurde nicht gesetzt"
+    adb shell input keyevent KEYCODE_DPAD_RIGHT; sleep 2
+    lo=$(count "LIST_OPEN"); adb shell input keyevent KEYCODE_DPAD_LEFT; sleep 2; nach=$(letzte46)
+    shot "test46-nach-favorit"
+    note "Favorit setzen" "Liste vorher „$vor“, nachher „$nach“"
+    [ "$(count "LIST_OPEN")" -gt "$lo" ] || fail "Test 46: Senderliste ging nicht wieder auf"
+    [ "$vor" = "$nach" ] || fail "Favorit setzen: danach in „$nach“ statt in „$vor“"
+    adb shell input keyevent --longpress KEYCODE_DPAD_CENTER; sleep 2
+    [ "$(qa | grep -o 'FOCUS .*' | tail -1)" = "FOCUS A Aus Favoriten entfernen" ] && { adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 2; } || adb shell input keyevent KEYCODE_BACK
+  else note "Test 46" "kein Sender ohne Favorit in „QA“ gefunden – Favoriten-Teil nicht geprüft"; fi
+else fail "Test 46: Gruppe QA nicht erreichbar ($(qa | grep -o 'FOCUS .*' | tail -1))"; fi
+# Entdecken aus Filme & Serien; erst die Programmzeitschrift laden lassen
+adb shell am start -S -n $PKG/.MainActivity --es aze_test_device tv --es aze_test_playlist "http://10.0.2.2:8090/epg.m3u" --es aze_test_xtream "http://10.0.2.2:8090" >/dev/null; sleep 16
+c=$(count "VOD_CAT")
+adb shell am start -S -n $PKG/.MainActivity --es aze_test_device tv --ez aze_test_vod true >/dev/null
+wait_for "VOD_CAT" $((c+1)) 60 >/dev/null; sleep 4
+if focus_to "VOD_ENTDECKEN" KEYCODE_DPAD_UP 14; then
+  ni=$(count "DISCOVERY_INDEX"); adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 3
+  wait_for "DISCOVERY_INDEX" $((ni+1)) 40 >/dev/null
+  na=$(count "DISCOVERY_ANFANG"); adb shell input text "Abenteuer"; wait_for "DISCOVERY_ANFANG" $((na+1)) 15 >/dev/null; sleep 1
+  adb shell input keyevent KEYCODE_ENTER; sleep 2
+  for i in 1 2 3 4; do adb shell input keyevent KEYCODE_DPAD_RIGHT; sleep 0.5; done
+  adb shell input keyevent KEYCODE_DPAD_DOWN; sleep 1; for i in 1 2 3; do adb shell input keyevent KEYCODE_DPAD_RIGHT; sleep 0.5; done
+  shot "test46-gescrollt"; weit=$(qa | grep -o 'DISCOVERY_FOKUS .*' | tail -1)
+  nf=$(count "DISCOVERY_FELD fokus")
+  for i in 1 2 3 4 5; do adb shell input keyevent KEYCODE_DPAD_UP; sleep 1; [ "$(count "DISCOVERY_FELD fokus")" -gt "$nf" ] && break; done
+  [ "$(count "DISCOVERY_FELD fokus")" -gt "$nf" ] || fail "Test 46: ▲ führt nicht ins Suchfeld"
+  adb shell input keyevent KEYCODE_MOVE_END; for i in $(seq 1 9); do adb shell input keyevent KEYCODE_DEL; done
+  na=$(count "DISCOVERY_ANFANG"); adb shell input text "Testfilm"
+  wait_for "DISCOVERY_ANFANG" $((na+1)) 15 >/dev/null || fail "Entdecken: neue Suche beginnt nicht oben"
+  sleep 1; shot "test46-neue-suche"
+  nk=$(count "DISCOVERY_FOKUS"); adb shell input keyevent KEYCODE_ENTER; sleep 2.5
+  jetzt=$(qa | grep -o 'DISCOVERY_FOKUS .*' | tail -1)
+  note "Entdecken neue Suche" "gescrollt bis „$weit“, neue Suche: „$jetzt“ · $(qa | grep -o 'DISCOVERY_SUCHE.*' | tail -1)"
+  [ "$(count "DISCOVERY_FOKUS")" -gt "$nk" ] && [ "$jetzt" = "DISCOVERY_FOKUS 0 0" ] || fail "Entdecken: neue Suche steht nicht am Anfang der Liste ($jetzt)"
+  ff=$(count "FIRST_FRAME"); nv=$(count "VOD_CAT"); adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 3
+  if qa | grep -o 'DISCOVERY_OEFFNET .*' | tail -1 | grep -q '^DISCOVERY_OEFFNET 0 '; then
+    wait_for "FIRST_FRAME" $((ff+1)) 25 >/dev/null || fail "Entdecken (aus Filme): laufende Sendung startet den Sender nicht"
+    sleep 2; shot "test46-sender"
+    [ "$(count "VOD_CAT")" -eq "$nv" ] || fail "Entdecken (aus Filme): nach der Sendung wieder in den Filmen"
+  else fail "Test 46: erster Treffer ist keine laufende Sendung ($(qa | grep -o 'DISCOVERY_OEFFNET .*' | tail -1))"; fi
+else fail "Test 46: Entdecken in Filme & Serien nicht erreichbar ($(qa | grep -o 'FOCUS .*' | tail -1))"; fi
+adb shell wm size reset; adb shell wm density reset
+alive || fail "Test 46: App nicht mehr da"
+hang_check "Favorit/Entdecken" "$T46"
+
 log "== Absturz-Prüfung"
 alive || fail "App ist am Ende nicht mehr da"
 if adb logcat -d -b crash | grep -q "$PKG"; then

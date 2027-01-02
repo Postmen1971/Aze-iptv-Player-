@@ -67,9 +67,14 @@ private fun dLog(msg: String) { if (de.aze.iptv.BuildConfig.TEST_HOOKS) qaLog(ms
  * OK auf eine Sendung, die gerade läuft = umschalten; Film/Serie = Details öffnen.
  */
 @Composable
-fun DiscoverScreen(app: AppController, onOpenRef: (de.aze.iptv.data.VodRef) -> Unit, onClose: () -> Unit) {
+fun DiscoverScreen(
+    app: AppController, onOpenRef: (de.aze.iptv.data.VodRef) -> Unit, onClose: () -> Unit,
+    /** Sender wurde umgeschaltet: dorthin, wo man ihn sieht (aus Filme & Serien: zum Fernsehen) */
+    onLive: () -> Unit = onClose,
+) {
     // Schließen: gemerkte Ansicht verwerfen (sie gilt nur für „Film ansehen und zurück“)
     val close = { Discovery.saved = null; onClose() }
+    val live = { Discovery.saved = null; onLive() }
     BackHandler(onBack = close)
     // zurück aus einem Film: die ganze Ansicht wieder da, ohne neu zu suchen (Aziz 16.12.)
     val saved = remember { Discovery.saved.also { Discovery.saved = null; app.discoverBack = null } }
@@ -82,9 +87,10 @@ fun DiscoverScreen(app: AppController, onOpenRef: (de.aze.iptv.data.VodRef) -> U
     /** Internet-Suche zu den angezeigten Treffern fertig? (beim Öffnen eines Films abgebrochen → danach weitersuchen) */
     val onlineDone = remember { booleanArrayOf(saved?.onlineDone ?: true) }
     val listState = remember { androidx.compose.foundation.lazy.LazyListState(saved?.listIndex ?: 0, saved?.listOffset ?: 0) }
+    val now0 = remember { DiscoverNow().apply { search = searchedFor[0]; restoring = saved != null } }
     val rowStates = remember { HashMap<String, androidx.compose.foundation.lazy.LazyListState>() }
     fun rowState(title: String) = rowStates.getOrPut(title) {
-        val r = saved?.rows?.get(title)
+        val r = saved?.rows?.get(title)?.takeIf { now0.restoring }
         androidx.compose.foundation.lazy.LazyListState(r?.first ?: 0, r?.second ?: 0)
     }
     var focusBack by remember { mutableStateOf(saved?.let { it.focusGroup to it.focusKey }) }
@@ -96,7 +102,7 @@ fun DiscoverScreen(app: AppController, onOpenRef: (de.aze.iptv.data.VodRef) -> U
     val cardFocus = remember { HashMap<Pair<Int, Int>, FocusRequester>() }
     val lastIdx = remember { HashMap<Int, Int>() }
     var wantFirst by remember { mutableStateOf(false) }
-    val now = remember { DiscoverNow() }
+    val now = now0
     /** Reihe [gi], Kachel [idx] markieren (Kachel [n] = „Weiter ›“); die Reihe kommt nach oben */
     fun moveTo(gi: Int, idx: Int) {
         val gs = now.groups ?: return
@@ -217,7 +223,7 @@ fun DiscoverScreen(app: AppController, onOpenRef: (de.aze.iptv.data.VodRef) -> U
                     ),
                     shape = RoundedCornerShape(28.dp),
                     modifier = mod.searchGlow(fieldFocused, Palette.Accent).focusRequester(field)
-                        .onFocusChanged { fieldFocused = it.isFocused; if (it.isFocused) qaLog("DISCOVERY_FELD fokus") }
+                        .onFocusChanged { fieldFocused = it.isFocused; if (it.isFocused) { now.inCards = false; qaLog("DISCOVERY_FELD fokus") } }
                         // ▼ aus dem Suchfeld: in die erste Reihe (nicht irgendwohin nach Lage)
                         .onPreviewKeyEvent { ev ->
                             // ▲ aus dem Suchfeld: zum Schalter daneben (▶ gehört im Textfeld der Schreibmarke)
@@ -253,7 +259,7 @@ fun DiscoverScreen(app: AppController, onOpenRef: (de.aze.iptv.data.VodRef) -> U
             if (asked.length >= 2 && !g.isNullOrEmpty()) CategoryBar(
                 g, current = { if (Device.isTouch) listState.firstVisibleItemIndex else curRow.intValue }, focus = catFocus, online = online,
                 // ◀ ▶ in der Leiste: die Reihe darunter kommt gleich mit
-                onFocused = { i -> curRow.intValue = i; if (!Device.isTouch) scope.launch { runCatching { listState.animateScrollToItem(i) } } },
+                onFocused = { i -> now.inCards = false; curRow.intValue = i; if (!Device.isTouch) scope.launch { runCatching { listState.animateScrollToItem(i) } } },
                 onOpen = { i -> if (Device.isTouch) scope.launch { runCatching { listState.animateScrollToItem(i) } } else moveTo(i, idxFor(i)) },
                 toField = { runCatching { field.requestFocus() } },
             ) else Text(
@@ -279,7 +285,33 @@ fun DiscoverScreen(app: AppController, onOpenRef: (de.aze.iptv.data.VodRef) -> U
             val shown = remember(searchedFor[0] ?: (asked to adult)) { mutableStateMapOf<String, Int>().apply { if (saved != null && g === saved.groups) putAll(saved.shown) } }
             var focusNew by remember(g) { mutableStateOf<Pair<String, Int>?>(null) }
             now.groups = g; now.shown = shown
-            LaunchedEffect(searchedFor[0]) { lastIdx.clear() }
+            // Neue Suche: immer ganz oben und in jeder Reihe vorne anfangen (Aziz 02.01.: „bin mitten in der Liste“ – die
+            // Stelle der vorigen Suche blieb stehen). Kommen nur Internet-Treffer dazu, bleibt alles stehen – außer man ist
+            // noch ganz am Anfang: dann auch am Anfang bleiben, sonst schieben sich die neuen Treffer davor.
+            // SideEffect = nach dem Zusammenstellen, aber noch vor dem Anordnen: man sieht kein Springen.
+            androidx.compose.runtime.SideEffect {
+                if (g == null) { now.search = null; now.placed = null; return@SideEffect }
+                if (now.placed === g) return@SideEffect
+                val fresh = now.search != searchedFor[0]
+                // zurück aus einem Film: gemerkte Ansicht, nichts verschieben
+                if (!fresh && now.placed == null) { now.placed = g; return@SideEffect }
+                now.placed = g
+                now.search = searchedFor[0]
+                fun androidx.compose.foundation.lazy.LazyListState.atStart() = firstVisibleItemIndex == 0 && firstVisibleItemScrollOffset == 0
+                if (fresh) {
+                    now.restoring = false
+                    lastIdx.clear(); curRow.intValue = 0; info.value = null; focusBack = null
+                    listState.requestScrollToItem(0)
+                    rowStates.values.forEach { it.requestScrollToItem(0) }
+                    dLog("DISCOVERY_ANFANG")
+                } else {
+                    // mit der Fernbedienung schon in den Kacheln: nur wenn man noch auf der allerersten steht
+                    val untouched = lastIdx.isEmpty() || (lastIdx.size == 1 && lastIdx[0] == 0)
+                    if ((Device.isTouch || untouched) && listState.atStart()) listState.requestScrollToItem(0)
+                    if (Device.isTouch || untouched) rowStates.values.forEach { if (it.atStart()) it.requestScrollToItem(0) }
+                    if (!Device.isTouch && now.inCards && untouched) { lastIdx.clear(); wantFirst = true }
+                }
+            }
             // Treffer ändern sich (z. B. Ergebnisse aus dem Internet kommen dazu) und die markierte Kachel ist weg:
             // Markierung zurückholen, sonst „hing“ Entdecken (Aziz 17.12.: springt irgendwohin, bewegt sich nicht mehr)
             LaunchedEffect(FocusRescue.tick) {
@@ -325,14 +357,14 @@ fun DiscoverScreen(app: AppController, onOpenRef: (de.aze.iptv.data.VodRef) -> U
                                 val back = focusBack?.let { it.first == grp.title && it.second == Discovery.hitKey(h) } == true
                                 val want = back || focusNew?.let { it.first == grp.title && it.second == i } == true
                                 HitCard(h, Modifier.focusRequester(fr).rowKeys(gi, i, lastInRow, g.size, { a, b -> moveTo(a, b) }, ::idxFor) { if (runCatching { catFocus[0].requestFocus() }.isFailure) runCatching { field.requestFocus() } },
-                                    onFocused = { info.value = h; lastIdx[gi] = i; curRow.intValue = gi; if (de.aze.iptv.BuildConfig.TEST_HOOKS) qaLog("DISCOVERY_FOKUS $gi $i") }) {
+                                    onFocused = { now.inCards = true; info.value = h; lastIdx[gi] = i; curRow.intValue = gi; if (de.aze.iptv.BuildConfig.TEST_HOOKS) qaLog("DISCOVERY_FOKUS $gi $i") }) {
                                     // Film/Serie: Ansicht merken, damit „Zurück“ genau hierher führt
                                     if (h.e.ref != null) Discovery.saved = Discovery.Saved(
                                         query, g, shown.toMap(), listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset,
                                         rowStates.mapValues { (_, st) -> st.firstVisibleItemIndex to st.firstVisibleItemScrollOffset },
                                         grp.title, Discovery.hitKey(h), onlineDone[0],
                                     )
-                                    open(app, h, onOpenRef, close)
+                                    open(app, h, onOpenRef, live)
                                 }
                                 if (want) LaunchedEffect(Unit) {
                                     for (k in 0 until 10) {
@@ -347,7 +379,7 @@ fun DiscoverScreen(app: AppController, onOpenRef: (de.aze.iptv.data.VodRef) -> U
                                 val fr = remember { FocusRequester() }
                                 androidx.compose.runtime.DisposableEffect(gi, n) { cardFocus[gi to n] = fr; onDispose { if (cardFocus[gi to n] === fr) cardFocus.remove(gi to n) } }
                                 MoreCard(grp.hits.size - n, Modifier.focusRequester(fr).rowKeys(gi, n, lastInRow, g.size, { a, b -> moveTo(a, b) }, ::idxFor) { if (runCatching { catFocus[0].requestFocus() }.isFailure) runCatching { field.requestFocus() } },
-                                    onFocused = { lastIdx[gi] = n; curRow.intValue = gi }) {
+                                    onFocused = { now.inCards = true; lastIdx[gi] = n; curRow.intValue = gi }) {
                                     qaLog("DISCOVERY_WEITER ${grp.title} ${n + PAGE}")
                                     focusNew = grp.title to n
                                     shown[grp.title] = n + PAGE
@@ -406,14 +438,15 @@ private fun where(e: Discovery.Entry): String {
     }
 }
 
-private fun open(app: AppController, h: Discovery.Hit, onOpenRef: (de.aze.iptv.data.VodRef) -> Unit, onClose: () -> Unit) {
+private fun open(app: AppController, h: Discovery.Hit, onOpenRef: (de.aze.iptv.data.VodRef) -> Unit, onLive: () -> Unit) {
     val e = h.e
     dLog("DISCOVERY_OEFFNET ${e.kind} ${e.title}")
     when {
         e.ref != null -> onOpenRef(e.ref)
         e.channel != null -> {
             val now = System.currentTimeMillis()
-            if (e.start <= now && now < e.stop) { app.play(e.channel); onClose() }
+            // der Eintrag mit der heutigen Nummer (das Verzeichnis kann älter sein als die Senderliste)
+            if (e.start <= now && now < e.stop) { app.play(app.lineup.byKey[e.channel.channel.key] ?: e.channel); onLive() }
             else app.message = "„${e.title}“ läuft ${whenText(e.start)} auf ${e.channel.channel.name}"
         }
     }
@@ -519,6 +552,13 @@ private val INFO_H = 104.dp
 private class DiscoverNow {
     var groups: List<Discovery.Group>? = null
     var shown: Map<String, Int> = emptyMap()
+    /** wofür die Reihen zuletzt an den Anfang gestellt wurden, und für welche Treffer */
+    var search: Pair<String, Boolean>? = null
+    var placed: List<Discovery.Group>? = null
+    /** gemerkte Stellen der Reihen gelten noch (zurück aus einem Film) */
+    var restoring = false
+    /** Markierung steht auf einer Kachel (nicht im Suchfeld oder in der Kategorien-Leiste) */
+    var inCards = false
 }
 
 /**
